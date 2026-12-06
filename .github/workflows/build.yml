@@ -74,7 +74,8 @@ jobs:
           chmod +x gradlew
           set -o pipefail
           if ! ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace 2>&1 | tee gradle-build.log; then
-            echo "::error::$(tail -n 60 gradle-build.log | tr '\n' ' ')"
+            ERRS=$(grep -E "^e:|FAILURE:|Caused by:" gradle-build.log | head -n 25 | tr '\n' ' ')
+            echo "::error::${ERRS:-$(tail -n 40 gradle-build.log | tr '\n' ' ')}"
             exit 1
           fi
 
