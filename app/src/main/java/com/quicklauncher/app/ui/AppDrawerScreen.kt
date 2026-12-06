@@ -90,6 +90,7 @@ import com.quicklauncher.app.core.QuickCalculator
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.IconShape
+import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.service.NotificationStore
 import kotlinx.coroutines.launch
@@ -109,6 +110,7 @@ fun AppDrawerScreen(
     val context = LocalContext.current
     val showIcons by settings.showDrawerIcons.collectAsState()
     val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
+    val iconThemeStyle by settings.iconThemeStyle.collectAsState()
     val iconShape by settings.iconShape.collectAsState()
     val iconSizeDp by settings.iconSizeDp.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
@@ -382,7 +384,7 @@ fun AppDrawerScreen(
                         start = 24.dp,
                         end = if (query.isBlank()) 48.dp else 24.dp,
                         top = if (searchExpanded) 4.dp else 14.dp,
-                        bottom = if (searchExpanded) 24.dp else 108.dp
+                        bottom = if (searchExpanded) 24.dp else 128.dp
                     ),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -434,6 +436,7 @@ fun AppDrawerScreen(
                             iconLoader = iconLoader,
                             iconPackPackage = iconPackPackage,
                             monochromeTint = monochromeAppIcons,
+                            iconThemeStyle = iconThemeStyle,
                             iconShape = iconShape,
                             iconSizeDp = iconSizeDp,
                             fontSizeSp = 19f * textSize.multiplier,
@@ -502,7 +505,7 @@ fun AppDrawerScreen(
                         activeLetter = null
                         pointerY = -1f
                     },
-                    modifier = Modifier.padding(top = 12.dp, bottom = if (searchExpanded) 18.dp else 100.dp)
+                    modifier = Modifier.padding(top = 12.dp, bottom = if (searchExpanded) 18.dp else 120.dp)
                 )
             }
 
@@ -538,7 +541,7 @@ fun AppDrawerScreen(
                     border = fabBorder,
                     shadowElevation = 6.dp,
                     tonalElevation = 4.dp,
-                    modifier = Modifier.padding(end = 24.dp, bottom = 28.dp)
+                    modifier = Modifier.padding(end = 24.dp, bottom = 48.dp)
                 ) {
                     Box(
                         modifier = Modifier.size(58.dp),
@@ -567,12 +570,14 @@ private fun DrawerAppRow(
     iconLoader: IconLoader,
     iconPackPackage: String,
     monochromeTint: Boolean = false,
+    iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     iconShape: IconShape = IconShape.DEFAULT,
     iconSizeDp: Int = 28,
     fontSizeSp: Float,
     onClick: () -> Unit,
     onLongPress: (Float?) -> Unit
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     var rowCenterY by remember { mutableFloatStateOf(-1f) }
@@ -601,7 +606,10 @@ private fun DrawerAppRow(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
-                onLongClick = { onLongPress(rowCenterY.takeIf { it >= 0f }) }
+                onLongClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onLongPress(rowCenterY.takeIf { it >= 0f })
+                }
             )
             .padding(vertical = 10.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -613,6 +621,7 @@ private fun DrawerAppRow(
                 packPackage = iconPackPackage,
                 size = iconSizeDp.dp,
                 monochromeTint = monochromeTint,
+                iconThemeStyle = iconThemeStyle,
                 iconShape = iconShape
             )
             Spacer(Modifier.width(14.dp))

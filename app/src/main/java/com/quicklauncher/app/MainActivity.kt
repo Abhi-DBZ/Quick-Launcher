@@ -369,6 +369,7 @@ private fun VegaLauncherRoot(
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val iconShape by settings.iconShape.collectAsState()
     val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
+    val iconThemeStyle by settings.iconThemeStyle.collectAsState()
     val folders by settings.folders.collectAsState()
     val unreadPackages by NotificationStore.unreadPackages.collectAsState()
     val showWallpaper by settings.showWallpaper.collectAsState()
@@ -382,8 +383,10 @@ private fun VegaLauncherRoot(
     var showHomeQuickMenu by remember { mutableStateOf(false) }
     var showButtonCustomize by remember { mutableStateOf(false) }
     var openedFolderId by remember { mutableStateOf<String?>(null) }
+    var openedFolderAnchorY by remember { mutableStateOf<Float?>(null) }
     var editingFolderId by remember { mutableStateOf<String?>(null) }
     var creatingFolder by remember { mutableStateOf(false) }
+    var drawerSlideHorizontal by remember { mutableStateOf(false) }
 
     val openedFolder = remember(openedFolderId, folders) {
         openedFolderId?.let { id -> folders.firstOrNull { it.id == id } }
@@ -408,6 +411,7 @@ private fun VegaLauncherRoot(
     }
     BackHandler(enabled = onboardingDone && openedFolder != null && editingFolder == null) {
         openedFolderId = null
+        openedFolderAnchorY = null
     }
     BackHandler(enabled = onboardingDone && showButtonCustomize) {
         showButtonCustomize = false
@@ -461,9 +465,18 @@ private fun VegaLauncherRoot(
     fun handleGesture(trigger: GestureTrigger) {
         val binding = gestures[trigger] ?: return
         when (binding.action) {
-            GestureActionType.APP_DRAWER -> onNavigate(LauncherScreen.DRAWER, false, false)
-            GestureActionType.SEARCH -> onNavigate(LauncherScreen.DRAWER, true, false)
-            GestureActionType.SETTINGS -> onNavigate(LauncherScreen.SETTINGS, false, false)
+            GestureActionType.APP_DRAWER -> {
+                drawerSlideHorizontal = trigger == GestureTrigger.SWIPE_LEFT || trigger == GestureTrigger.SWIPE_RIGHT
+                onNavigate(LauncherScreen.DRAWER, false, false)
+            }
+            GestureActionType.SEARCH -> {
+                drawerSlideHorizontal = false
+                onNavigate(LauncherScreen.DRAWER, true, false)
+            }
+            GestureActionType.SETTINGS -> {
+                drawerSlideHorizontal = false
+                onNavigate(LauncherScreen.SETTINGS, false, false)
+            }
             GestureActionType.HOME_MENU -> showHomeQuickMenu = true
             GestureActionType.NOTIFICATIONS -> SystemActions.expandNotifications(app)
             GestureActionType.LOCK_SCREEN -> {
@@ -515,6 +528,18 @@ private fun VegaLauncherRoot(
             targetState = screen,
             transitionSpec = {
                 when {
+                    targetState == LauncherScreen.DRAWER && initialState == LauncherScreen.HOME && drawerSlideHorizontal -> {
+                        (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it } +
+                            fadeIn(tween(170))) togetherWith
+                            (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 4 } +
+                                fadeOut(tween(150)))
+                    }
+                    targetState == LauncherScreen.HOME && initialState == LauncherScreen.DRAWER && drawerSlideHorizontal -> {
+                        (slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { -it / 4 } +
+                            fadeIn(tween(160))) togetherWith
+                            (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it } +
+                                fadeOut(tween(170)))
+                    }
                     targetState == LauncherScreen.DRAWER && initialState == LauncherScreen.HOME -> {
                         (slideInVertically(tween(170, easing = FastOutSlowInEasing)) { it / 5 } +
                             fadeIn(tween(160))) togetherWith fadeOut(tween(120))
@@ -554,16 +579,26 @@ private fun VegaLauncherRoot(
                     onRequestDefaultHome = onRequestDefaultHome,
                     onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
                     onAppPopup = { entry, anchorY -> selectedAppForSheet = entry to anchorY },
-                    onOpenFolder = { folder -> openedFolderId = folder.id },
+                    onOpenFolder = { folder, anchorY ->
+                        openedFolderId = folder.id
+                        openedFolderAnchorY = anchorY
+                    },
                     onEditFolder = { folder -> editingFolderId = folder.id },
                     onCustomizeFloatingButton = { showButtonCustomize = true },
                     onManageWidgets = {
+                        drawerSlideHorizontal = false
                         onNavigate(LauncherScreen.SETTINGS, false, false)
                         onSelectSettingsCategory(SettingsCategory.FEATURES)
                     },
                     onGesture = { handleGesture(it) },
-                    onOpenSearch = { onNavigate(LauncherScreen.DRAWER, true, false) },
-                    onOpenWeatherSettings = { onNavigate(LauncherScreen.SETTINGS, false, true) },
+                    onOpenSearch = {
+                        drawerSlideHorizontal = false
+                        onNavigate(LauncherScreen.DRAWER, true, false)
+                    },
+                    onOpenWeatherSettings = {
+                        drawerSlideHorizontal = false
+                        onNavigate(LauncherScreen.SETTINGS, false, true)
+                    },
                     onRefreshWeather = { scope.launch { app.weatherRepository.refreshNow() } }
                 )
 
@@ -624,6 +659,7 @@ private fun VegaLauncherRoot(
             iconPackPackage = iconPackPackage,
             iconShape = iconShape,
             monochromeTint = monochromeAppIcons,
+            iconThemeStyle = iconThemeStyle,
             appRepository = app.appRepository,
             onDismiss = { selectedAppForSheet = null },
             onToggleFavorite = { settings.toggleFavorite(entry.componentKey) },
@@ -646,14 +682,17 @@ private fun VegaLauncherRoot(
         HomeQuickMenuDialog(
             onDismiss = { showHomeQuickMenu = false },
             onOpenSettings = {
+                drawerSlideHorizontal = false
                 onSelectSettingsCategory(SettingsCategory.MENU)
                 onNavigate(LauncherScreen.SETTINGS, false, false)
             },
             onOpenLook = {
+                drawerSlideHorizontal = false
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.LOOK)
             },
             onOpenFeatures = {
+                drawerSlideHorizontal = false
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.FEATURES)
             },
@@ -668,6 +707,7 @@ private fun VegaLauncherRoot(
             allApps = allApps,
             onDismiss = { showButtonCustomize = false },
             onOpenGestureSettings = {
+                drawerSlideHorizontal = false
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.GESTURES)
             }
@@ -678,14 +718,20 @@ private fun VegaLauncherRoot(
         FolderPopupDialog(
             folder = folder,
             allApps = allApps,
+            anchorWindowY = openedFolderAnchorY,
             iconLoader = app.iconLoader,
             iconPackPackage = iconPackPackage,
             iconShape = iconShape,
             monochromeTint = monochromeAppIcons,
+            iconThemeStyle = iconThemeStyle,
             unreadPackages = unreadPackages,
-            onDismiss = { openedFolderId = null },
+            onDismiss = {
+                openedFolderId = null
+                openedFolderAnchorY = null
+            },
             onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
             onLaunchShortcut = { shortcut -> app.appRepository.launchShortcut(shortcut) },
+            onUpdateFolder = { updated -> settings.updateFolder(updated) },
             onEditFolder = { editingFolderId = folder.id }
         )
     }
@@ -696,22 +742,37 @@ private fun VegaLauncherRoot(
             initialFolder = current,
             allApps = allApps,
             appRepository = app.appRepository,
+            iconLoader = app.iconLoader,
+            iconPackPackage = iconPackPackage,
+            iconShape = iconShape,
+            monochromeTint = monochromeAppIcons,
+            iconThemeStyle = iconThemeStyle,
             onDismiss = {
                 creatingFolder = false
                 editingFolderId = null
             },
-            onSave = { name, appKeys, shortcuts ->
+            onSave = { name, appKeys, shortcuts, useGrid, gridColumns, hideLabels, iconGlyph ->
                 if (current == null) {
                     val created = settings.createFolder(name, appKeys, pinToHome = true)
-                    if (shortcuts.isNotEmpty()) {
-                        settings.updateFolder(created.copy(shortcuts = shortcuts))
-                    }
+                    settings.updateFolder(
+                        created.copy(
+                            shortcuts = shortcuts,
+                            useGrid = useGrid,
+                            gridColumns = gridColumns,
+                            hideLabels = hideLabels,
+                            iconGlyph = iconGlyph
+                        )
+                    )
                 } else {
                     settings.updateFolder(
                         current.copy(
                             name = name,
                             appKeys = appKeys,
-                            shortcuts = shortcuts
+                            shortcuts = shortcuts,
+                            useGrid = useGrid,
+                            gridColumns = gridColumns,
+                            hideLabels = hideLabels,
+                            iconGlyph = iconGlyph
                         )
                     )
                 }
@@ -721,7 +782,10 @@ private fun VegaLauncherRoot(
             onDelete = current?.let { f ->
                 {
                     settings.deleteFolder(f.id)
-                    if (openedFolderId == f.id) openedFolderId = null
+                    if (openedFolderId == f.id) {
+                        openedFolderId = null
+                        openedFolderAnchorY = null
+                    }
                     editingFolderId = null
                 }
             }

@@ -11,9 +11,35 @@ enum class ThemeMode(val code: Int, val label: String) {
 }
 
 enum class ClockStyle(val code: Int, val label: String) {
-    DIGITAL(0, "Digital"),
-    STACKED(3, "Stacked"),
-    MINIMAL(1, "Minimal"),
+    DIGITAL(0, "Classic Clean"),
+    STACKED(3, "Stacked Duo"),
+    MINIMAL(1, "Minimal Inline"),
+    IOS_LOCKSCREEN(4, "Lockscreen Bold"),
+    COLOROS_AQUA(5, "Aqua Split"),
+    EDITORIAL_SERIF(6, "Editorial Serif"),
+    NOTHING_DOT(7, "Dot Matrix"),
+    BOLD_BLOCK(8, "Heavy Hours"),
+    OUTLINE_GLOW(9, "Ghost Soft"),
+    VERTICAL_RULE(10, "Vertical Stack"),
+    SIDE_BY_SIDE(11, "Split Columns"),
+    CAPSULE_PILL(12, "Frosted Capsule"),
+    ACCENT_HOURS(13, "Accent Hours"),
+    ACCENT_MINUTES(14, "Accent Minutes"),
+    MONO_TERMINAL(15, "Terminal"),
+    WORLD_TICKER(16, "Live Ticker"),
+    BIG_HOUR_TINY_MIN(17, "Hero Hour"),
+    SOFT_HALO(18, "Soft Glow"),
+    FRAMED_CARD(19, "Framed Card"),
+    TWO_TONE_BAR(20, "Accent Rule"),
+    WORD_CLOCK(21, "Word Clock"),
+    BINARY_DOTS(22, "Dot Grid"),
+    ANALOG_MINIMAL(23, "Analog Dial"),
+    ANALOG_HYBRID(24, "Analog + Digital"),
+    SWISS_RAIL(25, "Swiss Rail"),
+    RETRO_QUARTZ(26, "Quartz Mono"),
+    DAY_HERO(27, "Day Headline"),
+    ZEN_STRIP(28, "Zen Strip"),
+    DUO_BUBBLE(29, "Dual Tiles"),
     HIDDEN(2, "Hidden");
 
     companion object {
@@ -66,12 +92,28 @@ enum class WidgetPosition(val code: Int, val label: String) {
 enum class IconShape(val code: Int, val label: String) {
     DEFAULT(0, "Original"),
     CIRCLE(1, "Circle"),
-    SQUIRCLE(2, "Rounded"),
-    SQUARE(3, "Square"),
-    TEARDROP(4, "Teardrop");
+    SQUIRCLE(2, "Squircle"),
+    SQUARE(3, "Rounded"),
+    TEARDROP(4, "Teardrop"),
+    PEBBLE(5, "Pebble"),
+    HEXAGON(6, "Hexagon"),
+    DIAMOND(7, "Diamond");
 
     companion object {
         fun fromCode(code: Int): IconShape = entries.firstOrNull { it.code == code } ?: DEFAULT
+    }
+}
+
+enum class IconThemeStyle(val code: Int, val label: String) {
+    ORIGINAL(0, "Original"),
+    PASTEL(1, "Pastel Pill"),
+    VIVID(2, "Vivid Accent"),
+    DARK_SLATE(3, "Dark Slate"),
+    FROSTED(4, "Frosted Glass"),
+    GLYPH_ONLY(5, "Glyph Only");
+
+    companion object {
+        fun fromCode(code: Int): IconThemeStyle = entries.firstOrNull { it.code == code } ?: ORIGINAL
     }
 }
 
@@ -107,7 +149,7 @@ enum class HomeButtonIcon(val code: Int, val label: String) {
     MATCH_ACTION(7, "Match Action");
 
     companion object {
-        fun fromCode(code: Int): HomeButtonIcon = entries.firstOrNull { it.code == code } ?: MATCH_ACTION
+        fun fromCode(code: Int): HomeButtonIcon = entries.firstOrNull { it.code == code } ?: VEGA_STAR
     }
 }
 
@@ -174,11 +216,38 @@ data class FolderShortcutRef(
     val userSerialNumber: Long = 0L
 )
 
+enum class FolderIconGlyph(val code: String, val label: String) {
+    FOLDER("folder", "Folder"),
+    STAR("star", "Star"),
+    WORK("work", "Work"),
+    HEART("heart", "Heart"),
+    CHAT("chat", "Social"),
+    MUSIC("music", "Music"),
+    GAME("game", "Games"),
+    SHOP("shop", "Shop"),
+    CAMERA("camera", "Media"),
+    BOOK("book", "Read"),
+    TOOLS("tools", "Tools"),
+    SHIELD("shield", "Privacy"),
+    BOLT("bolt", "Quick"),
+    SPARKLE("sparkle", "Magic"),
+    TRAVEL("travel", "Travel"),
+    FINANCE("finance", "Finance");
+
+    companion object {
+        fun fromCode(code: String): FolderIconGlyph = entries.firstOrNull { it.code == code } ?: FOLDER
+    }
+}
+
 data class HomeFolder(
     val id: String,
     val name: String,
     val appKeys: List<String> = emptyList(),
-    val shortcuts: List<FolderShortcutRef> = emptyList()
+    val shortcuts: List<FolderShortcutRef> = emptyList(),
+    val useGrid: Boolean = false,
+    val gridColumns: Int = 3,
+    val hideLabels: Boolean = false,
+    val iconGlyph: FolderIconGlyph = FolderIconGlyph.FOLDER
 ) {
     val favoriteToken: String get() = FOLDER_PREFIX + id
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.10.0
+### ✨ New Features
+- **30 Clock Styles with Live Preview Gallery**: Choose from 30 distinct clock styles in **Settings → Features → Clock style** (including *Lockscreen Bold*, *Aqua Split*, *Editorial Serif*, *Dot Matrix*, *Word Clock*, *Analog Dial*, *Dual Tiles*, *Swiss Rail*, and more)
+- **6 Icon Theme Styles & 8 Icon Shapes**: Pick *Original*, *Pastel Pill*, *Vivid Accent*, *Dark Slate*, *Frosted Glass*, or *Glyph Only* plus *Circle*, *Squircle*, *Rounded*, *Teardrop*, *Pebble*, *Hexagon*, or *Diamond* in **Settings → Look**
+- **16 Custom Folder Icons & Folder Layouts**: Choose a dedicated fixed icon for any Home folder (*Folder*, *Star*, *Work*, *Social*, *Music*, *Games*, *Privacy*, *Finance*, etc.), toggle **List vs Grid (2×–5× columns)**, and optionally **hide app names** inside folders
+- **Full Searchable Hide Apps Manager**: Hide or restore any app from the App Drawer & Home directly inside **Settings → Home & Apps → Hide apps from app drawer** (as well as from any app's pop-up card)
+
+### 🎨 UI & UX Improvements
+- **Unified One-Row Status Bar**: Weather temperature (number + layered ColorOS/iOS-style weather icon only, no city or condition clutter), sleek capsule Battery %, and modern dual-shoeprint Steps sit cleanly on one compact row beneath the date
+- **Home Floating Vega Star Button**: Home uses the **Vega Launcher Star** icon by default while the App Drawer keeps the **Search** magnifying glass; both buttons are raised higher (`48.dp`) for comfortable thumb reach
+- **Compact Bottom-Anchored Folder Experience**: Bottom folders now open anchored cleanly right near the folder instead of the middle of the screen, and the Folder Editor is a compact one-handed sheet
+- **Structured In-App Changelog**: Release notes in the update dialog now render clear bulleted sections separating features, UI improvements, and bug fixes
+
+### 🐛 Bug Fixes
+- **Fixed Full-Screen Home Swipes**: Swiping left, up, or down now works across the entire screen—including directly over center favorite apps and folders—and opening the App Drawer with Swipe Left slides smoothly from the right edge
+- **Fixed Icon & Folder Theme Consistency**: Improved monochrome silhouette extraction so icons with white/solid dials (including Clock) and Home folders adopt your active icon theme & shape cleanly
+- **Added Long-Press Haptics**: Added crisp tactile haptic feedback on all Home, Folder, Drawer, Empty-Space, and Floating Button long-presses
+
 ## v0.9.0
 - **Lower Clock & Info Strip + Top Widget Space**: clock & status block now sits cleanly above your favorites (switchable between **Above favorites** and **Top of screen**), leaving the upper canvas open for **Home Widgets** (`Top of screen` placement + quick `+` widget slot)
 - **Battery % & Daily Steps + Weather Icons**: compact Battery % / charging indicator and optional **Daily Steps** counter (`ACTIVITY_RECOGNITION`) below the clock, plus toggleable **Color** vs **Monochrome** weather icons

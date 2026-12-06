@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.CornerPathEffect
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -30,6 +31,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class IconPackInfo(
     val packageName: String,
@@ -241,19 +247,53 @@ class IconLoader(private val context: Context) {
     private fun buildShapePath(shape: IconShape, target: Int): android.graphics.Path {
         val f = target.toFloat()
         val rect = RectF(0f, 0f, f, f)
+        val cx = f / 2f
+        val cy = f / 2f
         return android.graphics.Path().apply {
             when (shape) {
-                IconShape.CIRCLE -> addCircle(f / 2f, f / 2f, f / 2f, android.graphics.Path.Direction.CW)
-                IconShape.SQUIRCLE, IconShape.DEFAULT -> addRoundRect(rect, f * 0.28f, f * 0.28f, android.graphics.Path.Direction.CW)
-                IconShape.SQUARE -> addRoundRect(rect, f * 0.10f, f * 0.10f, android.graphics.Path.Direction.CW)
+                IconShape.CIRCLE -> addCircle(cx, cy, cx, android.graphics.Path.Direction.CW)
+                IconShape.SQUIRCLE, IconShape.DEFAULT -> {
+                    val r = f * 0.28f
+                    addRoundRect(rect, r, r, android.graphics.Path.Direction.CW)
+                }
+                IconShape.SQUARE -> addRoundRect(rect, f * 0.14f, f * 0.14f, android.graphics.Path.Direction.CW)
                 IconShape.TEARDROP -> {
-                    val r = f * 0.5f
+                    val r = f * 0.50f
                     val sharp = f * 0.14f
                     addRoundRect(
                         rect,
                         floatArrayOf(r, r, r, r, sharp, sharp, r, r),
                         android.graphics.Path.Direction.CW
                     )
+                }
+                IconShape.PEBBLE -> {
+                    val a = f * 0.48f
+                    val b = f * 0.34f
+                    val c = f * 0.46f
+                    val d = f * 0.24f
+                    addRoundRect(
+                        rect,
+                        floatArrayOf(a, a, b, b, c, c, d, d),
+                        android.graphics.Path.Direction.CW
+                    )
+                }
+                IconShape.HEXAGON -> {
+                    val rad = f * 0.48f
+                    for (i in 0 until 6) {
+                        val angle = Math.toRadians((60 * i - 30).toDouble())
+                        val px = cx + (rad * cos(angle)).toFloat()
+                        val py = cy + (rad * sin(angle)).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                IconShape.DIAMOND -> {
+                    val m = f * 0.04f
+                    moveTo(cx, m)
+                    lineTo(f - m, cy)
+                    lineTo(cx, f - m)
+                    lineTo(m, cy)
+                    close()
                 }
             }
         }
@@ -271,8 +311,10 @@ class IconLoader(private val context: Context) {
         val rect = RectF(0f, 0f, target.toFloat(), target.toFloat())
         canvas.save()
         canvas.clipPath(buildShapePath(shape, target))
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = surfaceArgb }
-        canvas.drawRect(rect, bgPaint)
+        if (surfaceArgb != android.graphics.Color.TRANSPARENT) {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = surfaceArgb }
+            canvas.drawRect(rect, bgPaint)
+        }
         val pad = if (drawable is AdaptiveIconDrawable) 0 else (target * 0.12f).toInt()
         drawable.setBounds(pad, pad, target - pad, target - pad)
         drawable.draw(canvas)
@@ -292,7 +334,11 @@ class IconLoader(private val context: Context) {
         val canvas = Canvas(bmp)
         val rect = RectF(0f, 0f, target.toFloat(), target.toFloat())
         canvas.save()
-        canvas.clipPath(buildShapePath(shape, target))
+        if (badgeArgb != android.graphics.Color.TRANSPARENT) {
+            canvas.clipPath(buildShapePath(shape, target))
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeArgb }
+            canvas.drawRect(rect, bgPaint)
+        }
 
         val monochromeLayer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && drawable is AdaptiveIconDrawable) {
             drawable.monochrome
@@ -301,51 +347,126 @@ class IconLoader(private val context: Context) {
         }
 
         if (monochromeLayer != null) {
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeArgb }
-            canvas.drawRect(rect, bgPaint)
-
             val pad = -(target * 0.16f).toInt()
             val layer = monochromeLayer.constantState?.newDrawable()?.mutate() ?: monochromeLayer.mutate()
             layer.colorFilter = PorterDuffColorFilter(glyphArgb, PorterDuff.Mode.SRC_IN)
             layer.setBounds(pad, pad, target - pad, target - pad)
             layer.draw(canvas)
         } else {
-            val fgSource = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) {
-                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeArgb }
-                canvas.drawRect(rect, bgPaint)
-                drawable.foreground
-            } else {
-                drawable
-            }
-
-            val rTint = android.graphics.Color.red(badgeArgb) / 255f
-            val gTint = android.graphics.Color.green(badgeArgb) / 255f
-            val bTint = android.graphics.Color.blue(badgeArgb) / 255f
-            val rGain = 0.30f + 0.70f * rTint
-            val gGain = 0.30f + 0.70f * gTint
-            val bGain = 0.30f + 0.70f * bTint
-            val matrix = ColorMatrix(
-                floatArrayOf(
-                    0.213f * rGain, 0.715f * rGain, 0.072f * rGain, 0f, rTint * 24f,
-                    0.213f * gGain, 0.715f * gGain, 0.072f * gGain, 0f, gTint * 24f,
-                    0.213f * bGain, 0.715f * bGain, 0.072f * bGain, 0f, bTint * 24f,
-                    0f, 0f, 0f, 1f, 0f
-                )
-            )
+            // Render foreground (or full legacy icon) onto a transparent buffer for silhouette extraction
             val fgBmp = Bitmap.createBitmap(target, target, Bitmap.Config.ARGB_8888)
             val fgCanvas = Canvas(fgBmp)
-            val pad = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) -(target * 0.14f).toInt() else 0
-            fgSource.setBounds(pad, pad, target - pad, target - pad)
-            fgSource.draw(fgCanvas)
-
-            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(matrix)
+            if (drawable is AdaptiveIconDrawable && drawable.foreground != null) {
+                val fg = drawable.foreground.constantState?.newDrawable()?.mutate() ?: drawable.foreground.mutate()
+                val pad = -(target * 0.15f).toInt()
+                fg.setBounds(pad, pad, target - pad, target - pad)
+                fg.draw(fgCanvas)
+            } else {
+                val copy = drawable.constantState?.newDrawable()?.mutate() ?: drawable.mutate()
+                val pad = (target * 0.08f).toInt()
+                copy.setBounds(pad, pad, target - pad, target - pad)
+                copy.draw(fgCanvas)
             }
-            canvas.drawBitmap(fgBmp, 0f, 0f, fgPaint)
+
+            val silhouette = extractMonochromeGlyphBitmap(fgBmp, glyphArgb)
             fgBmp.recycle()
+            canvas.drawBitmap(silhouette, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
+            silhouette.recycle()
         }
 
         canvas.restore()
         return bmp
+    }
+
+    /**
+     * Converts arbitrary colorful/white-dial app foregrounds (e.g., Clock, Calendar, third-party icons)
+     * into a crisp silhouette tinted with [glyphArgb] so every icon matches the active theme style.
+     */
+    private fun extractMonochromeGlyphBitmap(src: Bitmap, glyphArgb: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        val total = w * h
+        val pixels = IntArray(total)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        val gr = android.graphics.Color.red(glyphArgb)
+        val gg = android.graphics.Color.green(glyphArgb)
+        val gb = android.graphics.Color.blue(glyphArgb)
+        val ga = android.graphics.Color.alpha(glyphArgb)
+
+        // Check inner ring + center area to detect an embedded solid dial/card (like Clock's white circle)
+        val cx = w / 2f
+        val cy = h / 2f
+        val rMin = (w * 0.18f)
+        val rMax = (w * 0.42f)
+        var ringOpaque = 0
+        val colorBuckets = HashMap<Int, IntArray>() // bucketKey -> [count, sumR, sumG, sumB]
+
+        for (y in 0 until h step 2) {
+            for (x in 0 until w step 2) {
+                val dx = x - cx
+                val dy = y - cy
+                val distSq = dx * dx + dy * dy
+                if (distSq < rMin * rMin || distSq > rMax * rMax) continue
+                val c = pixels[y * w + x]
+                val a = (c ushr 24) and 0xFF
+                if (a < 210) continue
+                ringOpaque++
+                val r = (c ushr 16) and 0xFF
+                val g = (c ushr 8) and 0xFF
+                val b = c and 0xFF
+                val key = ((r shr 5) shl 10) or ((g shr 5) shl 5) or (b shr 5)
+                val acc = colorBuckets.getOrPut(key) { IntArray(4) }
+                acc[0]++
+                acc[1] += r
+                acc[2] += g
+                acc[3] += b
+            }
+        }
+
+        // Also check perimeter opacity ratio (legacy icons with opaque edge-to-edge backgrounds)
+        var bestBucket: IntArray? = null
+        colorBuckets.values.forEach { acc ->
+            if (bestBucket == null || acc[0] > bestBucket!![0]) bestBucket = acc
+        }
+
+        val hasSolidDialBg = bestBucket != null &&
+            ringOpaque > 12 &&
+            bestBucket!![0].toFloat() / ringOpaque >= 0.44f
+
+        val bgR = if (hasSolidDialBg) bestBucket!![1] / bestBucket!![0] else 0
+        val bgG = if (hasSolidDialBg) bestBucket!![2] / bestBucket!![0] else 0
+        val bgB = if (hasSolidDialBg) bestBucket!![3] / bestBucket!![0] else 0
+
+        val out = IntArray(total)
+        for (i in 0 until total) {
+            val c = pixels[i]
+            val a = (c ushr 24) and 0xFF
+            if (a < 16) {
+                out[i] = 0
+                continue
+            }
+            val r = (c ushr 16) and 0xFF
+            val g = (c ushr 8) and 0xFF
+            val b = c and 0xFF
+
+            val outAlpha = if (hasSolidDialBg) {
+                val dr = abs(r - bgR)
+                val dg = abs(g - bgG)
+                val db = abs(b - bgB)
+                val maxDiff = max(dr, max(dg, db))
+                val contrastFactor = ((maxDiff - 26f) / 48f).coerceIn(0f, 1f)
+                (a * contrastFactor * (ga / 255f)).roundToInt().coerceIn(0, 255)
+            } else {
+                // Transparent cutout logo: keep glyph silhouette while subtly preserving luminance shading
+                val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                val boost = (0.72f + 0.28f * lum).coerceIn(0.65f, 1f)
+                (a * boost * (ga / 255f)).roundToInt().coerceIn(0, 255)
+            }
+
+            out[i] = (outAlpha shl 24) or (gr shl 16) or (gg shl 8) or gb
+        }
+
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
     }
 }

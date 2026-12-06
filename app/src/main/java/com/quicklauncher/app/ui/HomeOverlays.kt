@@ -18,8 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,19 +31,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -56,6 +75,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,15 +85,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.quicklauncher.app.core.AppRepository
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppShortcutItem
+import com.quicklauncher.app.data.FolderIconGlyph
 import com.quicklauncher.app.data.FolderShortcutRef
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureBinding
@@ -81,10 +111,31 @@ import com.quicklauncher.app.data.HomeButtonIcon
 import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.IconShape
+import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+internal fun folderGlyphVector(glyph: FolderIconGlyph): ImageVector = when (glyph) {
+    FolderIconGlyph.FOLDER -> Icons.Rounded.Folder
+    FolderIconGlyph.STAR -> Icons.Rounded.Star
+    FolderIconGlyph.WORK -> Icons.Rounded.Work
+    FolderIconGlyph.HEART -> Icons.Rounded.Favorite
+    FolderIconGlyph.CHAT -> Icons.Rounded.Forum
+    FolderIconGlyph.MUSIC -> Icons.Rounded.MusicNote
+    FolderIconGlyph.GAME -> Icons.Rounded.SportsEsports
+    FolderIconGlyph.SHOP -> Icons.Rounded.ShoppingBag
+    FolderIconGlyph.CAMERA -> Icons.Rounded.PhotoCamera
+    FolderIconGlyph.BOOK -> Icons.Rounded.MenuBook
+    FolderIconGlyph.TOOLS -> Icons.Rounded.Build
+    FolderIconGlyph.SHIELD -> Icons.Rounded.Security
+    FolderIconGlyph.BOLT -> Icons.Rounded.Bolt
+    FolderIconGlyph.SPARKLE -> Icons.Rounded.AutoAwesome
+    FolderIconGlyph.TRAVEL -> Icons.Rounded.Flight
+    FolderIconGlyph.FINANCE -> Icons.Rounded.AccountBalanceWallet
+}
 
 /**
  * Animated floating Home Customize Menu triggered by long-pressing empty space on Home.
@@ -471,20 +522,24 @@ fun HomeButtonCustomizeSheet(
 fun FolderPopupDialog(
     folder: HomeFolder,
     allApps: List<AppEntry>,
+    anchorWindowY: Float? = null,
     iconLoader: IconLoader,
     iconPackPackage: String,
     iconShape: IconShape,
     monochromeTint: Boolean,
+    iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     unreadPackages: Map<String, Int>,
     onDismiss: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
+    onUpdateFolder: (HomeFolder) -> Unit = {},
     onEditFolder: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     val anim = remember { Animatable(0f) }
     LaunchedEffect(folder.id) {
-        anim.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+        anim.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium))
     }
 
     fun closeThen(after: (() -> Unit)? = null) {
@@ -499,31 +554,70 @@ fun FolderPopupDialog(
     val folderApps = remember(folder.appKeys, byKey) {
         folder.appKeys.mapNotNull { byKey[it] }
     }
+    val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
+    val badgeShape = iconShapeToComposeShape(iconShape)
+
+    var containerTopY by remember { mutableFloatStateOf(0f) }
+    var containerHeightPx by remember { mutableIntStateOf(0) }
+    var cardHeightPx by remember { mutableIntStateOf(0) }
+
+    val marginPx = with(density) { 18.dp.toPx() }
+    val gapPx = with(density) { 12.dp.toPx() }
+    val openAboveAnchor = if (anchorWindowY != null && containerHeightPx > 0) {
+        (anchorWindowY - containerTopY) > containerHeightPx * 0.48f
+    } else true
+
+    val targetOffsetY = if (anchorWindowY != null && containerHeightPx > 0 && cardHeightPx > 0) {
+        val localY = (anchorWindowY - containerTopY).coerceIn(0f, containerHeightPx.toFloat())
+        val raw = if (openAboveAnchor) {
+            localY - cardHeightPx - gapPx
+        } else {
+            localY + gapPx
+        }
+        raw.coerceIn(
+            marginPx,
+            (containerHeightPx - cardHeightPx - marginPx).coerceAtLeast(marginPx)
+        )
+    } else if (containerHeightPx > 0 && cardHeightPx > 0) {
+        // Default toward bottom-center for comfortable one-handed thumb reach
+        (containerHeightPx - cardHeightPx - marginPx * 2f).coerceAtLeast(marginPx)
+    } else {
+        0f
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f * anim.value))
+            .background(Color.Black.copy(alpha = 0.46f * anim.value))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { closeThen() }
             )
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .onGloballyPositioned { coords ->
+                containerTopY = coords.positionInWindow().y
+                containerHeightPx = coords.size.height
+            }
+            .padding(horizontal = 20.dp)
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
-            shadowElevation = 16.dp,
+            shadowElevation = 18.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .offset { IntOffset(0, targetOffsetY.roundToInt()) }
+                .onSizeChanged { cardHeightPx = it.height }
                 .graphicsLayer {
-                    val s = 0.86f + 0.14f * anim.value
+                    val p = anim.value.coerceIn(0f, 1.08f)
+                    val s = 0.86f + 0.14f * p
                     scaleX = s
                     scaleY = s
                     alpha = anim.value.coerceIn(0f, 1f)
+                    transformOrigin = if (openAboveAnchor) TransformOrigin(0.5f, 1f) else TransformOrigin(0.5f, 0f)
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -531,17 +625,29 @@ fun FolderPopupDialog(
                     onClick = {}
                 )
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Surface(
+                        shape = badgeShape,
+                        color = if (palette.badgeColor == Color.Transparent) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        } else {
+                            palette.badgeColor
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = folderGlyphVector(folder.iconGlyph),
+                                contentDescription = null,
+                                tint = palette.glyphColor,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = folder.name,
@@ -551,8 +657,30 @@ fun FolderPopupDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                     IconButton(
+                        onClick = { onUpdateFolder(folder.copy(useGrid = !folder.useGrid)) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (folder.useGrid) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                            contentDescription = if (folder.useGrid) "Switch to list" else "Switch to grid",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onUpdateFolder(folder.copy(hideLabels = !folder.hideLabels)) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VisibilityOff,
+                            contentDescription = if (folder.hideLabels) "Show labels" else "Hide labels",
+                            tint = if (folder.hideLabels) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = { closeThen(onEditFolder) },
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
@@ -563,58 +691,158 @@ fun FolderPopupDialog(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 if (folderApps.isEmpty() && folder.shortcuts.isEmpty()) {
                     Text(
-                        text = "This folder is empty. Tap the pencil button to add apps or shortcuts.",
+                        text = "Empty folder — tap pencil to add apps or shortcuts.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { closeThen(onEditFolder) }
-                            .padding(vertical = 14.dp, horizontal = 4.dp)
+                            .padding(vertical = 12.dp, horizontal = 4.dp)
                     )
                 } else {
                     Column(
                         modifier = Modifier
-                            .heightIn(max = 380.dp)
+                            .heightIn(max = 360.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
-                        folderApps.forEach { app ->
-                            val unread = unreadPackages[app.packageName] ?: 0
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        closeThen { onLaunchApp(app) }
+                        if (folder.useGrid && folderApps.isNotEmpty()) {
+                            val cols = folder.gridColumns.coerceIn(2, 5)
+                            val chunked = folderApps.chunked(cols)
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                chunked.forEach { rowApps ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        rowApps.forEach { app ->
+                                            val unread = unreadPackages[app.packageName] ?: 0
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { closeThen { onLaunchApp(app) } }
+                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                Box {
+                                                    LazyAppIcon(
+                                                        app = app,
+                                                        iconLoader = iconLoader,
+                                                        packPackage = iconPackPackage,
+                                                        size = 42.dp,
+                                                        monochromeTint = monochromeTint,
+                                                        iconThemeStyle = iconThemeStyle,
+                                                        iconShape = iconShape
+                                                    )
+                                                    if (unread > 0) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopEnd)
+                                                                .size(8.dp)
+                                                                .clip(CircleShape)
+                                                                .background(MaterialTheme.colorScheme.primary)
+                                                        )
+                                                    }
+                                                }
+                                                if (!folder.hideLabels) {
+                                                    Spacer(Modifier.height(5.dp))
+                                                    Text(
+                                                        text = app.displayLabel,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                        textAlign = TextAlign.Center,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        repeat(cols - rowApps.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                LazyAppIcon(
-                                    app = app,
-                                    iconLoader = iconLoader,
-                                    packPackage = iconPackPackage,
-                                    size = 30.dp,
-                                    monochromeTint = monochromeTint,
-                                    iconShape = iconShape
-                                )
-                                Spacer(Modifier.width(14.dp))
-                                Text(
-                                    text = app.displayLabel,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (unread > 0) {
-                                    Box(
+                                }
+                            }
+                        } else if (folderApps.isNotEmpty()) {
+                            if (folder.hideLabels) {
+                                // Icon-only wrapped strip in list mode when labels hidden
+                                val chunked = folderApps.chunked(5)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    chunked.forEach { rowApps ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            rowApps.forEach { app ->
+                                                val unread = unreadPackages[app.packageName] ?: 0
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable { closeThen { onLaunchApp(app) } }
+                                                        .padding(6.dp)
+                                                ) {
+                                                    LazyAppIcon(
+                                                        app = app,
+                                                        iconLoader = iconLoader,
+                                                        packPackage = iconPackPackage,
+                                                        size = 38.dp,
+                                                        monochromeTint = monochromeTint,
+                                                        iconThemeStyle = iconThemeStyle,
+                                                        iconShape = iconShape
+                                                    )
+                                                    if (unread > 0) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopEnd)
+                                                                .size(7.dp)
+                                                                .clip(CircleShape)
+                                                                .background(MaterialTheme.colorScheme.primary)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                folderApps.forEach { app ->
+                                    val unread = unreadPackages[app.packageName] ?: 0
+                                    Row(
                                         modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { closeThen { onLaunchApp(app) } }
+                                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        LazyAppIcon(
+                                            app = app,
+                                            iconLoader = iconLoader,
+                                            packPackage = iconPackPackage,
+                                            size = 30.dp,
+                                            monochromeTint = monochromeTint,
+                                            iconThemeStyle = iconThemeStyle,
+                                            iconShape = iconShape
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = app.displayLabel,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (unread > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -622,7 +850,7 @@ fun FolderPopupDialog(
                         if (folder.shortcuts.isNotEmpty() && folderApps.isNotEmpty()) {
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.padding(vertical = 6.dp)
+                                modifier = Modifier.padding(vertical = 8.dp)
                             )
                         }
 
@@ -644,35 +872,35 @@ fun FolderPopupDialog(
                                             )
                                         }
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = badgeShape,
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(28.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Rounded.Bolt,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
                                 }
-                                Spacer(Modifier.width(14.dp))
+                                Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = sc.label,
-                                        style = MaterialTheme.typography.bodyLarge,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     if (!pkgLabel.isNullOrBlank()) {
                                         Text(
                                             text = pkgLabel,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1
                                         )
@@ -688,15 +916,28 @@ fun FolderPopupDialog(
 }
 
 /**
- * Full dialog to create or edit a Home folder (rename, pick multiple apps, pick app shortcuts, delete).
+ * Compact bottom-anchored sheet to create or edit a Home folder (layout, columns, labels, apps, shortcuts).
  */
 @Composable
 fun FolderEditorDialog(
     initialFolder: HomeFolder?,
     allApps: List<AppEntry>,
     appRepository: AppRepository,
+    iconLoader: IconLoader? = null,
+    iconPackPackage: String = "",
+    iconShape: IconShape = IconShape.DEFAULT,
+    monochromeTint: Boolean = false,
+    iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     onDismiss: () -> Unit,
-    onSave: (name: String, appKeys: List<String>, shortcuts: List<FolderShortcutRef>) -> Unit,
+    onSave: (
+        name: String,
+        appKeys: List<String>,
+        shortcuts: List<FolderShortcutRef>,
+        useGrid: Boolean,
+        gridColumns: Int,
+        hideLabels: Boolean,
+        iconGlyph: FolderIconGlyph
+    ) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     var name by remember(initialFolder?.id) { mutableStateOf(initialFolder?.name ?: "") }
@@ -706,87 +947,264 @@ fun FolderEditorDialog(
     var selectedShortcuts by remember(initialFolder?.id) {
         mutableStateOf(initialFolder?.shortcuts ?: emptyList())
     }
+    var useGrid by remember(initialFolder?.id) { mutableStateOf(initialFolder?.useGrid ?: false) }
+    var gridColumns by remember(initialFolder?.id) { mutableIntStateOf(initialFolder?.gridColumns ?: 3) }
+    var hideLabels by remember(initialFolder?.id) { mutableStateOf(initialFolder?.hideLabels ?: false) }
+    var iconGlyph by remember(initialFolder?.id) {
+        mutableStateOf(initialFolder?.iconGlyph ?: FolderIconGlyph.FOLDER)
+    }
+
     var appFilter by remember { mutableStateOf("") }
     var shortcutAppPickerOpen by remember { mutableStateOf(false) }
     var shortcutSourceApp by remember { mutableStateOf<AppEntry?>(null) }
 
-    val filteredApps = remember(allApps, appFilter) {
-        if (appFilter.isBlank()) allApps
-        else allApps.filter { it.displayLabel.contains(appFilter, ignoreCase = true) }
+    val scope = rememberCoroutineScope()
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        anim.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initialFolder == null) "Create Home folder" else "Edit folder") },
-        text = {
-            Column(modifier = Modifier.heightIn(max = 460.dp)) {
+    fun closeThen(after: (() -> Unit)? = null) {
+        scope.launch {
+            anim.animateTo(0f, tween(110))
+            onDismiss()
+            after?.invoke()
+        }
+    }
+
+    val filteredApps = remember(allApps, appFilter, selectedKeys) {
+        val base = if (appFilter.isBlank()) allApps else allApps.filter {
+            it.displayLabel.contains(appFilter, ignoreCase = true)
+        }
+        // Keep checked apps pinned at top so editing is effortless
+        base.sortedByDescending { selectedKeys.contains(it.componentKey) }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.46f * anim.value))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { closeThen() }
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 8.dp,
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = (1f - anim.value) * 60f
+                    alpha = anim.value.coerceIn(0f, 1f)
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                // Compact top bar with Delete & Save pills
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (initialFolder == null) "New folder" else "Edit folder",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (onDelete != null) {
+                        IconButton(
+                            onClick = { closeThen(onDelete) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete folder",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = {
+                            val cleanName = name.trim().ifEmpty { "Folder" }
+                            val keys = selectedKeys.toList()
+                            val scs = selectedShortcuts
+                            val g = useGrid
+                            val cols = gridColumns
+                            val hl = hideLabels
+                            val glyph = iconGlyph
+                            scope.launch {
+                                anim.animateTo(0f, tween(110))
+                                onSave(cleanName, keys, scs, g, cols, hl, glyph)
+                            }
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = "Save",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    label = { Text("Folder name") },
-                    placeholder = { Text("Work, Social, Tools…") },
+                    placeholder = { Text("Folder name (e.g. Work, Social)") },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(10.dp))
 
-                // Shortcut actions section
+                Spacer(Modifier.height(8.dp))
+
+                // Compact folder icon glyph selector strip
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Shortcuts (${selectedShortcuts.size})",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    TextButton(onClick = { shortcutAppPickerOpen = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add shortcut")
-                    }
-                }
-                if (selectedShortcuts.isNotEmpty()) {
-                    selectedShortcuts.forEach { sc ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    FolderIconGlyph.entries.forEach { glyph ->
+                        val selected = glyph == iconGlyph
+                        Surface(
+                            onClick = { iconGlyph = glyph },
+                            shape = iconShapeToComposeShape(iconShape),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                            },
+                            modifier = Modifier.size(34.dp)
                         ) {
-                            Icon(
-                                Icons.Rounded.Bolt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = sc.label,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            IconButton(
-                                onClick = { selectedShortcuts = selectedShortcuts - sc },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Remove shortcut", modifier = Modifier.size(14.dp))
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = folderGlyphVector(glyph),
+                                    contentDescription = glyph.label,
+                                    tint = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
 
                 Spacer(Modifier.height(6.dp))
+
+                // Single compact row for List/Grid, Columns, Hide names, and + Shortcut
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = !useGrid,
+                        onClick = { useGrid = false },
+                        leadingIcon = { Icon(Icons.Rounded.ViewAgenda, null, modifier = Modifier.size(15.dp)) },
+                        label = { Text("List") }
+                    )
+                    FilterChip(
+                        selected = useGrid,
+                        onClick = { useGrid = true },
+                        leadingIcon = { Icon(Icons.Rounded.GridView, null, modifier = Modifier.size(15.dp)) },
+                        label = { Text("Grid") }
+                    )
+                    if (useGrid) {
+                        (2..5).forEach { col ->
+                            FilterChip(
+                                selected = gridColumns == col,
+                                onClick = { gridColumns = col },
+                                label = { Text("${col}×") }
+                            )
+                        }
+                    }
+                    FilterChip(
+                        selected = hideLabels,
+                        onClick = { hideLabels = !hideLabels },
+                        leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(15.dp)) },
+                        label = { Text("Hide names") }
+                    )
+                    FilterChip(
+                        selected = selectedShortcuts.isNotEmpty(),
+                        onClick = { shortcutAppPickerOpen = true },
+                        leadingIcon = { Icon(Icons.Rounded.Bolt, null, modifier = Modifier.size(15.dp)) },
+                        label = {
+                            Text(if (selectedShortcuts.isEmpty()) "+ Shortcut" else "Shortcuts (${selectedShortcuts.size})")
+                        }
+                    )
+                }
+
+                if (selectedShortcuts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        selectedShortcuts.forEach { sc ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                                ) {
+                                    Text(
+                                        text = sc.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Remove shortcut",
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clickable { selectedShortcuts = selectedShortcuts - sc }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
                 OutlinedTextField(
                     value = appFilter,
                     onValueChange = { appFilter = it },
                     singleLine = true,
-                    placeholder = { Text("Filter apps (${selectedKeys.size} selected)…") },
+                    placeholder = { Text("Search apps (${selectedKeys.size} selected)…") },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+
                 Spacer(Modifier.height(6.dp))
 
                 LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
@@ -795,6 +1213,7 @@ fun FolderEditorDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     selectedKeys = if (checked) {
                                         selectedKeys - app.componentKey
@@ -802,7 +1221,7 @@ fun FolderEditorDialog(
                                         selectedKeys + app.componentKey
                                     }
                                 }
-                                .padding(vertical = 3.dp),
+                                .padding(vertical = 4.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
@@ -815,6 +1234,18 @@ fun FolderEditorDialog(
                                     }
                                 }
                             )
+                            if (iconLoader != null) {
+                                LazyAppIcon(
+                                    app = app,
+                                    iconLoader = iconLoader,
+                                    packPackage = iconPackPackage,
+                                    size = 24.dp,
+                                    monochromeTint = monochromeTint,
+                                    iconThemeStyle = iconThemeStyle,
+                                    iconShape = iconShape
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
                             Text(
                                 text = app.displayLabel,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -825,33 +1256,8 @@ fun FolderEditorDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Row {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Delete")
-                    }
-                }
-                TextButton(onClick = {
-                    onSave(
-                        name.trim().ifEmpty { "Folder" },
-                        selectedKeys.toList(),
-                        selectedShortcuts
-                    )
-                }) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Save")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 
     if (shortcutAppPickerOpen) {
         var q by remember { mutableStateOf("") }

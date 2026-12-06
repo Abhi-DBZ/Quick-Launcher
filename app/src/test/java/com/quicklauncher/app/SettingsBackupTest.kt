@@ -1,7 +1,9 @@
 package com.quicklauncher.app
 
+import com.quicklauncher.app.core.WeatherParser
 import com.quicklauncher.app.data.AppFontFamily
 import com.quicklauncher.app.data.ClockStyle
+import com.quicklauncher.app.data.FolderIconGlyph
 import com.quicklauncher.app.data.FolderShortcutRef
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureBinding
@@ -12,6 +14,7 @@ import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.HomeHeaderPosition
 import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.IconShape
+import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
@@ -24,6 +27,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SettingsBackupTest {
+    @Test
+    fun clockStyleHasThirtyOptionsAndWeatherCompactFormatsDegreeOnly() {
+        assertEquals(30, ClockStyle.entries.size)
+        assertEquals("28°", WeatherParser.formatCompactTemperature(28.2, false))
+    }
+
     @Test
     fun defaultGesturesMatchSpec() {
         val defaults = SettingsStore.defaultGestures()
@@ -44,7 +53,11 @@ class SettingsBackupTest {
                 id = "f_work",
                 name = "Work",
                 appKeys = listOf("com.mail/Main", "com.notes/Main"),
-                shortcuts = listOf(FolderShortcutRef("com.mail", "compose", "New email", 0L))
+                shortcuts = listOf(FolderShortcutRef("com.mail", "compose", "New email", 0L)),
+                useGrid = true,
+                gridColumns = 4,
+                hideLabels = true,
+                iconGlyph = FolderIconGlyph.WORK
             )
         )
 
@@ -58,7 +71,7 @@ class SettingsBackupTest {
             fontFamily = AppFontFamily.MONO,
             textSize = TextSizeScale.LARGE,
             textAlign = HomeTextAlign.CENTER,
-            clockStyle = ClockStyle.MINIMAL,
+            clockStyle = ClockStyle.IOS_LOCKSCREEN,
             clockFormatMode = SettingsStore.CLOCK_FORMAT_24H,
             headerPosition = HomeHeaderPosition.TOP,
             maxFavorites = 8,
@@ -69,7 +82,8 @@ class SettingsBackupTest {
             showHomeIcons = false,
             showDrawerIcons = true,
             monochromeAppIcons = true,
-            iconShape = IconShape.SQUIRCLE,
+            iconThemeStyle = IconThemeStyle.DARK_SLATE,
+            iconShape = IconShape.PEBBLE,
             iconSizeDp = 34,
             iconPackPackage = "com.pack.icons",
             homeButtonStyle = HomeButtonStyle.ACCENT_FILLED,
@@ -102,20 +116,26 @@ class SettingsBackupTest {
         assertEquals(AppFontFamily.MONO, restored.fontFamily)
         assertEquals(TextSizeScale.LARGE, restored.textSize)
         assertEquals(HomeTextAlign.CENTER, restored.textAlign)
-        assertEquals(ClockStyle.MINIMAL, restored.clockStyle)
+        assertEquals(ClockStyle.IOS_LOCKSCREEN, restored.clockStyle)
         assertEquals(HomeHeaderPosition.TOP, restored.headerPosition)
         assertEquals(8, restored.maxFavorites)
         assertEquals(listOf("com.phone/Dialer", "folder:f_work", "com.msg/Chat"), restored.favorites)
         assertEquals(1, restored.folders.size)
-        assertEquals("Work", restored.folders.first().name)
-        assertEquals(listOf("com.mail/Main", "com.notes/Main"), restored.folders.first().appKeys)
-        assertEquals("compose", restored.folders.first().shortcuts.first().shortcutId)
+        val restoredFolder = restored.folders.first()
+        assertEquals("Work", restoredFolder.name)
+        assertEquals(listOf("com.mail/Main", "com.notes/Main"), restoredFolder.appKeys)
+        assertEquals("compose", restoredFolder.shortcuts.first().shortcutId)
+        assertEquals(true, restoredFolder.useGrid)
+        assertEquals(4, restoredFolder.gridColumns)
+        assertEquals(true, restoredFolder.hideLabels)
+        assertEquals(FolderIconGlyph.WORK, restoredFolder.iconGlyph)
         assertEquals(setOf("com.bloat/App"), restored.hiddenApps)
         assertEquals("Texts", restored.renamedApps["com.msg/Chat"])
         assertEquals(false, restored.showHomeIcons)
         assertEquals(true, restored.showDrawerIcons)
         assertEquals(true, restored.monochromeAppIcons)
-        assertEquals(IconShape.SQUIRCLE, restored.iconShape)
+        assertEquals(IconThemeStyle.DARK_SLATE, restored.iconThemeStyle)
+        assertEquals(IconShape.PEBBLE, restored.iconShape)
         assertEquals(34, restored.iconSizeDp)
         assertEquals(HomeButtonStyle.ACCENT_FILLED, restored.homeButtonStyle)
         assertEquals(HomeButtonIcon.VEGA_STAR, restored.homeButtonIcon)

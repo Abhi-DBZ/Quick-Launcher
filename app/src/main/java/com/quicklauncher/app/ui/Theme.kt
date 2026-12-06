@@ -132,6 +132,87 @@ fun QuickLauncherTheme(
     )
 }
 
+data class IconBadgePalette(
+    val themed: Boolean,
+    val badgeColor: Color,
+    val glyphColor: Color,
+    val badgeArgb: Int,
+    val glyphArgb: Int
+)
+
+@Composable
+fun rememberIconBadgePalette(
+    iconThemeStyle: com.quicklauncher.app.data.IconThemeStyle,
+    legacyMonochrome: Boolean = false
+): IconBadgePalette {
+    val effective = if (iconThemeStyle != com.quicklauncher.app.data.IconThemeStyle.ORIGINAL) {
+        iconThemeStyle
+    } else if (legacyMonochrome) {
+        com.quicklauncher.app.data.IconThemeStyle.PASTEL
+    } else {
+        com.quicklauncher.app.data.IconThemeStyle.ORIGINAL
+    }
+
+    val cs = MaterialTheme.colorScheme
+    val (badgeColor, glyphColor) = when (effective) {
+        com.quicklauncher.app.data.IconThemeStyle.ORIGINAL -> cs.surfaceContainerHigh.copy(alpha = 0.78f) to cs.primary
+        com.quicklauncher.app.data.IconThemeStyle.PASTEL -> cs.primaryContainer to cs.onPrimaryContainer
+        com.quicklauncher.app.data.IconThemeStyle.VIVID -> cs.primary to cs.onPrimary
+        com.quicklauncher.app.data.IconThemeStyle.DARK_SLATE -> Color(0xFF1D202A) to cs.primary
+        com.quicklauncher.app.data.IconThemeStyle.FROSTED -> cs.surfaceVariant.copy(alpha = 0.62f) to cs.onSurface
+        com.quicklauncher.app.data.IconThemeStyle.GLYPH_ONLY -> Color.Transparent to cs.onBackground.copy(alpha = 0.92f)
+    }
+
+    return IconBadgePalette(
+        themed = effective != com.quicklauncher.app.data.IconThemeStyle.ORIGINAL,
+        badgeColor = badgeColor,
+        glyphColor = glyphColor,
+        badgeArgb = if (badgeColor == Color.Transparent) android.graphics.Color.TRANSPARENT else badgeColor.toArgb(),
+        glyphArgb = glyphColor.toArgb()
+    )
+}
+
+fun iconShapeToComposeShape(iconShape: com.quicklauncher.app.data.IconShape): androidx.compose.ui.graphics.Shape =
+    when (iconShape) {
+        com.quicklauncher.app.data.IconShape.CIRCLE -> androidx.compose.foundation.shape.CircleShape
+        com.quicklauncher.app.data.IconShape.SQUARE -> androidx.compose.foundation.shape.RoundedCornerShape(20)
+        com.quicklauncher.app.data.IconShape.TEARDROP -> androidx.compose.foundation.shape.RoundedCornerShape(
+            topStartPercent = 50,
+            topEndPercent = 50,
+            bottomStartPercent = 50,
+            bottomEndPercent = 16
+        )
+        com.quicklauncher.app.data.IconShape.PEBBLE -> androidx.compose.foundation.shape.RoundedCornerShape(
+            topStartPercent = 48,
+            topEndPercent = 34,
+            bottomStartPercent = 24,
+            bottomEndPercent = 46
+        )
+        com.quicklauncher.app.data.IconShape.HEXAGON -> androidx.compose.foundation.shape.GenericShape { size, _ ->
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val rad = size.minDimension * 0.48f
+            for (i in 0 until 6) {
+                val angle = Math.toRadians((60 * i - 30).toDouble())
+                val px = cx + (rad * kotlin.math.cos(angle)).toFloat()
+                val py = cy + (rad * kotlin.math.sin(angle)).toFloat()
+                if (i == 0) moveTo(px, py) else lineTo(px, py)
+            }
+            close()
+        }
+        com.quicklauncher.app.data.IconShape.DIAMOND -> androidx.compose.foundation.shape.GenericShape { size, _ ->
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val m = size.minDimension * 0.04f
+            moveTo(cx, m)
+            lineTo(size.width - m, cy)
+            lineTo(cx, size.height - m)
+            lineTo(m, cy)
+            close()
+        }
+        else -> androidx.compose.foundation.shape.RoundedCornerShape(28)
+    }
+
 @Composable
 fun LazyAppIcon(
     app: AppEntry,
@@ -140,32 +221,32 @@ fun LazyAppIcon(
     size: Dp,
     modifier: Modifier = Modifier,
     monochromeTint: Boolean = false,
+    iconThemeStyle: com.quicklauncher.app.data.IconThemeStyle = com.quicklauncher.app.data.IconThemeStyle.ORIGINAL,
     iconShape: com.quicklauncher.app.data.IconShape = com.quicklauncher.app.data.IconShape.DEFAULT
 ) {
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
-    val badgeArgb = MaterialTheme.colorScheme.primary.toArgb()
-    val glyphArgb = MaterialTheme.colorScheme.onPrimary.toArgb()
+    val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
     val surfaceArgb = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
 
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = if (monochromeTint || iconShape != com.quicklauncher.app.data.IconShape.DEFAULT) {
+        initialValue = if (palette.themed || iconShape != com.quicklauncher.app.data.IconShape.DEFAULT) {
             iconLoader.peekStyled(
-                app.componentKey, packPackage, iconShape, monochromeTint, badgeArgb, glyphArgb, surfaceArgb
+                app.componentKey, packPackage, iconShape, palette.themed, palette.badgeArgb, palette.glyphArgb, surfaceArgb
             )
         } else {
             iconLoader.peek(app.componentKey, packPackage)
         },
         key1 = app.componentKey,
         key2 = packPackage,
-        key3 = "$px|$monochromeTint|${iconShape.code}|$badgeArgb|$glyphArgb|$surfaceArgb"
+        key3 = "$px|${palette.themed}|${iconShape.code}|${palette.badgeArgb}|${palette.glyphArgb}|$surfaceArgb"
     ) {
         value = iconLoader.loadStyledIcon(
             entry = app,
             packPackage = packPackage,
             shape = iconShape,
-            monochrome = monochromeTint,
-            badgeArgb = badgeArgb,
-            glyphArgb = glyphArgb,
+            monochrome = palette.themed,
+            badgeArgb = palette.badgeArgb,
+            glyphArgb = palette.glyphArgb,
             surfaceArgb = surfaceArgb,
             sizePx = px
         )

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,9 +82,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.quicklauncher.app.BuildConfig
 import com.quicklauncher.app.core.AppReleaseInfo
@@ -98,6 +104,7 @@ import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppFontFamily
 import com.quicklauncher.app.data.CityResult
 import com.quicklauncher.app.data.ClockStyle
+import com.quicklauncher.app.data.FolderIconGlyph
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureBinding
 import com.quicklauncher.app.data.GestureTrigger
@@ -107,6 +114,7 @@ import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.HomeHeaderPosition
 import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.IconShape
+import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
@@ -204,6 +212,7 @@ fun SettingsScreen(
     val showHomeIcons by settings.showHomeIcons.collectAsState()
     val showDrawerIcons by settings.showDrawerIcons.collectAsState()
     val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
+    val iconThemeStyle by settings.iconThemeStyle.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val iconShape by settings.iconShape.collectAsState()
     val iconSizeDp by settings.iconSizeDp.collectAsState()
@@ -229,6 +238,7 @@ fun SettingsScreen(
     val gestures by settings.gestures.collectAsState()
 
     var settingsSearchQuery by remember { mutableStateOf("") }
+    var showClockStylePicker by remember { mutableStateOf(false) }
     var showReorderFavorites by remember { mutableStateOf(false) }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showIconPackDialog by remember { mutableStateOf(false) }
@@ -442,12 +452,10 @@ fun SettingsScreen(
 
                         SettingsCategory.FEATURES -> {
                             SettingsSection("Clock & At-a-Glance") {
-                                ChipRowSetting(
-                                    title = "Clock style",
-                                    options = ClockStyle.entries,
-                                    selected = clockStyle,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setClockStyle
+                                SettingRow(
+                                    title = "Clock style (${ClockStyle.entries.size} styles)",
+                                    subtitle = "${clockStyle.label} — tap to preview & pick",
+                                    onClick = { showClockStylePicker = true }
                                 )
                                 val formats = listOf(
                                     SettingsStore.CLOCK_FORMAT_SYSTEM to "System",
@@ -759,8 +767,10 @@ fun SettingsScreen(
 
                             SettingsSection("Icons, Packs & Shapes") {
                                 val previewApps = remember(favoriteApps, allApps) {
-                                    favoriteApps.ifEmpty { allApps }.take(4)
+                                    favoriteApps.ifEmpty { allApps }.take(3)
                                 }
+                                val previewPalette = rememberIconBadgePalette(iconThemeStyle, monochromeAppIcons)
+                                val previewBadgeShape = iconShapeToComposeShape(iconShape)
                                 if (previewApps.isNotEmpty()) {
                                     Row(
                                         modifier = Modifier
@@ -776,14 +786,30 @@ fun SettingsScreen(
                                                 packPackage = iconPackPackage,
                                                 size = iconSizeDp.dp,
                                                 monochromeTint = monochromeAppIcons,
+                                                iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape
                                             )
                                         }
+                                        Surface(
+                                            shape = previewBadgeShape,
+                                            color = previewPalette.badgeColor,
+                                            modifier = Modifier.size(iconSizeDp.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = folderGlyphVector(FolderIconGlyph.FOLDER),
+                                                    contentDescription = "Folder icon preview",
+                                                    tint = previewPalette.glyphColor,
+                                                    modifier = Modifier.size((iconSizeDp * 0.58f).dp)
+                                                )
+                                            }
+                                        }
                                         Spacer(Modifier.weight(1f))
                                         Text(
-                                            text = "${iconShape.label} · ${iconSizeDp} dp",
+                                            text = "${iconThemeStyle.label}\n${iconShape.label} · ${iconSizeDp} dp",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.End
                                         )
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
@@ -806,6 +832,13 @@ fun SettingsScreen(
                                     onClick = { showIconPackDialog = true }
                                 )
                                 ChipRowSetting(
+                                    title = "Icon theme style",
+                                    options = IconThemeStyle.entries,
+                                    selected = iconThemeStyle,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setIconThemeStyle
+                                )
+                                ChipRowSetting(
                                     title = "Icon shape",
                                     options = IconShape.entries,
                                     selected = iconShape,
@@ -824,13 +857,6 @@ fun SettingsScreen(
                                         steps = 11
                                     )
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                                SwitchSetting(
-                                    title = "Theme-tinted app icons",
-                                    subtitle = "Adapt icons into accent-colored shaped badges",
-                                    checked = monochromeAppIcons,
-                                    onCheckedChange = settings::setMonochromeAppIcons
-                                )
                             }
 
                             SettingsSection("Home Floating Button") {
@@ -880,13 +906,14 @@ fun SettingsScreen(
                             SettingsSection("Home Folders") {
                                 SettingRow(
                                     title = "Create folder",
-                                    subtitle = "Group favorite apps & dynamic shortcuts on Home",
+                                    subtitle = "Group favorite apps & shortcuts with custom layout & icon",
                                     onClick = onCreateFolder
                                 )
                                 folders.forEach { folder ->
+                                    val modeText = if (folder.useGrid) "Grid ${folder.gridColumns}×" else "List"
                                     SettingRow(
                                         title = folder.name,
-                                        subtitle = "${folder.appKeys.size} apps · ${folder.shortcuts.size} shortcuts — tap to edit",
+                                        subtitle = "${folder.appKeys.size} apps · $modeText — tap to edit",
                                         onClick = { onEditFolder(folder) }
                                     )
                                 }
@@ -906,8 +933,8 @@ fun SettingsScreen(
                                     onCheckedChange = settings::setAutoKeyboardDrawer
                                 )
                                 SettingRow(
-                                    title = "Hidden apps",
-                                    subtitle = "${hiddenApps.size} hidden",
+                                    title = "Hide apps from app drawer",
+                                    subtitle = if (hiddenApps.isEmpty()) "None hidden — tap to choose apps" else "${hiddenApps.size} hidden from drawer & Home",
                                     onClick = { showHiddenAppsDialog = true }
                                 )
                             }
@@ -1093,16 +1120,15 @@ fun SettingsScreen(
                             )
                             if (u.release.notes.isNotBlank()) {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
                                 ) {
-                                    Text(
-                                        text = u.release.notes.trim(),
-                                        style = MaterialTheme.typography.bodySmall,
+                                    FormattedChangelogNotes(
+                                        notes = u.release.notes,
                                         modifier = Modifier
                                             .verticalScroll(rememberScrollState())
-                                            .padding(12.dp)
+                                            .padding(14.dp)
                                     )
                                 }
                             }
@@ -1222,30 +1248,61 @@ fun SettingsScreen(
         )
     }
 
-    // Hidden apps dialog
+    // Searchable Hide / Unhide Apps from App Drawer dialog
     if (showHiddenAppsDialog) {
-        val hiddenList = remember(allApps, hiddenApps) {
-            allApps.filter { hiddenApps.contains(it.componentKey) }
+        var hideSearch by remember { mutableStateOf("") }
+        val sortedApps = remember(allApps, hiddenApps, hideSearch) {
+            val base = if (hideSearch.isBlank()) allApps else allApps.filter {
+                it.displayLabel.contains(hideSearch, ignoreCase = true)
+            }
+            base.sortedByDescending { hiddenApps.contains(it.componentKey) }
         }
         AlertDialog(
             onDismissRequest = { showHiddenAppsDialog = false },
-            title = { Text("Hidden apps") },
+            title = { Text("Hide apps from drawer (${hiddenApps.size})") },
             text = {
-                if (hiddenList.isEmpty()) {
-                    Text("No hidden apps.")
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
-                        items(hiddenList, key = { it.componentKey }) { app ->
+                Column(modifier = Modifier.heightIn(max = 420.dp)) {
+                    OutlinedTextField(
+                        value = hideSearch,
+                        onValueChange = { hideSearch = it },
+                        singleLine = true,
+                        placeholder = { Text("Search installed apps…") },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(modifier = Modifier.heightIn(max = 310.dp)) {
+                        items(sortedApps, key = { it.componentKey }) { app ->
+                            val isHidden = hiddenApps.contains(app.componentKey)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { settings.setAppHidden(app.componentKey, false) }
-                                    .padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { settings.setAppHidden(app.componentKey, !isHidden) }
+                                    .padding(vertical = 4.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(app.displayLabel, modifier = Modifier.weight(1f))
-                                Text("Unhide", color = MaterialTheme.colorScheme.primary)
+                                Checkbox(
+                                    checked = isHidden,
+                                    onCheckedChange = { nowHidden -> settings.setAppHidden(app.componentKey, nowHidden) }
+                                )
+                                LazyAppIcon(
+                                    app = app,
+                                    iconLoader = iconLoader,
+                                    packPackage = iconPackPackage,
+                                    size = 24.dp,
+                                    monochromeTint = monochromeAppIcons,
+                                    iconThemeStyle = iconThemeStyle,
+                                    iconShape = iconShape
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = app.displayLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -1254,6 +1311,18 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showHiddenAppsDialog = false }) { Text("Done") }
             }
+        )
+    }
+
+    if (showClockStylePicker) {
+        ClockStylePickerDialog(
+            current = clockStyle,
+            clockFormatMode = clockFormatMode,
+            onSelect = { chosen ->
+                settings.setClockStyle(chosen)
+                showClockStylePicker = false
+            },
+            onDismiss = { showClockStylePicker = false }
         )
     }
 
@@ -1705,4 +1774,169 @@ private fun <T> ChipRowSetting(
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+}
+
+@Composable
+private fun FormattedChangelogNotes(
+    notes: String,
+    modifier: Modifier = Modifier
+) {
+    val lines = remember(notes) {
+        notes.lines()
+            .map { it.trimEnd() }
+            .filter { it.isNotBlank() && !it.startsWith("> Note: Built with debug signing") }
+    }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        lines.forEach { raw ->
+            val trimmed = raw.trimStart()
+            when {
+                trimmed.startsWith("### ") || trimmed.startsWith("## ") -> {
+                    val heading = trimmed.removePrefix("### ").removePrefix("## ").replace("**", "").trim()
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = heading,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                    val body = trimmed.drop(2).trim()
+                    val annotated = buildAnnotatedString {
+                        val parts = body.split("**")
+                        parts.forEachIndexed { idx, segment ->
+                            if (idx % 2 == 1) {
+                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)) {
+                                    append(segment)
+                                }
+                            } else {
+                                append(segment)
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                        Text(
+                            text = annotated,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                else -> {
+                    val clean = trimmed.replace("**", "")
+                    Text(
+                        text = clean,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClockStylePickerDialog(
+    current: ClockStyle,
+    clockFormatMode: Int,
+    onSelect: (ClockStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sampleNow = remember { System.currentTimeMillis() }
+    val styles = remember { ClockStyle.entries }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clock styles (${styles.size})") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                styles.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { style ->
+                            val selected = style == current
+                            Surface(
+                                onClick = { onSelect(style) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = if (selected) {
+                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(68.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            ClockHeader(
+                                                nowMs = sampleNow,
+                                                style = style,
+                                                clockFormatMode = clockFormatMode,
+                                                scale = 0.85f,
+                                                textAlign = TextAlign.Center,
+                                                onClockClick = {},
+                                                onDateClick = {},
+                                                compactPreview = true
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = style.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }

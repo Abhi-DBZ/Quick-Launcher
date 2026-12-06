@@ -60,6 +60,11 @@ object WeatherParser {
         return "${value.roundToInt()}$unit"
     }
 
+    fun formatCompactTemperature(tempC: Double, useFahrenheit: Boolean): String {
+        val value = if (useFahrenheit) (tempC * 9.0 / 5.0) + 32.0 else tempC
+        return "${value.roundToInt()}°"
+    }
+
     fun formatWeatherLine(data: WeatherData, useFahrenheit: Boolean): String {
         val temp = formatTemperature(data.temperatureC, useFahrenheit)
         val city = data.cityName.takeIf { it.isNotBlank() }

@@ -89,6 +89,7 @@ import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppShortcutItem
 import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.IconShape
+import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.service.NotificationStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -110,6 +111,7 @@ fun AppActionSheet(
     iconPackPackage: String,
     iconShape: IconShape = IconShape.DEFAULT,
     monochromeTint: Boolean = false,
+    iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     appRepository: AppRepository,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -237,6 +239,7 @@ fun AppActionSheet(
                         packPackage = iconPackPackage,
                         size = 38.dp,
                         monochromeTint = monochromeTint,
+                        iconThemeStyle = iconThemeStyle,
                         iconShape = iconShape
                     )
                     Spacer(Modifier.width(14.dp))
@@ -432,7 +435,7 @@ fun AppActionSheet(
                     )
                     PopupQuickAction(
                         icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        label = if (isHidden) "Unhide" else "Hide",
+                        label = if (isHidden) "Show app" else "Hide app",
                         onClick = {
                             onToggleHidden()
                             dismissAnimated()

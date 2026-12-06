@@ -60,8 +60,16 @@ class SettingsStore(context: Context) {
     private val _showHomeAlphabetWave = MutableStateFlow(prefs.getBoolean(KEY_HOME_WAVE, true))
     private val _hideStatusBar = MutableStateFlow(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
     private val _homeButtonStyle = MutableStateFlow(HomeButtonStyle.fromCode(prefs.getInt(KEY_HOME_BUTTON_STYLE, HomeButtonStyle.TONAL.code)))
-    private val _homeButtonIcon = MutableStateFlow(HomeButtonIcon.fromCode(prefs.getInt(KEY_HOME_BUTTON_ICON, HomeButtonIcon.MATCH_ACTION.code)))
-    private val _monochromeAppIcons = MutableStateFlow(prefs.getBoolean(KEY_MONO_APP_ICONS, false))
+    private val _homeButtonIcon = MutableStateFlow(HomeButtonIcon.fromCode(prefs.getInt(KEY_HOME_BUTTON_ICON, HomeButtonIcon.VEGA_STAR.code)))
+    private val initialIconTheme = if (prefs.contains(KEY_ICON_THEME_STYLE)) {
+        IconThemeStyle.fromCode(prefs.getInt(KEY_ICON_THEME_STYLE, IconThemeStyle.ORIGINAL.code))
+    } else if (prefs.getBoolean(KEY_MONO_APP_ICONS, false)) {
+        IconThemeStyle.PASTEL
+    } else {
+        IconThemeStyle.ORIGINAL
+    }
+    private val _iconThemeStyle = MutableStateFlow(initialIconTheme)
+    private val _monochromeAppIcons = MutableStateFlow(initialIconTheme != IconThemeStyle.ORIGINAL)
     private val _iconShape = MutableStateFlow(IconShape.fromCode(prefs.getInt(KEY_ICON_SHAPE, IconShape.DEFAULT.code)))
     private val _iconSizeDp = MutableStateFlow(prefs.getInt(KEY_ICON_SIZE_DP, 28).coerceIn(20, 44))
     private val _headerPosition = MutableStateFlow(HomeHeaderPosition.fromCode(prefs.getInt(KEY_HEADER_POS, HomeHeaderPosition.ABOVE_APPS.code)))
@@ -110,6 +118,7 @@ class SettingsStore(context: Context) {
     val hideStatusBar: StateFlow<Boolean> = _hideStatusBar
     val homeButtonStyle: StateFlow<HomeButtonStyle> = _homeButtonStyle
     val homeButtonIcon: StateFlow<HomeButtonIcon> = _homeButtonIcon
+    val iconThemeStyle: StateFlow<IconThemeStyle> = _iconThemeStyle
     val monochromeAppIcons: StateFlow<Boolean> = _monochromeAppIcons
     val iconShape: StateFlow<IconShape> = _iconShape
     val iconSizeDp: StateFlow<Int> = _iconSizeDp
@@ -124,6 +133,7 @@ class SettingsStore(context: Context) {
 
     init {
         migrateGestureDefaultsV2()
+        migrateUiDefaultsV3()
     }
 
     private fun migrateGestureDefaultsV2() {
@@ -147,6 +157,14 @@ class SettingsStore(context: Context) {
             writeGestures(next)
         }
         prefs.edit().putBoolean(KEY_GESTURES_V2_MIGRATED, true).apply()
+    }
+
+    private fun migrateUiDefaultsV3() {
+        if (prefs.getBoolean(KEY_UI_V3_MIGRATED, false)) return
+        if (_homeButtonIcon.value == HomeButtonIcon.MATCH_ACTION || _homeButtonIcon.value == HomeButtonIcon.SEARCH) {
+            setHomeButtonIcon(HomeButtonIcon.VEGA_STAR)
+        }
+        prefs.edit().putBoolean(KEY_UI_V3_MIGRATED, true).apply()
     }
 
     var favoritesInitialized: Boolean
@@ -375,9 +393,18 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt(KEY_HOME_BUTTON_ICON, icon.code).apply()
     }
 
+    fun setIconThemeStyle(style: IconThemeStyle) {
+        _iconThemeStyle.value = style
+        val isThemed = style != IconThemeStyle.ORIGINAL
+        _monochromeAppIcons.value = isThemed
+        prefs.edit()
+            .putInt(KEY_ICON_THEME_STYLE, style.code)
+            .putBoolean(KEY_MONO_APP_ICONS, isThemed)
+            .apply()
+    }
+
     fun setMonochromeAppIcons(enabled: Boolean) {
-        _monochromeAppIcons.value = enabled
-        prefs.edit().putBoolean(KEY_MONO_APP_ICONS, enabled).apply()
+        setIconThemeStyle(if (enabled) IconThemeStyle.PASTEL else IconThemeStyle.ORIGINAL)
     }
 
     fun setIconShape(shape: IconShape) {
@@ -448,7 +475,8 @@ class SettingsStore(context: Context) {
         val clean = updated.copy(
             name = updated.name.trim().ifEmpty { "Folder" },
             appKeys = updated.appKeys.distinct(),
-            shortcuts = updated.shortcuts.distinctBy { "${it.packageName}:${it.shortcutId}:${it.userSerialNumber}" }
+            shortcuts = updated.shortcuts.distinctBy { "${it.packageName}:${it.shortcutId}:${it.userSerialNumber}" },
+            gridColumns = updated.gridColumns.coerceIn(2, 5)
         )
         val next = _folders.value.map { if (it.id == clean.id) clean else it }
         _folders.value = next
@@ -541,6 +569,7 @@ class SettingsStore(context: Context) {
         showHomeIcons = _showHomeIcons.value,
         showDrawerIcons = _showDrawerIcons.value,
         monochromeAppIcons = _monochromeAppIcons.value,
+        iconThemeStyle = _iconThemeStyle.value,
         iconShape = _iconShape.value,
         iconSizeDp = _iconSizeDp.value,
         iconPackPackage = _iconPackPackage.value,
@@ -595,7 +624,7 @@ class SettingsStore(context: Context) {
         writeStringMap(KEY_RENAMED_APPS, parsed.renamedApps)
         setShowHomeIcons(parsed.showHomeIcons)
         setShowDrawerIcons(parsed.showDrawerIcons)
-        setMonochromeAppIcons(parsed.monochromeAppIcons)
+        setIconThemeStyle(parsed.iconThemeStyle)
         setIconShape(parsed.iconShape)
         setIconSizeDp(parsed.iconSizeDp)
         setIconPackPackage(parsed.iconPackPackage)
@@ -769,10 +798,12 @@ class SettingsStore(context: Context) {
         private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
         private const val KEY_HOME_BUTTON_ICON = "home_button_icon"
         private const val KEY_MONO_APP_ICONS = "mono_app_icons"
+        private const val KEY_ICON_THEME_STYLE = "icon_theme_style"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_WIDGETS = "widgets"
         private const val KEY_GESTURES = "gestures"
         private const val KEY_GESTURES_V2_MIGRATED = "gestures_v2_migrated"
+        private const val KEY_UI_V3_MIGRATED = "ui_v3_migrated"
 
         fun defaultGestures(): Map<GestureTrigger, GestureBinding> = mapOf(
             GestureTrigger.SWIPE_UP to GestureBinding(GestureActionType.SEARCH),
@@ -796,6 +827,10 @@ private fun foldersToJsonArray(list: List<HomeFolder>): JSONArray {
             .put("id", folder.id)
             .put("name", folder.name)
             .put("appKeys", JSONArray(folder.appKeys))
+            .put("useGrid", folder.useGrid)
+            .put("gridColumns", folder.gridColumns)
+            .put("hideLabels", folder.hideLabels)
+            .put("iconGlyph", folder.iconGlyph.code)
         val scArr = JSONArray()
         folder.shortcuts.forEach { sc ->
             scArr.put(
@@ -831,7 +866,11 @@ private fun parseFoldersJsonArray(arr: JSONArray): List<HomeFolder> =
             id = o.getString("id"),
             name = o.getString("name"),
             appKeys = appKeys,
-            shortcuts = shortcuts
+            shortcuts = shortcuts,
+            useGrid = o.optBoolean("useGrid", false),
+            gridColumns = o.optInt("gridColumns", 3).coerceIn(2, 5),
+            hideLabels = o.optBoolean("hideLabels", false),
+            iconGlyph = FolderIconGlyph.fromCode(o.optString("iconGlyph", FolderIconGlyph.FOLDER.code))
         )
     }
 
@@ -856,11 +895,12 @@ data class SettingsSnapshot(
     val showHomeIcons: Boolean,
     val showDrawerIcons: Boolean,
     val monochromeAppIcons: Boolean = false,
+    val iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     val iconShape: IconShape = IconShape.DEFAULT,
     val iconSizeDp: Int = 28,
     val iconPackPackage: String,
     val homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
-    val homeButtonIcon: HomeButtonIcon = HomeButtonIcon.MATCH_ACTION,
+    val homeButtonIcon: HomeButtonIcon = HomeButtonIcon.VEGA_STAR,
     val autoKeyboardDrawer: Boolean,
     val showWeather: Boolean,
     val weatherUseFahrenheit: Boolean,
@@ -902,11 +942,12 @@ fun exportSettingsToJson(
     showHomeIcons: Boolean,
     showDrawerIcons: Boolean,
     monochromeAppIcons: Boolean = false,
+    iconThemeStyle: IconThemeStyle = if (monochromeAppIcons) IconThemeStyle.PASTEL else IconThemeStyle.ORIGINAL,
     iconShape: IconShape = IconShape.DEFAULT,
     iconSizeDp: Int = 28,
     iconPackPackage: String,
     homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
-    homeButtonIcon: HomeButtonIcon = HomeButtonIcon.MATCH_ACTION,
+    homeButtonIcon: HomeButtonIcon = HomeButtonIcon.VEGA_STAR,
     autoKeyboardDrawer: Boolean,
     showWeather: Boolean,
     weatherUseFahrenheit: Boolean,
@@ -927,7 +968,7 @@ fun exportSettingsToJson(
     gestures: Map<GestureTrigger, GestureBinding>
 ): String {
     val root = JSONObject()
-    root.put("backupVersion", 3)
+    root.put("backupVersion", 4)
     root.put("themeMode", themeMode.code)
     root.put("dynamicColor", dynamicColor)
     root.put("seedColor", seedColor)
@@ -947,7 +988,8 @@ fun exportSettingsToJson(
     root.put("renamedApps", JSONObject(renamedApps))
     root.put("showHomeIcons", showHomeIcons)
     root.put("showDrawerIcons", showDrawerIcons)
-    root.put("monochromeAppIcons", monochromeAppIcons)
+    root.put("monochromeAppIcons", iconThemeStyle != IconThemeStyle.ORIGINAL || monochromeAppIcons)
+    root.put("iconThemeStyle", iconThemeStyle.code)
     root.put("iconShape", iconShape.code)
     root.put("iconSizeDp", iconSizeDp)
     root.put("iconPackPackage", iconPackPackage)
@@ -1009,6 +1051,14 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
     }
 
     val legacyIcons = root.optBoolean("showIcons", false)
+    val legacyMono = root.optBoolean("monochromeAppIcons", false)
+    val parsedIconTheme = if (root.has("iconThemeStyle")) {
+        IconThemeStyle.fromCode(root.optInt("iconThemeStyle", IconThemeStyle.ORIGINAL.code))
+    } else if (legacyMono) {
+        IconThemeStyle.PASTEL
+    } else {
+        IconThemeStyle.ORIGINAL
+    }
 
     SettingsSnapshot(
         themeMode = ThemeMode.fromCode(root.optInt("themeMode", 0)),
@@ -1030,12 +1080,13 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         renamedApps = renamedApps,
         showHomeIcons = if (root.has("showHomeIcons")) root.optBoolean("showHomeIcons", false) else legacyIcons,
         showDrawerIcons = if (root.has("showDrawerIcons")) root.optBoolean("showDrawerIcons", false) else legacyIcons,
-        monochromeAppIcons = root.optBoolean("monochromeAppIcons", false),
+        monochromeAppIcons = parsedIconTheme != IconThemeStyle.ORIGINAL,
+        iconThemeStyle = parsedIconTheme,
         iconShape = IconShape.fromCode(root.optInt("iconShape", IconShape.DEFAULT.code)),
         iconSizeDp = root.optInt("iconSizeDp", 28).coerceIn(20, 44),
         iconPackPackage = root.optString("iconPackPackage", ""),
         homeButtonStyle = HomeButtonStyle.fromCode(root.optInt("homeButtonStyle", HomeButtonStyle.TONAL.code)),
-        homeButtonIcon = HomeButtonIcon.fromCode(root.optInt("homeButtonIcon", HomeButtonIcon.MATCH_ACTION.code)),
+        homeButtonIcon = HomeButtonIcon.fromCode(root.optInt("homeButtonIcon", HomeButtonIcon.VEGA_STAR.code)),
         autoKeyboardDrawer = root.optBoolean("autoKeyboardDrawer", false),
         showWeather = root.optBoolean("showWeather", true),
         weatherUseFahrenheit = root.optBoolean("weatherUseFahrenheit", false),

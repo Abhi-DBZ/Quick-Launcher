@@ -31,11 +31,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,12 +70,9 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Grain
@@ -104,6 +101,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,10 +109,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -127,6 +129,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,6 +158,7 @@ import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.HomeHeaderPosition
 import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.IconShape
+import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.MediaPlaybackState
 import com.quicklauncher.app.data.NotificationPreview
 import com.quicklauncher.app.data.SettingsStore
@@ -168,7 +172,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private sealed interface HomeListItem {
     data class AppItem(val app: AppEntry) : HomeListItem
@@ -193,7 +199,7 @@ fun HomeScreen(
     onRequestDefaultHome: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onAppPopup: (AppEntry, Float?) -> Unit,
-    onOpenFolder: (HomeFolder) -> Unit,
+    onOpenFolder: (HomeFolder, Float?) -> Unit,
     onEditFolder: (HomeFolder) -> Unit,
     onCustomizeFloatingButton: () -> Unit,
     onManageWidgets: () -> Unit,
@@ -216,6 +222,7 @@ fun HomeScreen(
     val showIcons by settings.showHomeIcons.collectAsState()
     val showDrawerIcons by settings.showDrawerIcons.collectAsState()
     val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
+    val iconThemeStyle by settings.iconThemeStyle.collectAsState()
     val iconShape by settings.iconShape.collectAsState()
     val iconSizeDp by settings.iconSizeDp.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
@@ -323,7 +330,8 @@ fun HomeScreen(
         }
     }
 
-    val swipeThresholdPx = with(LocalDensity.current) { 54.dp.toPx() }
+    val swipeThresholdPx = with(LocalDensity.current) { 50.dp.toPx() }
+    val touchSlop = viewConfig.touchSlop
     val scrollState = rememberScrollState()
 
     var rawDragX by remember { mutableFloatStateOf(0f) }
@@ -350,7 +358,7 @@ fun HomeScreen(
                     outerHeightPx = coords.size.height.toFloat()
                 }
             }
-            .pointerInput(swipeThresholdPx, widgets.isEmpty(), browsingAlphabet) {
+            .pointerInput(swipeThresholdPx, touchSlop, widgets.isEmpty(), browsingAlphabet) {
                 if (browsingAlphabet) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -379,9 +387,9 @@ fun HomeScreen(
 
                         val absX = abs(totalDx)
                         val absY = abs(totalDy)
-                        if (absX > 24f || absY > 24f) {
-                            if (absX > absY) {
-                                rawDragX = (totalDx * 0.28f).coerceIn(-48f, 48f)
+                        if (absX > touchSlop || absY > touchSlop) {
+                            if (absX > absY * 1.15f) {
+                                rawDragX = (totalDx * 0.28f).coerceIn(-56f, 56f)
                                 rawDragY = 0f
                             } else if (widgets.isEmpty() || (totalDy < 0f && scrollState.value >= scrollState.maxValue) || (totalDy > 0f && scrollState.value == 0)) {
                                 rawDragY = (totalDy * 0.35f).coerceIn(-68f, 68f)
@@ -390,13 +398,13 @@ fun HomeScreen(
                         }
 
                         if (!triggered && (absX > swipeThresholdPx || absY > swipeThresholdPx)) {
-                            if (absX > absY * 1.25f) {
+                            if (absX > absY * 1.15f) {
                                 triggered = true
                                 change.consume()
                                 rawDragX = 0f
                                 rawDragY = 0f
                                 onGesture(if (totalDx < 0f) GestureTrigger.SWIPE_LEFT else GestureTrigger.SWIPE_RIGHT)
-                            } else if (absY > absX * 1.25f) {
+                            } else if (absY > absX * 1.15f) {
                                 val atTop = widgets.isEmpty() || scrollState.value == 0
                                 val atBottom = widgets.isEmpty() || scrollState.value >= scrollState.maxValue
                                 if (totalDy < 0f && atBottom) {
@@ -423,10 +431,16 @@ fun HomeScreen(
                         if (browsingAlphabet) onBrowsingAlphabetChange(false)
                     },
                     onDoubleTap = {
-                        if (!browsingAlphabet) onGesture(GestureTrigger.DOUBLE_TAP)
+                        if (!browsingAlphabet) {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onGesture(GestureTrigger.DOUBLE_TAP)
+                        }
                     },
                     onLongPress = {
-                        if (!browsingAlphabet) onGesture(GestureTrigger.LONG_PRESS)
+                        if (!browsingAlphabet) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            onGesture(GestureTrigger.LONG_PRESS)
+                        }
                     }
                 )
             }
@@ -526,6 +540,7 @@ fun HomeScreen(
                                 iconLoader = iconLoader,
                                 iconPackPackage = iconPackPackage,
                                 monochromeTint = monochromeAppIcons,
+                                iconThemeStyle = iconThemeStyle,
                                 iconShape = iconShape,
                                 iconSizeDp = iconSizeDp,
                                 fontSizeSp = 20f * textSize.multiplier,
@@ -567,7 +582,7 @@ fun HomeScreen(
                         Spacer(Modifier.weight(1f))
                     }
 
-                    // Clean Clock + Battery/Steps + Color/Mono Weather + Calendar (no top gear icon)
+                    // Clean Clock + Unified Single-Row Status Strip (Weather + Battery + Steps) + Calendar
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = horizontalAlignment
@@ -582,100 +597,115 @@ fun HomeScreen(
                             onDateClick = { SystemActions.openCalendarApp(context) }
                         )
 
-                        AnimatedVisibility(
-                            visible = (showBatteryInfo && batteryStatus != null) || (showStepsInfo && todaySteps != null),
-                            enter = fadeIn(tween(150)) + expandVertically(tween(150)),
-                            exit = fadeOut(tween(110)) + shrinkVertically(tween(110))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(top = 5.dp)
-                            ) {
-                                batteryStatus?.let { bat ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = if (bat.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                                            contentDescription = null,
-                                            tint = if (bat.isCharging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(Modifier.width(3.dp))
-                                        Text(
-                                            text = "${bat.percent}%",
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontSize = (13.5f * textSize.multiplier).sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.74f)
-                                        )
-                                    }
-                                }
-                                todaySteps?.let { steps ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DirectionsWalk,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(Modifier.width(3.dp))
-                                        Text(
-                                            text = "${NumberFormat.getIntegerInstance().format(steps)} steps",
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontSize = (13.5f * textSize.multiplier).sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.74f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        val showStatusStrip = showWeather ||
+                            (showBatteryInfo && batteryStatus != null) ||
+                            (showStepsInfo && todaySteps != null)
 
                         AnimatedVisibility(
-                            visible = showWeather,
+                            visible = showStatusStrip,
                             enter = fadeIn(tween(160)) + expandVertically(tween(160)),
                             exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
                         ) {
-                            Column(horizontalAlignment = horizontalAlignment) {
-                                Spacer(Modifier.height(5.dp))
-                                val weatherLine = weatherData?.let {
-                                    WeatherParser.formatWeatherLine(it, weatherFahrenheit)
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            if (weatherLine != null) onRefreshWeather() else onOpenWeatherSettings()
-                                        }
-                                        .padding(vertical = 2.dp, horizontal = 2.dp)
-                                ) {
-                                    weatherData?.let { data ->
-                                        if (weatherColorIcon) {
-                                            ColorWeatherIcon(
-                                                code = data.weatherCode,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = weatherIconForCode(data.weatherCode),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        Spacer(Modifier.width(6.dp))
+                            val hasWeather = showWeather && weatherData != null
+                            val hasBattery = showBatteryInfo && batteryStatus != null
+                            val hasSteps = showStepsInfo && todaySteps != null
+                            val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f)
+                            val dotSep = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.36f)
+                            val stripFontSize = (14f * textSize.multiplier).sp
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 6.dp)
+                            ) {
+                                if (showWeather) {
+                                    val tempText = weatherData?.let {
+                                        WeatherParser.formatCompactTemperature(it.temperatureC, weatherFahrenheit)
                                     }
-                                    Text(
-                                        text = weatherLine ?: "Tap to set weather city",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontSize = (14.5f * textSize.multiplier).sp
-                                        ),
-                                        color = MaterialTheme.colorScheme.onBackground.copy(
-                                            alpha = if (weatherLine != null) 0.78f else 0.48f
-                                        ),
-                                        textAlign = composeTextAlign
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                if (tempText != null) onRefreshWeather() else onOpenWeatherSettings()
+                                            }
+                                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                                    ) {
+                                        weatherData?.let { data ->
+                                            if (weatherColorIcon) {
+                                                ColorWeatherIcon(
+                                                    code = data.weatherCode,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = weatherIconForCode(data.weatherCode),
+                                                    contentDescription = null,
+                                                    tint = muted,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.width(5.dp))
+                                        }
+                                        Text(
+                                            text = tempText ?: "Set weather",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = stripFontSize,
+                                                fontWeight = FontWeight.Medium
+                                            ),
+                                            color = if (tempText != null) muted else muted.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                }
+
+                                if (showWeather && hasBattery) {
+                                    Text("·", color = dotSep, fontSize = stripFontSize)
+                                }
+
+                                if (hasBattery) {
+                                    batteryStatus?.let { bat ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IosColorOsBatteryIcon(
+                                                percent = bat.percent,
+                                                isCharging = bat.isCharging,
+                                                tint = muted,
+                                                modifier = Modifier.size(width = 21.dp, height = 11.dp)
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = "${bat.percent}%",
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = stripFontSize,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = muted
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if ((showWeather || hasBattery) && hasSteps) {
+                                    Text("·", color = dotSep, fontSize = stripFontSize)
+                                }
+
+                                if (hasSteps) {
+                                    todaySteps?.let { steps ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            ColorOsStepsIcon(
+                                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = NumberFormat.getIntegerInstance().format(steps),
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = stripFontSize,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = muted
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -778,6 +808,7 @@ fun HomeScreen(
                                                 iconLoader = iconLoader,
                                                 iconPackPackage = iconPackPackage,
                                                 monochromeTint = monochromeAppIcons,
+                                                iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape,
                                                 iconSizeDp = iconSizeDp,
                                                 fontSizeSp = 23f * textSize.multiplier,
@@ -803,17 +834,15 @@ fun HomeScreen(
                                             } else 0
                                             HomeFolderRow(
                                                 folder = folder,
-                                                previewApps = folderApps.take(4),
                                                 unreadCount = unreadInFolder,
                                                 showIcon = showIcons,
-                                                iconLoader = iconLoader,
-                                                iconPackPackage = iconPackPackage,
                                                 monochromeTint = monochromeAppIcons,
+                                                iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape,
                                                 iconSizeDp = iconSizeDp,
                                                 fontSizeSp = 23f * textSize.multiplier,
                                                 horizontalAlignment = horizontalAlignment,
-                                                onClick = { onOpenFolder(folder) },
+                                                onClick = { anchorY -> onOpenFolder(folder, anchorY) },
                                                 onLongPress = { onEditFolder(folder) }
                                             )
                                         }
@@ -863,7 +892,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(64.dp),
+                            .height(78.dp),
                         horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -888,7 +917,7 @@ fun HomeScreen(
 
         // Right-edge Alphabet Wave aligned to where the Home app list starts
         if (showHomeWave && visibleApps.isNotEmpty()) {
-            val bottomReservePx = with(density) { 104.dp.toPx() }
+            val bottomReservePx = with(density) { 124.dp.toPx() }
             val minWaveHeightPx = with(density) { 210.dp.toPx() }
             val minTopPx = with(density) { 64.dp.toPx() }
             val fallbackTopPx = with(density) { 280.dp.toPx() }
@@ -935,11 +964,11 @@ fun HomeScreen(
                     wavePointerY = -1f
                     lockedWaveTopPx = -1f
                 },
-                modifier = Modifier.padding(top = waveTopDp, bottom = 100.dp)
+                modifier = Modifier.padding(top = waveTopDp, bottom = 120.dp)
             )
         }
 
-        // Larger, higher themeable & gesture-customizable floating circle button at bottom-right
+        // Larger, raised themeable & gesture-customizable floating circle button at bottom-right
         HomeFloatingActionButton(
             style = homeButtonStyle,
             iconChoice = homeButtonIcon,
@@ -951,12 +980,13 @@ fun HomeScreen(
             iconLoader = iconLoader,
             iconPackPackage = iconPackPackage,
             monochromeAppIcons = monochromeAppIcons,
+            iconThemeStyle = iconThemeStyle,
             iconShape = iconShape,
             onGesture = onGesture,
             onLongPress = onCustomizeFloatingButton,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 24.dp, bottom = 28.dp)
+                .padding(end = 24.dp, bottom = 48.dp)
         )
     }
 }
@@ -972,16 +1002,26 @@ private fun weatherIconForCode(code: Int): ImageVector = when (code) {
 }
 
 @Composable
-private fun ClockHeader(
+internal fun ClockHeader(
     nowMs: Long,
     style: ClockStyle,
     clockFormatMode: Int,
     scale: Float,
     textAlign: TextAlign,
     onClockClick: () -> Unit,
-    onDateClick: () -> Unit
+    onDateClick: () -> Unit,
+    compactPreview: Boolean = false
 ) {
-    if (style == ClockStyle.HIDDEN) return
+    if (style == ClockStyle.HIDDEN) {
+        if (compactPreview) {
+            Text(
+                text = "Clock hidden",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
 
     val context = LocalContext.current
     val is24h = when (clockFormatMode) {
@@ -991,108 +1031,409 @@ private fun ClockHeader(
     }
 
     val date = remember(nowMs) { Date(nowMs) }
-    val timePattern = if (is24h) "HH:mm" else "h:mm"
+    val cal = remember(nowMs) { java.util.Calendar.getInstance().apply { time = date } }
+    val hour24 = cal.get(java.util.Calendar.HOUR_OF_DAY)
+    val hour12 = cal.get(java.util.Calendar.HOUR).let { if (it == 0) 12 else it }
+    val minute = cal.get(java.util.Calendar.MINUTE)
+    val hourNum = if (is24h) hour24 else hour12
+    val hourPadded = String.format(Locale.US, "%02d", hourNum)
+    val hourPlain = hourNum.toString()
+    val minStr = String.format(Locale.US, "%02d", minute)
     val amPm = if (is24h) "" else SimpleDateFormat(" a", Locale.getDefault()).format(date)
-    val timeText = SimpleDateFormat(timePattern, Locale.getDefault()).format(date) + amPm
+    val timeText = "${if (is24h) hourPadded else hourPlain}:$minStr$amPm"
     val dateText = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(date)
+    val shortDate = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(date)
+    val upperDate = SimpleDateFormat("EEE · dd MMM", Locale.getDefault()).format(date).uppercase(Locale.getDefault())
+    val dayOnly = SimpleDateFormat("EEEE", Locale.getDefault()).format(date)
+
+    val s = if (compactPreview) scale * 0.62f else scale
+    val primary = MaterialTheme.colorScheme.primary
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = onBg.copy(alpha = 0.76f)
+    val clickClockMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClockClick)
+    val clickDateMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDateClick)
 
     when (style) {
         ClockStyle.DIGITAL -> {
             Text(
                 text = timeText,
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = (46f * scale).sp,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = (-1).sp
+                    fontSize = (46f * s).sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp
                 ),
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = textAlign,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onClockClick)
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
             )
             Spacer(Modifier.height(2.dp))
-            Text(
-                text = dateText,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = (16f * scale).sp,
-                    fontWeight = FontWeight.Normal
-                ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                textAlign = textAlign,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onDateClick)
-            )
+            Text(text = dateText, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (15.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
         }
         ClockStyle.STACKED -> {
-            val hourStr = SimpleDateFormat(if (is24h) "HH" else "hh", Locale.getDefault()).format(date)
-            val minStr = SimpleDateFormat("mm", Locale.getDefault()).format(date)
-            val accent = MaterialTheme.colorScheme.primary
-            val base = MaterialTheme.colorScheme.onBackground
             val stacked = buildAnnotatedString {
-                withStyle(SpanStyle(color = accent)) { append(hourStr.take(1)) }
-                withStyle(SpanStyle(color = base)) { append(hourStr.drop(1)) }
+                withStyle(SpanStyle(color = primary)) { append(hourPadded.take(1)) }
+                withStyle(SpanStyle(color = onBg)) { append(hourPadded.drop(1)) }
                 append("\n")
-                withStyle(SpanStyle(color = base)) { append(minStr.take(1)) }
-                withStyle(SpanStyle(color = accent)) { append(minStr.drop(1)) }
+                withStyle(SpanStyle(color = onBg)) { append(minStr.take(1)) }
+                withStyle(SpanStyle(color = primary)) { append(minStr.drop(1)) }
             }
             Text(
                 text = stacked,
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = (54f * scale).sp,
-                    lineHeight = (52f * scale).sp,
-                    fontWeight = FontWeight.Normal,
-                    letterSpacing = 2.sp
+                    fontSize = (52f * s).sp, lineHeight = (50f * s).sp, fontWeight = FontWeight.Normal, letterSpacing = 2.sp
                 ),
-                textAlign = textAlign,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onClockClick)
+                textAlign = textAlign, modifier = clickClockMod
             )
-            Spacer(Modifier.height(6.dp))
-            val compactDate = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(date)
-            Text(
-                text = compactDate,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = (14.5f * scale).sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
-                textAlign = textAlign,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onDateClick)
-            )
+            Spacer(Modifier.height(4.dp))
+            Text(text = shortDate, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp, fontWeight = FontWeight.Medium), color = muted, textAlign = textAlign, modifier = clickDateMod)
         }
         ClockStyle.MINIMAL -> {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = (26f * scale).sp,
-                        fontWeight = FontWeight.Normal
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier
-                        .alignByBaseline()
-                        .clickable(onClick = onClockClick)
-                )
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = (14f * scale).sp
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .alignByBaseline()
-                        .clickable(onClick = onDateClick)
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(text = timeText, style = MaterialTheme.typography.headlineMedium.copy(fontSize = (26f * s).sp), color = onBg, modifier = Modifier.alignByBaseline().then(clickClockMod))
+                Text(text = shortDate, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted, modifier = Modifier.alignByBaseline().then(clickDateMod))
             }
         }
+        ClockStyle.IOS_LOCKSCREEN -> {
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (15f * s).sp, fontWeight = FontWeight.Medium), color = muted, textAlign = textAlign, modifier = clickDateMod)
+            Text(
+                text = "$hourPlain:$minStr",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = (54f * s).sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1.5).sp
+                ),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+        }
+        ClockStyle.COLOROS_AQUA -> {
+            val styled = buildAnnotatedString {
+                withStyle(SpanStyle(color = onBg, fontWeight = FontWeight.SemiBold)) { append(hourPadded) }
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.Bold)) { append(":") }
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.Medium)) { append(minStr) }
+                if (amPm.isNotEmpty()) withStyle(SpanStyle(color = muted, fontSize = (18f * s).sp)) { append(amPm) }
+            }
+            Text(text = styled, style = MaterialTheme.typography.displayLarge.copy(fontSize = (46f * s).sp), textAlign = textAlign, modifier = clickClockMod)
+            Spacer(Modifier.height(2.dp))
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.EDITORIAL_SERIF -> {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = FontFamily.Serif, fontSize = (48f * s).sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.5).sp
+                ),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif, fontSize = (15f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.NOTHING_DOT -> {
+            Text(
+                text = "$hourPadded:$minStr",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = FontFamily.Monospace, fontSize = (44f * s).sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp
+                ),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(text = upperDate, style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontSize = (12.5f * s).sp, letterSpacing = 1.8.sp), color = primary, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.BOLD_BLOCK -> {
+            val bold = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Black, color = onBg)) { append(hourPadded) }
+                withStyle(SpanStyle(fontWeight = FontWeight.ExtraLight, color = muted)) { append(":$minStr") }
+            }
+            Text(text = bold, style = MaterialTheme.typography.displayLarge.copy(fontSize = (50f * s).sp, letterSpacing = (-1).sp), textAlign = textAlign, modifier = clickClockMod)
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.OUTLINE_GLOW -> {
+            Text(
+                text = "$hourPadded:$minStr$amPm",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = (46f * s).sp, fontWeight = FontWeight.Thin, letterSpacing = 1.sp
+                ),
+                color = onBg.copy(alpha = 0.72f), textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = shortDate, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * s).sp), color = primary.copy(alpha = 0.85f), textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.VERTICAL_RULE -> {
+            Column(horizontalAlignment = when (textAlign) { TextAlign.Center -> Alignment.CenterHorizontally; TextAlign.End -> Alignment.End; else -> Alignment.Start }) {
+                Text(text = hourPadded, style = MaterialTheme.typography.displayMedium.copy(fontSize = (40f * s).sp, fontWeight = FontWeight.Bold), color = onBg, modifier = clickClockMod)
+                Box(modifier = Modifier.width(34.dp).height(2.dp).background(primary, CircleShape))
+                Text(text = minStr, style = MaterialTheme.typography.displayMedium.copy(fontSize = (40f * s).sp, fontWeight = FontWeight.Light), color = primary, modifier = clickClockMod)
+                Spacer(Modifier.height(3.dp))
+                Text(text = shortDate, style = MaterialTheme.typography.labelMedium.copy(fontSize = (13f * s).sp), color = muted, modifier = clickDateMod)
+            }
+        }
+        ClockStyle.SIDE_BY_SIDE -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Text(text = "$hourPlain:$minStr", style = MaterialTheme.typography.displayMedium.copy(fontSize = (42f * s).sp, fontWeight = FontWeight.Medium), color = onBg)
+                Spacer(Modifier.width(12.dp))
+                Box(modifier = Modifier.width(2.5.dp).height((34f * s).dp).background(primary, CircleShape))
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = clickDateMod) {
+                    Text(text = dayOnly.uppercase(Locale.getDefault()), style = MaterialTheme.typography.labelMedium.copy(fontSize = (12f * s).sp, fontWeight = FontWeight.Bold), color = primary)
+                    Text(text = SimpleDateFormat("MMM d", Locale.getDefault()).format(date), style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted)
+                }
+            }
+        }
+        ClockStyle.CAPSULE_PILL -> {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                modifier = clickClockMod
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = (16f * s).dp, vertical = (8f * s).dp)) {
+                    Text(text = timeText, style = MaterialTheme.typography.headlineSmall.copy(fontSize = (24f * s).sp, fontWeight = FontWeight.SemiBold), color = onBg)
+                    Spacer(Modifier.width(10.dp))
+                    Text(text = shortDate, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13f * s).sp), color = muted)
+                }
+            }
+        }
+        ClockStyle.ACCENT_HOURS -> {
+            val txt = buildAnnotatedString {
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append(hourPlain) }
+                withStyle(SpanStyle(color = muted)) { append(":") }
+                withStyle(SpanStyle(color = onBg, fontWeight = FontWeight.Light)) { append(minStr) }
+                if (amPm.isNotEmpty()) withStyle(SpanStyle(color = muted, fontSize = (17f * s).sp)) { append(amPm) }
+            }
+            Text(text = txt, style = MaterialTheme.typography.displayLarge.copy(fontSize = (46f * s).sp), textAlign = textAlign, modifier = clickClockMod)
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.ACCENT_MINUTES -> {
+            val txt = buildAnnotatedString {
+                withStyle(SpanStyle(color = onBg, fontWeight = FontWeight.Light)) { append(hourPlain) }
+                withStyle(SpanStyle(color = muted)) { append(":") }
+                withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append(minStr) }
+                if (amPm.isNotEmpty()) withStyle(SpanStyle(color = muted, fontSize = (17f * s).sp)) { append(amPm) }
+            }
+            Text(text = txt, style = MaterialTheme.typography.displayLarge.copy(fontSize = (46f * s).sp), textAlign = textAlign, modifier = clickClockMod)
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.MONO_TERMINAL -> {
+            Text(text = "$hourPadded:$minStr", style = MaterialTheme.typography.displayMedium.copy(fontFamily = FontFamily.Monospace, fontSize = (42f * s).sp, fontWeight = FontWeight.Medium), color = onBg, textAlign = textAlign, modifier = clickClockMod)
+            Text(text = "> $upperDate", style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontSize = (12.5f * s).sp), color = primary.copy(alpha = 0.88f), textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.WORLD_TICKER -> {
+            Text(
+                text = "${dayOnly.uppercase(Locale.getDefault())}  ·  $timeText  ·  ${SimpleDateFormat("MMM d", Locale.getDefault()).format(date).uppercase(Locale.getDefault())}",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = (14f * s).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+        }
+        ClockStyle.BIG_HOUR_TINY_MIN -> {
+            Row(verticalAlignment = Alignment.Top, modifier = clickClockMod) {
+                Text(text = hourPadded, style = MaterialTheme.typography.displayLarge.copy(fontSize = (58f * s).sp, fontWeight = FontWeight.Light), color = onBg)
+                Column(modifier = Modifier.padding(start = 6.dp, top = (8f * s).dp)) {
+                    Text(text = ":$minStr", style = MaterialTheme.typography.headlineSmall.copy(fontSize = (22f * s).sp, fontWeight = FontWeight.SemiBold), color = primary)
+                    if (amPm.isNotEmpty()) Text(text = amPm.trim(), style = MaterialTheme.typography.labelSmall.copy(fontSize = (11f * s).sp), color = muted)
+                }
+            }
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.SOFT_HALO -> {
+            Box(contentAlignment = Alignment.CenterStart, modifier = clickClockMod) {
+                Box(
+                    modifier = Modifier
+                        .size(width = (120f * s).dp, height = (48f * s).dp)
+                        .background(
+                            Brush.radialGradient(listOf(primary.copy(alpha = 0.28f), Color.Transparent)),
+                            CircleShape
+                        )
+                )
+                Column {
+                    Text(text = timeText, style = MaterialTheme.typography.displayLarge.copy(fontSize = (46f * s).sp, fontWeight = FontWeight.Normal), color = onBg, textAlign = textAlign)
+                    Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.FRAMED_CARD -> {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.32f),
+                border = BorderStroke(1.dp, onBg.copy(alpha = 0.20f)),
+                modifier = clickClockMod
+            ) {
+                Column(modifier = Modifier.padding(horizontal = (16f * s).dp, vertical = (10f * s).dp)) {
+                    Text(text = timeText, style = MaterialTheme.typography.displaySmall.copy(fontSize = (36f * s).sp, fontWeight = FontWeight.Light), color = onBg)
+                    Text(text = dateText, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * s).sp), color = primary, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.TWO_TONE_BAR -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Box(modifier = Modifier.width(4.dp).height((52f * s).dp).background(primary, CircleShape))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(text = timeText, style = MaterialTheme.typography.displayMedium.copy(fontSize = (40f * s).sp, fontWeight = FontWeight.Medium), color = onBg)
+                    Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.WORD_CLOCK -> {
+            val phrase = remember(hourNum, minute) { formatWordClockTime(hourNum, minute) }
+            Text(
+                text = phrase,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFamily = FontFamily.Serif, fontSize = (28f * s).sp, lineHeight = (33f * s).sp, fontWeight = FontWeight.Normal
+                ),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(text = shortDate, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = primary, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.BINARY_DOTS -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (bit in 3 downTo 0) {
+                            val on = ((hour24 shr bit) and 1) == 1
+                            Box(modifier = Modifier.size((7f * s).dp).clip(CircleShape).background(if (on) primary else onBg.copy(alpha = 0.22f)))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (bit in 5 downTo 0) {
+                            val on = ((minute shr bit) and 1) == 1
+                            Box(modifier = Modifier.size((6f * s).dp).clip(CircleShape).background(if (on) onBg else onBg.copy(alpha = 0.20f)))
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(text = "$hourPadded:$minStr", style = MaterialTheme.typography.headlineMedium.copy(fontSize = (28f * s).sp, fontWeight = FontWeight.Medium), color = onBg)
+                    Text(text = shortDate, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13f * s).sp), color = muted, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.ANALOG_MINIMAL -> {
+            AnalogClockCanvas(
+                hour = hour12,
+                minute = minute,
+                accentColor = primary,
+                dialColor = onBg,
+                modifier = Modifier.size((84f * s).dp).then(clickClockMod)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.ANALOG_HYBRID -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                AnalogClockCanvas(
+                    hour = hour12,
+                    minute = minute,
+                    accentColor = primary,
+                    dialColor = onBg,
+                    modifier = Modifier.size((54f * s).dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(text = timeText, style = MaterialTheme.typography.headlineMedium.copy(fontSize = (30f * s).sp, fontWeight = FontWeight.Medium), color = onBg)
+                    Text(text = shortDate, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * s).sp), color = muted, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.SWISS_RAIL -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Box(modifier = Modifier.size((9f * s).dp).clip(CircleShape).background(Color(0xFFE53935)))
+                Spacer(Modifier.width(10.dp))
+                Text(text = "$hourPadded:$minStr", style = MaterialTheme.typography.displayMedium.copy(fontSize = (42f * s).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp), color = onBg)
+            }
+            Text(text = upperDate, style = MaterialTheme.typography.labelMedium.copy(fontSize = (12.5f * s).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.RETRO_QUARTZ -> {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                modifier = clickClockMod
+            ) {
+                Column(modifier = Modifier.padding(horizontal = (14f * s).dp, vertical = (7f * s).dp)) {
+                    Text(text = "$hourPadded:$minStr$amPm", style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Monospace, fontSize = (34f * s).sp, fontWeight = FontWeight.Bold), color = primary)
+                    Text(text = upperDate, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = (11.5f * s).sp), color = muted, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.DAY_HERO -> {
+            Text(text = dayOnly, style = MaterialTheme.typography.displaySmall.copy(fontSize = (36f * s).sp, fontWeight = FontWeight.Bold), color = primary, textAlign = textAlign, modifier = clickDateMod)
+            Text(text = "$timeText · ${SimpleDateFormat("MMM d", Locale.getDefault()).format(date)}", style = MaterialTheme.typography.titleMedium.copy(fontSize = (18f * s).sp, fontWeight = FontWeight.Normal), color = onBg, textAlign = textAlign, modifier = clickClockMod)
+        }
+        ClockStyle.ZEN_STRIP -> {
+            Text(text = "$timeText · $shortDate", style = MaterialTheme.typography.titleLarge.copy(fontSize = (20f * s).sp, fontWeight = FontWeight.Light), color = onBg, textAlign = textAlign, modifier = clickClockMod)
+        }
+        ClockStyle.DUO_BUBBLE -> {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = clickClockMod) {
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)) {
+                    Text(text = hourPadded, style = MaterialTheme.typography.headlineLarge.copy(fontSize = (34f * s).sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = (12f * s).dp, vertical = (6f * s).dp))
+                }
+                Text(text = ":", style = MaterialTheme.typography.headlineLarge.copy(fontSize = (30f * s).sp, fontWeight = FontWeight.Bold), color = primary)
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)) {
+                    Text(text = minStr, style = MaterialTheme.typography.headlineLarge.copy(fontSize = (34f * s).sp, fontWeight = FontWeight.Bold), color = onBg, modifier = Modifier.padding(horizontal = (12f * s).dp, vertical = (6f * s).dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(text = dateText, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
         ClockStyle.HIDDEN -> Unit
+    }
+}
+
+@Composable
+private fun AnalogClockCanvas(
+    hour: Int,
+    minute: Int,
+    accentColor: Color,
+    dialColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension * 0.45f
+        drawCircle(color = dialColor.copy(alpha = 0.14f), radius = r, center = c)
+        drawCircle(color = dialColor.copy(alpha = 0.55f), radius = r, center = c, style = Stroke(width = size.minDimension * 0.032f))
+
+        for (i in 0 until 12) {
+            val angle = Math.toRadians((i * 30 - 90).toDouble())
+            val inner = if (i % 3 == 0) r * 0.78f else r * 0.86f
+            val outer = r * 0.94f
+            drawLine(
+                color = dialColor.copy(alpha = if (i % 3 == 0) 0.78f else 0.35f),
+                start = Offset(c.x + (inner * cos(angle)).toFloat(), c.y + (inner * sin(angle)).toFloat()),
+                end = Offset(c.x + (outer * cos(angle)).toFloat(), c.y + (outer * sin(angle)).toFloat()),
+                strokeWidth = size.minDimension * if (i % 3 == 0) 0.032f else 0.018f,
+                cap = StrokeCap.Round
+            )
+        }
+
+        val hAngle = Math.toRadians((((hour % 12) + minute / 60f) * 30f - 90f).toDouble())
+        val mAngle = Math.toRadians((minute * 6f - 90f).toDouble())
+        drawLine(
+            color = dialColor,
+            start = c,
+            end = Offset(c.x + (r * 0.52f * cos(hAngle)).toFloat(), c.y + (r * 0.52f * sin(hAngle)).toFloat()),
+            strokeWidth = size.minDimension * 0.055f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = accentColor,
+            start = c,
+            end = Offset(c.x + (r * 0.74f * cos(mAngle)).toFloat(), c.y + (r * 0.74f * sin(mAngle)).toFloat()),
+            strokeWidth = size.minDimension * 0.038f,
+            cap = StrokeCap.Round
+        )
+        drawCircle(color = accentColor, radius = size.minDimension * 0.05f, center = c)
+    }
+}
+
+private fun formatWordClockTime(hour: Int, minute: Int): String {
+    val ones = arrayOf(
+        "twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+        "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+        "eighteen", "nineteen"
+    )
+    val tens = arrayOf("", "", "twenty", "thirty", "forty", "fifty")
+    val hWord = ones[hour % 12]
+    return when {
+        minute == 0 -> "$hWord o'clock"
+        minute < 10 -> "$hWord oh ${ones[minute]}"
+        minute < 20 -> "$hWord ${ones[minute]}"
+        else -> {
+            val t = tens[minute / 10]
+            val o = minute % 10
+            if (o == 0) "$hWord $t" else "$hWord $t ${ones[o]}"
+        }
     }
 }
 
@@ -1199,6 +1540,7 @@ private fun VegaAppRow(
     iconLoader: IconLoader,
     iconPackPackage: String,
     monochromeTint: Boolean = false,
+    iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     iconShape: IconShape = IconShape.DEFAULT,
     iconSizeDp: Int = 28,
     fontSizeSp: Float,
@@ -1209,6 +1551,8 @@ private fun VegaAppRow(
     onPreviewClick: (NotificationPreview) -> Unit,
     onDismissNotification: (NotificationPreview) -> Unit
 ) {
+    val view = LocalView.current
+    val touchSlop = LocalViewConfiguration.current.touchSlop
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     var rowCenterY by remember { mutableFloatStateOf(-1f) }
@@ -1246,24 +1590,52 @@ private fun VegaAppRow(
                 scaleY = pressScale
                 translationX = animOffsetX
             }
-            .pointerInput(app.componentKey) {
-                var triggered = false
-                detectHorizontalDragGestures(
-                    onDragStart = { triggered = false },
-                    onDragEnd = { swipeOffsetX = 0f },
-                    onDragCancel = { swipeOffsetX = 0f },
-                    onHorizontalDrag = { change, dragAmount ->
-                        if (dragAmount > 0f || swipeOffsetX > 0f) {
+            // Only intercept right-swipes on an app row so left/up/down swipes pass straight to HomeScreen
+            .pointerInput(app.componentKey, touchSlop) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var lastPos = down.position
+                    var claimingRightSwipe = false
+                    var triggered = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            swipeOffsetX = 0f
+                            break
+                        }
+                        val delta = change.position - lastPos
+                        lastPos = change.position
+                        totalDx += delta.x
+                        totalDy += delta.y
+
+                        if (!claimingRightSwipe) {
+                            // If user swipes LEFT or predominantly vertical, leave unconsumed so HomeScreen opens drawer/search
+                            if (totalDx < -touchSlop || abs(totalDy) > touchSlop * 1.15f) {
+                                swipeOffsetX = 0f
+                                break
+                            }
+                            if (totalDx > touchSlop && totalDx > abs(totalDy) * 1.25f) {
+                                claimingRightSwipe = true
+                            }
+                        }
+
+                        if (claimingRightSwipe) {
                             change.consume()
-                            swipeOffsetX = (swipeOffsetX + dragAmount * 0.6f).coerceIn(0f, swipeTriggerPx * 1.4f)
+                            swipeOffsetX = (totalDx * 0.6f).coerceIn(0f, swipeTriggerPx * 1.4f)
                             if (!triggered && swipeOffsetX >= swipeTriggerPx) {
                                 triggered = true
                                 swipeOffsetX = 0f
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 onPopup(rowCenterY.takeIf { it >= 0f })
+                                break
                             }
                         }
                     }
-                )
+                }
             },
         horizontalAlignment = horizontalAlignment
     ) {
@@ -1275,7 +1647,10 @@ private fun VegaAppRow(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                    onLongClick = { onPopup(rowCenterY.takeIf { it >= 0f }) }
+                    onLongClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onPopup(rowCenterY.takeIf { it >= 0f })
+                    }
                 )
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1288,6 +1663,7 @@ private fun VegaAppRow(
                     packPackage = iconPackPackage,
                     size = iconSizeDp.dp,
                     monochromeTint = monochromeTint,
+                    iconThemeStyle = iconThemeStyle,
                     iconShape = iconShape
                 )
                 Spacer(Modifier.width(14.dp))
@@ -1392,21 +1768,21 @@ private fun VegaAppRow(
 @Composable
 private fun HomeFolderRow(
     folder: HomeFolder,
-    previewApps: List<AppEntry>,
     unreadCount: Int,
     showIcon: Boolean,
-    iconLoader: IconLoader,
-    iconPackPackage: String,
     monochromeTint: Boolean,
+    iconThemeStyle: IconThemeStyle,
     iconShape: IconShape,
     iconSizeDp: Int,
     fontSizeSp: Float,
     horizontalAlignment: Alignment.Horizontal,
-    onClick: () -> Unit,
+    onClick: (Float?) -> Unit,
     onLongPress: () -> Unit
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    var rowCenterY by remember { mutableFloatStateOf(-1f) }
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.965f else 1f,
         animationSpec = tween(durationMillis = 100),
@@ -1417,16 +1793,17 @@ private fun HomeFolderRow(
         Alignment.End -> Arrangement.End
         else -> Arrangement.Start
     }
-    val badgeShape = when (iconShape) {
-        IconShape.CIRCLE -> CircleShape
-        IconShape.SQUARE -> RoundedCornerShape(4.dp)
-        IconShape.TEARDROP -> RoundedCornerShape(topStart = 50f, topEnd = 50f, bottomStart = 50f, bottomEnd = 14f)
-        else -> RoundedCornerShape(9.dp)
-    }
+    val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
+    val badgeShape = iconShapeToComposeShape(iconShape)
+    val glyphVec = folderGlyphVector(folder.iconGlyph)
+    val badgeBg = if (palette.badgeColor == Color.Transparent) Color.Transparent else palette.badgeColor
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                rowCenterY = coords.boundsInWindow().center.y
+            }
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -1435,8 +1812,11 @@ private fun HomeFolderRow(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
-                onLongClick = onLongPress
+                onClick = { onClick(rowCenterY.takeIf { it >= 0f }) },
+                onLongClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onLongPress()
+                }
             )
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1445,52 +1825,22 @@ private fun HomeFolderRow(
         if (showIcon) {
             Surface(
                 shape = badgeShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
+                color = badgeBg,
                 modifier = Modifier.size(iconSizeDp.dp)
             ) {
-                if (previewApps.isEmpty()) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size((iconSizeDp * 0.62f).dp)
-                        )
-                    }
-                } else {
-                    val miniSize = (iconSizeDp * 0.36f).dp
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(3.dp),
-                        verticalArrangement = Arrangement.SpaceEvenly,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            previewApps.getOrNull(0)?.let {
-                                LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
-                            }
-                            previewApps.getOrNull(1)?.let {
-                                LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
-                            }
-                        }
-                        if (previewApps.size > 2) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                previewApps.getOrNull(2)?.let {
-                                    LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
-                                }
-                                previewApps.getOrNull(3)?.let {
-                                    LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
-                                }
-                            }
-                        }
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = glyphVec,
+                        contentDescription = null,
+                        tint = palette.glyphColor,
+                        modifier = Modifier.size((iconSizeDp * 0.58f).dp)
+                    )
                 }
             }
             Spacer(Modifier.width(14.dp))
         } else {
             Icon(
-                imageVector = Icons.Rounded.Folder,
+                imageVector = glyphVec,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp)
@@ -1680,6 +2030,110 @@ private fun NotificationPreviewCard(
 }
 
 @Composable
+private fun IosColorOsBatteryIcon(
+    percent: Int,
+    isCharging: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val fillColor = when {
+        isCharging -> Color(0xFF34C759)
+        percent <= 20 -> Color(0xFFFF453A)
+        percent <= 35 -> Color(0xFFFF9F0A)
+        else -> tint.copy(alpha = 0.90f)
+    }
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val capW = w * 0.10f
+        val bodyW = w - capW - w * 0.05f
+        val strokeW = (h * 0.12f).coerceAtLeast(1.2f)
+        val radius = h * 0.30f
+
+        // Outer sleek capsule shell
+        drawRoundRect(
+            color = tint.copy(alpha = 0.56f),
+            topLeft = Offset(0f, strokeW * 0.5f),
+            size = Size(bodyW, h - strokeW),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(width = strokeW)
+        )
+
+        // Rounded right anode tip
+        val capH = h * 0.44f
+        drawRoundRect(
+            color = tint.copy(alpha = 0.56f),
+            topLeft = Offset(bodyW + w * 0.04f, (h - capH) / 2f),
+            size = Size(capW, capH),
+            cornerRadius = CornerRadius(capW * 0.6f, capW * 0.6f)
+        )
+
+        // Inner proportional charge pill
+        val pad = strokeW * 1.55f
+        val innerMaxW = (bodyW - pad * 2f).coerceAtLeast(0f)
+        val fillW = (innerMaxW * (percent.coerceIn(4, 100) / 100f))
+        if (fillW > 0f) {
+            drawRoundRect(
+                color = fillColor,
+                topLeft = Offset(pad, pad),
+                size = Size(fillW, (h - pad * 2f).coerceAtLeast(1f)),
+                cornerRadius = CornerRadius(radius * 0.65f, radius * 0.65f)
+            )
+        }
+
+        // Crisp lightning accent when charging
+        if (isCharging) {
+            val bolt = Path().apply {
+                moveTo(bodyW * 0.54f, h * 0.18f)
+                lineTo(bodyW * 0.38f, h * 0.54f)
+                lineTo(bodyW * 0.50f, h * 0.54f)
+                lineTo(bodyW * 0.44f, h * 0.84f)
+                lineTo(bodyW * 0.64f, h * 0.46f)
+                lineTo(bodyW * 0.51f, h * 0.46f)
+                close()
+            }
+            drawPath(bolt, color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ColorOsStepsIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    // Sleek minimal dual shoeprint / fitness stride silhouette (ColorOS / iOS Fitness inspired)
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Left sole + heel
+        drawOval(
+            color = tint,
+            topLeft = Offset(w * 0.14f, h * 0.10f),
+            size = Size(w * 0.28f, h * 0.44f)
+        )
+        drawOval(
+            color = tint.copy(alpha = 0.82f),
+            topLeft = Offset(w * 0.18f, h * 0.60f),
+            size = Size(w * 0.22f, h * 0.24f)
+        )
+
+        // Right sole + heel (staggered stride)
+        drawOval(
+            color = tint.copy(alpha = 0.92f),
+            topLeft = Offset(w * 0.56f, h * 0.22f),
+            size = Size(w * 0.28f, h * 0.44f)
+        )
+        drawOval(
+            color = tint.copy(alpha = 0.78f),
+            topLeft = Offset(w * 0.58f, h * 0.71f),
+            size = Size(w * 0.22f, h * 0.23f)
+        )
+    }
+}
+
+@Composable
 private fun ColorWeatherIcon(
     code: Int,
     modifier: Modifier = Modifier
@@ -1687,79 +2141,91 @@ private fun ColorWeatherIcon(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val sunColor = Color(0xFFFFB300)
-        val cloudColor = Color(0xFFE3F2FD)
-        val cloudDark = Color(0xFF90A4AE)
-        val rainColor = Color(0xFF29B6F6)
+        val sunCore = Color(0xFFFFCA28)
+        val sunWarm = Color(0xFFFF8F00)
+        val sunHalo = Color(0xFFFFD54F).copy(alpha = 0.28f)
+        val cloudTop = Color(0xFFF5FAFF)
+        val cloudBottom = Color(0xFFCFD8DC)
+        val rainColor = Color(0xFF38BDF8)
         val boltColor = Color(0xFFFFD54F)
-        val snowColor = Color(0xFF81D4FA)
+        val snowColor = Color(0xFFA5F3FC)
+
+        fun drawVolumetricCloud(cxOffset: Float, cyOffset: Float, scale: Float = 1f) {
+            val cw = w * scale
+            val ch = h * scale
+            drawCircle(
+                brush = Brush.verticalGradient(listOf(cloudTop, cloudBottom)),
+                radius = cw * 0.22f,
+                center = Offset(w * cxOffset - cw * 0.18f, h * cyOffset + ch * 0.04f)
+            )
+            drawCircle(
+                brush = Brush.verticalGradient(listOf(cloudTop, cloudBottom)),
+                radius = cw * 0.26f,
+                center = Offset(w * cxOffset + cw * 0.03f, h * cyOffset - ch * 0.04f)
+            )
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(cloudTop, cloudBottom)),
+                topLeft = Offset(w * cxOffset - cw * 0.36f, h * cyOffset),
+                size = Size(cw * 0.62f, ch * 0.26f),
+                cornerRadius = CornerRadius(cw * 0.14f, cw * 0.14f)
+            )
+        }
 
         when (code) {
             0, 1 -> {
                 val c = Offset(w * 0.5f, h * 0.5f)
-                drawCircle(color = sunColor, radius = w * 0.27f, center = c)
-                val rayAngles = listOf(0, 45, 90, 135, 180, 225, 270, 315)
-                rayAngles.forEach { deg ->
-                    val rad = Math.toRadians(deg.toDouble())
-                    val r1 = w * 0.35f
-                    val r2 = w * 0.46f
-                    drawLine(
-                        color = sunColor,
-                        start = Offset(c.x + (r1 * kotlin.math.cos(rad)).toFloat(), c.y + (r1 * kotlin.math.sin(rad)).toFloat()),
-                        end = Offset(c.x + (r2 * kotlin.math.cos(rad)).toFloat(), c.y + (r2 * kotlin.math.sin(rad)).toFloat()),
-                        strokeWidth = w * 0.09f,
-                        cap = StrokeCap.Round
-                    )
-                }
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(sunHalo, Color.Transparent), center = c, radius = w * 0.50f),
+                    radius = w * 0.48f,
+                    center = c
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(sunCore, sunWarm), center = Offset(c.x - w * 0.06f, c.y - h * 0.06f), radius = w * 0.36f),
+                    radius = w * 0.32f,
+                    center = c
+                )
             }
             2 -> {
-                // Partly cloudy: golden sun behind cloud
-                drawCircle(color = sunColor, radius = w * 0.22f, center = Offset(w * 0.65f, h * 0.34f))
-                drawCircle(color = cloudColor, radius = w * 0.22f, center = Offset(w * 0.36f, h * 0.56f))
-                drawCircle(color = cloudColor, radius = w * 0.26f, center = Offset(w * 0.56f, h * 0.50f))
-                drawRect(color = cloudColor, topLeft = Offset(w * 0.30f, h * 0.52f), size = androidx.compose.ui.geometry.Size(w * 0.44f, h * 0.24f))
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(sunCore, sunWarm)),
+                    radius = w * 0.23f,
+                    center = Offset(w * 0.65f, h * 0.32f)
+                )
+                drawVolumetricCloud(cxOffset = 0.54f, cyOffset = 0.54f, scale = 0.92f)
             }
             51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> {
-                drawCircle(color = cloudDark, radius = w * 0.21f, center = Offset(w * 0.34f, h * 0.42f))
-                drawCircle(color = cloudColor, radius = w * 0.25f, center = Offset(w * 0.55f, h * 0.36f))
-                drawRect(color = cloudColor, topLeft = Offset(w * 0.30f, h * 0.40f), size = androidx.compose.ui.geometry.Size(w * 0.45f, h * 0.22f))
+                drawVolumetricCloud(cxOffset = 0.56f, cyOffset = 0.38f, scale = 0.92f)
                 listOf(0.32f, 0.50f, 0.68f).forEach { rx ->
                     drawLine(
                         color = rainColor,
                         start = Offset(w * rx, h * 0.70f),
-                        end = Offset(w * (rx - 0.06f), h * 0.90f),
-                        strokeWidth = w * 0.10f,
+                        end = Offset(w * (rx - 0.07f), h * 0.90f),
+                        strokeWidth = w * 0.095f,
                         cap = StrokeCap.Round
                     )
                 }
             }
             71, 73, 75, 77, 85, 86 -> {
-                drawCircle(color = cloudColor, radius = w * 0.21f, center = Offset(w * 0.34f, h * 0.42f))
-                drawCircle(color = cloudColor, radius = w * 0.25f, center = Offset(w * 0.55f, h * 0.36f))
-                drawRect(color = cloudColor, topLeft = Offset(w * 0.30f, h * 0.40f), size = androidx.compose.ui.geometry.Size(w * 0.45f, h * 0.22f))
+                drawVolumetricCloud(cxOffset = 0.56f, cyOffset = 0.38f, scale = 0.92f)
                 listOf(0.32f, 0.50f, 0.68f).forEach { rx ->
-                    drawCircle(color = snowColor, radius = w * 0.07f, center = Offset(w * rx, h * 0.78f))
+                    drawCircle(color = snowColor, radius = w * 0.07f, center = Offset(w * rx, h * 0.80f))
                 }
             }
             95, 96, 99 -> {
-                drawCircle(color = cloudDark, radius = w * 0.22f, center = Offset(w * 0.34f, h * 0.38f))
-                drawCircle(color = cloudDark, radius = w * 0.26f, center = Offset(w * 0.56f, h * 0.34f))
-                drawRect(color = cloudDark, topLeft = Offset(w * 0.30f, h * 0.36f), size = androidx.compose.ui.geometry.Size(w * 0.46f, h * 0.22f))
+                drawVolumetricCloud(cxOffset = 0.56f, cyOffset = 0.36f, scale = 0.92f)
                 val bolt = Path().apply {
-                    moveTo(w * 0.54f, h * 0.50f)
-                    lineTo(w * 0.40f, h * 0.72f)
+                    moveTo(w * 0.55f, h * 0.52f)
+                    lineTo(w * 0.41f, h * 0.72f)
                     lineTo(w * 0.52f, h * 0.72f)
-                    lineTo(w * 0.44f, h * 0.94f)
-                    lineTo(w * 0.64f, h * 0.66f)
-                    lineTo(w * 0.51f, h * 0.66f)
+                    lineTo(w * 0.45f, h * 0.94f)
+                    lineTo(w * 0.65f, h * 0.66f)
+                    lineTo(w * 0.52f, h * 0.66f)
                     close()
                 }
                 drawPath(bolt, color = boltColor)
             }
             else -> {
-                drawCircle(color = cloudColor.copy(alpha = 0.9f), radius = w * 0.23f, center = Offset(w * 0.36f, h * 0.54f))
-                drawCircle(color = cloudColor, radius = w * 0.27f, center = Offset(w * 0.57f, h * 0.46f))
-                drawRect(color = cloudColor, topLeft = Offset(w * 0.32f, h * 0.50f), size = androidx.compose.ui.geometry.Size(w * 0.46f, h * 0.24f))
+                drawVolumetricCloud(cxOffset = 0.56f, cyOffset = 0.50f, scale = 0.98f)
             }
         }
     }
@@ -1875,6 +2341,7 @@ private fun HomeFloatingActionButton(
     iconLoader: IconLoader,
     iconPackPackage: String,
     monochromeAppIcons: Boolean,
+    iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     iconShape: IconShape,
     onGesture: (GestureTrigger) -> Unit,
     onLongPress: () -> Unit,
@@ -2020,6 +2487,7 @@ private fun HomeFloatingActionButton(
                         packPackage = iconPackPackage,
                         size = 28.dp,
                         monochromeTint = monochromeAppIcons,
+                        iconThemeStyle = iconThemeStyle,
                         iconShape = iconShape
                     )
                 }
