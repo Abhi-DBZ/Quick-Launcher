@@ -1,10 +1,12 @@
 package com.quicklauncher.app.ui
 
+import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +39,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
@@ -50,6 +58,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -68,6 +77,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +88,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -85,12 +96,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -98,6 +113,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import com.quicklauncher.app.core.AppRepository
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.data.AppEntry
@@ -113,6 +129,8 @@ import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
+import com.quicklauncher.app.data.WidgetEntry
+import com.quicklauncher.app.widget.AppWidgetHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -630,24 +648,15 @@ fun FolderPopupDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = badgeShape,
-                        color = if (palette.badgeColor == Color.Transparent) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        } else {
-                            palette.badgeColor
-                        },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = folderGlyphVector(folder.iconGlyph),
-                                contentDescription = null,
-                                tint = palette.glyphColor,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
+                    LazyFolderIcon(
+                        folder = folder,
+                        iconLoader = iconLoader,
+                        packPackage = iconPackPackage,
+                        size = 30.dp,
+                        monochromeTint = monochromeTint,
+                        iconThemeStyle = iconThemeStyle,
+                        iconShape = iconShape
+                    )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = folder.name,
@@ -936,7 +945,8 @@ fun FolderEditorDialog(
         useGrid: Boolean,
         gridColumns: Int,
         hideLabels: Boolean,
-        iconGlyph: FolderIconGlyph
+        iconGlyph: FolderIconGlyph,
+        iconPackDrawable: String
     ) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
@@ -953,10 +963,14 @@ fun FolderEditorDialog(
     var iconGlyph by remember(initialFolder?.id) {
         mutableStateOf(initialFolder?.iconGlyph ?: FolderIconGlyph.FOLDER)
     }
+    var iconPackDrawable by remember(initialFolder?.id) {
+        mutableStateOf(initialFolder?.iconPackDrawable ?: "")
+    }
 
     var appFilter by remember { mutableStateOf("") }
     var shortcutAppPickerOpen by remember { mutableStateOf(false) }
     var shortcutSourceApp by remember { mutableStateOf<AppEntry?>(null) }
+    var packIconPickerOpen by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
@@ -1045,9 +1059,10 @@ fun FolderEditorDialog(
                             val cols = gridColumns
                             val hl = hideLabels
                             val glyph = iconGlyph
+                            val packDrawable = iconPackDrawable
                             scope.launch {
                                 anim.animateTo(0f, tween(110))
-                                onSave(cleanName, keys, scs, g, cols, hl, glyph)
+                                onSave(cleanName, keys, scs, g, cols, hl, glyph, packDrawable)
                             }
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -1075,7 +1090,7 @@ fun FolderEditorDialog(
 
                 Spacer(Modifier.height(8.dp))
 
-                // Compact folder icon glyph selector strip
+                // Compact folder icon selector strip: Icon Pack option (when active) + 16 fixed glyphs
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1083,10 +1098,63 @@ fun FolderEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FolderIconGlyph.entries.forEach { glyph ->
-                        val selected = glyph == iconGlyph
+                    if (iconPackPackage.isNotBlank() && iconLoader != null) {
+                        val packSelected = iconPackDrawable.isNotBlank()
                         Surface(
-                            onClick = { iconGlyph = glyph },
+                            onClick = { packIconPickerOpen = true },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (packSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                            },
+                            border = if (packSelected) {
+                                BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
+                            } else null
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (packSelected) {
+                                    LazyPackDrawableIcon(
+                                        drawableName = iconPackDrawable,
+                                        iconLoader = iconLoader,
+                                        packPackage = iconPackPackage,
+                                        size = 20.dp,
+                                        monochromeTint = monochromeTint,
+                                        iconThemeStyle = iconThemeStyle,
+                                        iconShape = iconShape
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Palette,
+                                        contentDescription = "Choose from icon pack",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (packSelected) "Pack icon" else "From pack",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (packSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    FolderIconGlyph.entries.forEach { glyph ->
+                        val selected = glyph == iconGlyph && iconPackDrawable.isBlank()
+                        Surface(
+                            onClick = {
+                                iconGlyph = glyph
+                                iconPackDrawable = ""
+                            },
                             shape = iconShapeToComposeShape(iconShape),
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primary
@@ -1344,5 +1412,580 @@ fun FolderEditorDialog(
                 TextButton(onClick = { shortcutSourceApp = null }) { Text("Close") }
             }
         )
+    }
+
+    if (packIconPickerOpen && iconLoader != null && iconPackPackage.isNotBlank()) {
+        IconPackDrawablePickerDialog(
+            packPackage = iconPackPackage,
+            iconLoader = iconLoader,
+            selectedDrawable = iconPackDrawable,
+            iconShape = iconShape,
+            monochromeTint = monochromeTint,
+            iconThemeStyle = iconThemeStyle,
+            onSelect = { drawableName ->
+                iconPackDrawable = drawableName
+                packIconPickerOpen = false
+            },
+            onClear = {
+                iconPackDrawable = ""
+                packIconPickerOpen = false
+            },
+            onDismiss = { packIconPickerOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun IconPackDrawablePickerDialog(
+    packPackage: String,
+    iconLoader: IconLoader,
+    selectedDrawable: String,
+    iconShape: IconShape,
+    monochromeTint: Boolean,
+    iconThemeStyle: IconThemeStyle,
+    onSelect: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var allNames by remember(packPackage) { mutableStateOf<List<String>?>(null) }
+
+    LaunchedEffect(packPackage) {
+        allNames = iconLoader.listPackDrawables(packPackage)
+    }
+
+    val filtered = remember(allNames, query) {
+        val list = allNames.orEmpty()
+        val q = query.trim()
+        val matching = if (q.isEmpty()) list else list.filter { it.contains(q, ignoreCase = true) }
+        matching.take(180)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose folder icon from pack") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Search icons (e.g. folder, star, camera)…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                when {
+                    allNames == null -> {
+                        Text(
+                            "Loading icon pack drawables…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 18.dp)
+                        )
+                    }
+                    filtered.isEmpty() -> {
+                        Text(
+                            "No matching icons in this pack.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 18.dp)
+                        )
+                    }
+                    else -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(4),
+                            contentPadding = PaddingValues(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                        ) {
+                            gridItems(filtered, key = { it }) { name ->
+                                val isSelected = name == selectedDrawable
+                                Surface(
+                                    onClick = { onSelect(name) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = if (isSelected) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    } else null
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LazyPackDrawableIcon(
+                                            drawableName = name,
+                                            iconLoader = iconLoader,
+                                            packPackage = packPackage,
+                                            size = 36.dp,
+                                            monochromeTint = monochromeTint,
+                                            iconThemeStyle = iconThemeStyle,
+                                            iconShape = iconShape
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (selectedDrawable.isNotBlank()) {
+                TextButton(onClick = onClear) { Text("Use built-in") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+/**
+ * Clean custom in-app Android widget picker grouped by app with preview & dimensions.
+ * Replaces system ACTION_APPWIDGET_PICK which is restricted on modern Android/OEM ROMs.
+ */
+@Composable
+fun WidgetPickerSheet(
+    widgetHelper: AppWidgetHelper,
+    onSelectProvider: (AppWidgetProviderInfo) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val pm = context.packageManager
+    val scope = rememberCoroutineScope()
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        anim.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+    }
+
+    fun closeAnimated(after: (() -> Unit)? = null) {
+        scope.launch {
+            anim.animateTo(0f, tween(110))
+            onDismiss()
+            after?.invoke()
+        }
+    }
+
+    var query by remember { mutableStateOf("") }
+    var providers by remember { mutableStateOf<List<AppWidgetProviderInfo>?>(null) }
+
+    LaunchedEffect(Unit) {
+        providers = withContext(Dispatchers.IO) { widgetHelper.getInstalledProviders() }
+    }
+
+    val grouped = remember(providers, query) {
+        val list = providers.orEmpty()
+        val q = query.trim().lowercase()
+        val withNames = list.map { info ->
+            val pkg = info.provider?.packageName ?: ""
+            val appName = runCatching {
+                val ai = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(ai).toString()
+            }.getOrDefault(pkg)
+            val widgetName = info.loadLabel(pm) ?: appName
+            Triple(appName, widgetName, info)
+        }.filter { (appName, widgetName, _) ->
+            q.isEmpty() || appName.lowercase().contains(q) || widgetName.lowercase().contains(q)
+        }
+        withNames.groupBy { it.first }.entries.sortedBy { it.key.lowercase() }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.48f * anim.value))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { closeAnimated() }
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 8.dp,
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 580.dp)
+                .graphicsLayer {
+                    translationY = (1f - anim.value) * 70f
+                    alpha = anim.value.coerceIn(0f, 1f)
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Widgets,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Add Home Widget",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { closeAnimated() }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    "Search widgets by app or name…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                )
+                            }
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (query.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { query = "" }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                when {
+                    providers == null -> {
+                        Text(
+                            "Loading installed widgets…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    }
+                    grouped.isEmpty() -> {
+                        Text(
+                            "No matching widgets found on device.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    }
+                    else -> {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            grouped.forEach { (appName, items) ->
+                                item(key = "hdr_$appName") {
+                                    Text(
+                                        text = appName,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                }
+                                items(items, key = { it.third.provider.flattenToString() }) { (_, widgetLabel, info) ->
+                                    WidgetProviderCard(
+                                        info = info,
+                                        label = widgetLabel,
+                                        heightEstimateDp = widgetHelper.estimateDefaultHeightDp(info),
+                                        onClick = {
+                                            closeAnimated { onSelectProvider(info) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetProviderCard(
+    info: AppWidgetProviderInfo,
+    label: String,
+    heightEstimateDp: Int,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val previewBmp by produceState<ImageBitmap?>(initialValue = null, info.provider) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val d = info.loadPreviewImage(context, 0) ?: info.loadIcon(context, 0)
+                d?.toBitmap(
+                    width = d.intrinsicWidth.coerceIn(64, 320),
+                    height = d.intrinsicHeight.coerceIn(64, 200)
+                )?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    val spanHint = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        info.targetCellWidth > 0 && info.targetCellHeight > 0
+    ) {
+        "${info.targetCellWidth}×${info.targetCellHeight}"
+    } else {
+        "${heightEstimateDp} dp"
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                modifier = Modifier.size(width = 76.dp, height = 56.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(6.dp)) {
+                    previewBmp?.let { bmp ->
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = label,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } ?: Icon(
+                        imageVector = Icons.Rounded.Widgets,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Size $spanHint · Tap to pin",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "Add",
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+/**
+ * Floating sheet to live-resize, reorder, or remove a Home widget on long-press.
+ */
+@Composable
+fun WidgetActionSheet(
+    widget: WidgetEntry,
+    widgetTitle: String,
+    totalWidgets: Int,
+    widgetIndex: Int,
+    onResize: (Int) -> Unit,
+    onMove: (Int) -> Unit,
+    onAddAnother: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(widget.appWidgetId) {
+        anim.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+    }
+
+    fun closeAnimated(after: (() -> Unit)? = null) {
+        scope.launch {
+            anim.animateTo(0f, tween(110))
+            onDismiss()
+            after?.invoke()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.42f * anim.value))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { closeAnimated() }
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 8.dp,
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = (1f - anim.value) * 60f
+                    alpha = anim.value.coerceIn(0f, 1f)
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Widgets,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = widgetTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { closeAnimated() }) {
+                        Text("Done")
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = "Widget height: ${widget.heightDp} dp",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                )
+                Slider(
+                    value = widget.heightDp.toFloat(),
+                    onValueChange = { onResize(it.roundToInt()) },
+                    valueRange = 80f..420f
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (totalWidgets > 1 && widgetIndex > 0) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { onMove(-1) },
+                            leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Move earlier") }
+                        )
+                    }
+                    if (totalWidgets > 1 && widgetIndex in 0 until (totalWidgets - 1)) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { onMove(1) },
+                            leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Move later") }
+                        )
+                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = { closeAnimated { onAddAnother() } },
+                        leadingIcon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Add widget") }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = { closeAnimated { onRemove() } },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                    )
+                }
+            }
+        }
     }
 }

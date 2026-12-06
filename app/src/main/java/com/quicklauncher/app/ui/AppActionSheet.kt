@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -113,6 +115,10 @@ fun AppActionSheet(
     monochromeTint: Boolean = false,
     iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
     appRepository: AppRepository,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {},
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
@@ -423,6 +429,20 @@ fun AppActionSheet(
                             dismissAnimated()
                         }
                     )
+                    if (isFavorite && canMoveUp) {
+                        PopupQuickAction(
+                            icon = Icons.Rounded.ArrowUpward,
+                            label = "Move up",
+                            onClick = onMoveUp
+                        )
+                    }
+                    if (isFavorite && canMoveDown) {
+                        PopupQuickAction(
+                            icon = Icons.Rounded.ArrowDownward,
+                            label = "Move down",
+                            onClick = onMoveDown
+                        )
+                    }
                     PopupQuickAction(
                         icon = Icons.Rounded.CreateNewFolder,
                         label = "Folder",

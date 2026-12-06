@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.12.0
+### ✨ New Features
+- **Custom Folder Icons from Installed Icon Packs**: Pick any icon directly from your active Icon Pack inside the Folder Editor, rendered seamlessly across Home, Folder Popups, and Settings with your active icon shape & theme
+- **10 Paired Status Icon Themes**: Grouped Weather, Battery, and Steps icons into 10 coordinated themes (*Soft iOS*, *Aurora Glow*, *Vivid Flat*, *Minimal Line*, *Duotone Pill*, *Solid Bold*, *Orbit Gauge*, *Sky Badge*, *Geo Crisp*, *Monochrome Ink*) — select one theme to style all three together
+- **Continuous Clock & Font Size Sliders**: Replaced fixed size chips with smooth continuous sliders for **Clock & status size (`70%–180%`)** (scaling digits, date, and status icons proportionally together) and **Font size (`75%–155%`)**
+- **Live Home Theme Preview & Organized Look Sections**: Added a real-time Home Preview card and quick category filter pills (*All*, *Colors*, *Text & Clock*, *Icons*, *Button*) inside **Settings → Look**
+- **Move Favorites Up/Down & Long-Press Widget Resize**: Reorder any favorite app or folder up/down directly from its Home pop-up card, and long-press any Home widget to resize height dynamically with a live slider, reorder, add, or remove
+
+### 🎨 UI & UX Improvements
+- **Modern Searchable In-App Widget Picker**: Replaced restricted OEM system widget pickers with an in-app grouped & searchable widget picker supporting direct `AppWidgetHost` binding and configuration
+- **Quick Notification Dismiss (`×`) Next to Expand**: Added a compact inline `×` dismiss button right beside the `>` expand chevron on Home favorite notification rows
+- **Minimalist Settings & Rounded Pill Search Bar**: Replaced heavy boxed card containers across Settings with an open, flat minimalist layout and a soft borderless rounded-pill search bar
+
+### 🐛 Bug Fixes
+- **Fixed Widgets Not Adding on Home**: Resolved binding failures from external OEM `ACTION_APPWIDGET_PICK` restrictions using native `bindAppWidgetIdIfAllowed` + permission/configure intent fallbacks
+- **Fixed Replied Notifications Staying on Home**: Sending an inline reply now immediately dismisses the notification and suppresses immediate Android reply-echo reposts
+
 ## v0.11.0
 ### ✨ New Features
 - **30 Status Icon Presets (10 Weather + 10 Battery + 10 Steps)**: Choose your favorite icon style for Weather, Battery, and Steps in **Settings → Features** with a live visual picker gallery

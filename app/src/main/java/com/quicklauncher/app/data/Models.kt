@@ -247,7 +247,8 @@ data class HomeFolder(
     val useGrid: Boolean = false,
     val gridColumns: Int = 3,
     val hideLabels: Boolean = false,
-    val iconGlyph: FolderIconGlyph = FolderIconGlyph.FOLDER
+    val iconGlyph: FolderIconGlyph = FolderIconGlyph.FOLDER,
+    val iconPackDrawable: String = ""
 ) {
     val favoriteToken: String get() = FOLDER_PREFIX + id
 
@@ -368,6 +369,32 @@ enum class StepsIconPreset(val code: Int, val label: String) {
 
     companion object {
         fun fromCode(code: Int): StepsIconPreset = entries.firstOrNull { it.code == code } ?: SOLES
+    }
+}
+
+/**
+ * Unified 10 status bar icon themes pairing coordinated Weather, Battery, and Steps styles.
+ */
+enum class StatusIconTheme(
+    val code: Int,
+    val label: String,
+    val weather: WeatherIconPreset,
+    val battery: BatteryIconPreset,
+    val steps: StepsIconPreset
+) {
+    SOFT_IOS(0, "Soft iOS", WeatherIconPreset.LAYERED, BatteryIconPreset.CAPSULE, StepsIconPreset.SOLES),
+    AURORA_GLOW(1, "Aurora Glow", WeatherIconPreset.GLOW, BatteryIconPreset.RING, StepsIconPreset.RING),
+    VIVID_FLAT(2, "Vivid Flat", WeatherIconPreset.FLAT, BatteryIconPreset.BOLT, StepsIconPreset.RUNNER),
+    MINIMAL_LINE(3, "Minimal Line", WeatherIconPreset.THIN_LINE, BatteryIconPreset.VERTICAL, StepsIconPreset.PULSE),
+    DUOTONE_PILL(4, "Duotone Pill", WeatherIconPreset.DUOTONE, BatteryIconPreset.PILL_DOT, StepsIconPreset.BADGE),
+    SOLID_BOLD(5, "Solid Bold", WeatherIconPreset.SOLID, BatteryIconPreset.BARS, StepsIconPreset.FLAME),
+    ORBIT_GAUGE(6, "Orbit Gauge", WeatherIconPreset.ORB, BatteryIconPreset.GAUGE_ARC, StepsIconPreset.CHEVRON),
+    SKY_BADGE(7, "Sky Badge", WeatherIconPreset.BADGE, BatteryIconPreset.SHIELD, StepsIconPreset.DOTS),
+    GEO_CRISP(8, "Geo Crisp", WeatherIconPreset.CRISP, BatteryIconPreset.PULSE, StepsIconPreset.TRAIL),
+    MONOCHROME_INK(9, "Monochrome", WeatherIconPreset.MONO_INK, BatteryIconPreset.ECO_LEAF, StepsIconPreset.FOOTPRINT);
+
+    companion object {
+        fun fromCode(code: Int): StatusIconTheme = entries.firstOrNull { it.code == code } ?: SOFT_IOS
     }
 }
 

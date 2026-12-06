@@ -124,7 +124,7 @@ fun AppDrawerScreen(
     val iconSizeDp by settings.iconSizeDp.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val homeButtonStyle by settings.homeButtonStyle.collectAsState()
-    val textSize by settings.textSize.collectAsState()
+    val fontScale by settings.fontScale.collectAsState()
     val showBadges by settings.showNotificationBadges.collectAsState()
     val autoKeyboard by settings.autoKeyboardDrawer.collectAsState()
     val unreadCounts by NotificationStore.unreadPackages.collectAsState()
@@ -512,7 +512,7 @@ fun AppDrawerScreen(
                             iconThemeStyle = iconThemeStyle,
                             iconShape = iconShape,
                             iconSizeDp = iconSizeDp,
-                            fontSizeSp = 19f * textSize.multiplier,
+                            fontSizeSp = 19f * fontScale,
                             onClick = {
                                 keyboard?.hide()
                                 onLaunchApp(app)

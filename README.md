@@ -6,11 +6,11 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
 
 - **Home Screen**
   - **30 Clock Styles** (Classic Clean, Lockscreen Bold, Aqua Split, Editorial Serif, Dot Matrix, Word Clock, Analog Dial, Dual Tiles, Swiss Rail, and more) with lower **Above apps** or **Top of screen** placement
-  - **Unified Single-Row Status Strip**: customizable left-to-right ordering of **Weather**, **Battery** (`Icon + %` or `% Only`), and **Daily Steps**, with compact spacing and **10 visual icon presets each** (`30` total presets) in **Settings → Features**
-  - Configurable favorites & **Home Folders** (1–12 favorites, selectable fixed folder icon glyphs, **List or Grid 2×–5×** layout, hide-names option, anchored folder popup, dynamic **App Shortcuts**)
-  - Optional Android **AppWidgets** in the open top space (`Top of screen`), `Above favorites`, or `Below favorites`, horizontally stackable, resizable & removable
+  - **Unified Single-Row Status Strip**: customizable left-to-right ordering of **Weather**, **Battery** (`Icon + %` or `% Only`), and **Daily Steps**, with compact spacing and **10 coordinated Status Icon Themes** styling all three together
+  - Configurable favorites & **Home Folders** (1–12 favorites, move Up/Down directly from Home long-press, selectable glyphs or custom **Icon Pack drawables** for folders, **List or Grid 2×–5×** layout, hide-names option, anchored folder popup, dynamic **App Shortcuts**)
+  - Native **AppWidgets** via a modern grouped & searchable **in-app Widget Picker** (`Top of screen`, `Above favorites`, or `Below favorites`), horizontally stackable, with **long-press height resize slider** & reordering right on Home
   - Optional next calendar event line & active media playback controls
-  - Unread notification dots & integrated **favorites-only Home notification previews** (`AppName · time`, expand `>` chevron, full message, **Dismiss**, and direct inline **Reply**)
+  - Unread notification dots & integrated **favorites-only Home notification previews** (`AppName · time`, expand `>` chevron + instant `×` dismiss icon, full message, and auto-dismissing inline **Reply**)
   - Raised (`52.dp`), themeable **floating circular Vega Star action button** (exact launcher icon on Home; **Search** icon during A–Z browse & App Drawer; long-press to customize gestures) and list-aligned right-edge **Alphabet Wave** scroller
 
 - **App Drawer**
@@ -21,12 +21,12 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
 
 - **Gestures & Anchored Pop-Up Menus**
   - Full-screen swipe gestures working anywhere across Home: **Swipe Left** slides open App Drawer horizontally (and **Swipe Right** in Drawer slides back), **Swipe Up** opens App Search, **Swipe Down** expands Notifications, **Double Tap** locks screen, **Long Press** any empty wallpaper area (top, center, or bottom) opens **Home Customize Menu** — with haptic feedback on all long presses
-  - Anchored spring-animated **App Pop-Up Card** emerging right beside the pressed row with collapsible **App Shortcuts**, Add/Remove Favorites, Add to Folder, Rename, Hide app, App Info, and Uninstall
+  - Anchored spring-animated **App Pop-Up Card** emerging right beside the pressed row with collapsible **App Shortcuts**, Move Up / Down, Add/Remove Favorites, Add to Folder, Rename, Hide app, App Info, and Uninstall
 
-- **Settings Search, Icon Customization & Backup**
-  - Categorized Settings hub with live **Search settings…** bar (`Features`, `Look`, `Home & Apps`, `Gestures`, `Permissions`, `Backup & About`)
-  - Light / Dark / System theme, Pure Black AMOLED mode, Material You dynamic colors, custom accent presets & wallpaper scrim
-  - **Icons, Packs & Shapes** (`Settings → Look`): live app + folder preview strip, ADW/Nova/Lawnchair **Icon Pack** support, **6 Icon Theme Styles** (`Original`, `Pastel Pill`, `Vivid Accent`, `Dark Slate`, `Frosted Glass`, `Glyph Only`), **8 Icon Shapes** (`Original`, `Circle`, `Squircle`, `Rounded`, `Teardrop`, `Pebble`, `Hexagon`, `Diamond`), and `20–44 dp` sizing
+- **Settings Search, Live Look Preview, Icon Customization & Backup**
+  - Minimalist open-layout Settings hub with soft rounded-pill **Search settings…** bar (`Features`, `Look`, `Home & Apps`, `Gestures`, `Permissions`, `Backup & About`)
+  - **Settings → Look** with a real-time **Live Home Theme Preview Card**, quick section filters (*All*, *Colors*, *Text & Clock*, *Icons*, *Button*), Light / Dark / System / Pure Black AMOLED themes, Material You dynamic colors, wallpaper scrim, and continuous **Clock & status size (`70%–180%`)** + **Font size (`75%–155%`)** sliders
+  - **Icons, Packs & Shapes**: apply ADW/Nova/Lawnchair **Icon Packs** to both apps & folders, **6 Icon Theme Styles** (`Original`, `Pastel Pill`, `Vivid Accent`, `Dark Slate`, `Frosted Glass`, `Glyph Only`), **8 Icon Shapes** (`Original`, `Circle`, `Squircle`, `Rounded`, `Teardrop`, `Pebble`, `Hexagon`, `Diamond`), and `20–44 dp` sizing
   - Full JSON backup & restore via Storage Access Framework
   - Built-in **In-App Updates** from GitHub Releases with structured bulleted changelogs (signed consistently with `ci/debug-signing.p12`)
 

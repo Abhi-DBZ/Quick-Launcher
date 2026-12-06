@@ -6,7 +6,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -26,11 +28,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppFontFamily
+import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.ThemeMode
 
@@ -259,6 +263,103 @@ fun LazyAppIcon(
                 contentDescription = null,
                 modifier = Modifier.size(size)
             )
+        }
+    }
+}
+
+@Composable
+fun LazyPackDrawableIcon(
+    drawableName: String,
+    iconLoader: IconLoader,
+    packPackage: String,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    monochromeTint: Boolean = false,
+    iconThemeStyle: com.quicklauncher.app.data.IconThemeStyle = com.quicklauncher.app.data.IconThemeStyle.ORIGINAL,
+    iconShape: com.quicklauncher.app.data.IconShape = com.quicklauncher.app.data.IconShape.DEFAULT
+): Boolean {
+    val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
+    val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
+    val surfaceArgb = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
+
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = iconLoader.peekPackDrawable(
+            packPackage, drawableName, iconShape, palette.themed, palette.badgeArgb, palette.glyphArgb, surfaceArgb
+        ),
+        key1 = drawableName,
+        key2 = packPackage,
+        key3 = "$px|${palette.themed}|${iconShape.code}|${palette.badgeArgb}|${palette.glyphArgb}|$surfaceArgb"
+    ) {
+        value = iconLoader.loadPackDrawable(
+            packPackage = packPackage,
+            drawableName = drawableName,
+            shape = iconShape,
+            monochrome = palette.themed,
+            badgeArgb = palette.badgeArgb,
+            glyphArgb = palette.glyphArgb,
+            surfaceArgb = surfaceArgb,
+            sizePx = px
+        )
+    }
+
+    val bmp = bitmap
+    return if (bmp != null) {
+        Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+            Image(
+                bitmap = bmp,
+                contentDescription = null,
+                modifier = Modifier.size(size)
+            )
+        }
+        true
+    } else {
+        false
+    }
+}
+
+@Composable
+fun LazyFolderIcon(
+    folder: HomeFolder,
+    iconLoader: IconLoader?,
+    packPackage: String,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    monochromeTint: Boolean = false,
+    iconThemeStyle: com.quicklauncher.app.data.IconThemeStyle = com.quicklauncher.app.data.IconThemeStyle.ORIGINAL,
+    iconShape: com.quicklauncher.app.data.IconShape = com.quicklauncher.app.data.IconShape.DEFAULT
+) {
+    val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
+    val badgeShape = iconShapeToComposeShape(iconShape)
+    val glyphVec = folderGlyphVector(folder.iconGlyph)
+    val hasPackIcon = folder.iconPackDrawable.isNotBlank() && packPackage.isNotBlank() && iconLoader != null
+
+    val loaded = if (hasPackIcon) {
+        LazyPackDrawableIcon(
+            drawableName = folder.iconPackDrawable,
+            iconLoader = iconLoader!!,
+            packPackage = packPackage,
+            size = size,
+            modifier = modifier,
+            monochromeTint = monochromeTint,
+            iconThemeStyle = iconThemeStyle,
+            iconShape = iconShape
+        )
+    } else false
+
+    if (!loaded) {
+        Surface(
+            shape = badgeShape,
+            color = palette.badgeColor,
+            modifier = modifier.size(size)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = glyphVec,
+                    contentDescription = folder.name,
+                    tint = palette.glyphColor,
+                    modifier = Modifier.size(size * 0.58f)
+                )
+            }
         }
     }
 }

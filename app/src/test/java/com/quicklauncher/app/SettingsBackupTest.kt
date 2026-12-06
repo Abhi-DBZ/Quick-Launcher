@@ -18,6 +18,7 @@ import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
+import com.quicklauncher.app.data.StatusIconTheme
 import com.quicklauncher.app.data.StatusItemType
 import com.quicklauncher.app.data.StepsIconPreset
 import com.quicklauncher.app.data.TextSizeScale
@@ -35,6 +36,7 @@ class SettingsBackupTest {
     @Test
     fun clockStyleHasThirtyOptionsAndWeatherCompactFormatsDegreeOnly() {
         assertEquals(30, ClockStyle.entries.size)
+        assertEquals(10, StatusIconTheme.entries.size)
         assertEquals(10, WeatherIconPreset.entries.size)
         assertEquals(10, BatteryIconPreset.entries.size)
         assertEquals(10, StepsIconPreset.entries.size)
@@ -69,7 +71,8 @@ class SettingsBackupTest {
                 useGrid = true,
                 gridColumns = 4,
                 hideLabels = true,
-                iconGlyph = FolderIconGlyph.WORK
+                iconGlyph = FolderIconGlyph.WORK,
+                iconPackDrawable = "folder_work"
             )
         )
 
@@ -84,6 +87,8 @@ class SettingsBackupTest {
             wallpaperScrimAlpha = 0.6f,
             fontFamily = AppFontFamily.MONO,
             textSize = TextSizeScale.LARGE,
+            fontScale = 1.24f,
+            clockScale = 1.42f,
             textAlign = HomeTextAlign.CENTER,
             clockStyle = ClockStyle.IOS_LOCKSCREEN,
             clockFormatMode = SettingsStore.CLOCK_FORMAT_24H,
@@ -115,9 +120,7 @@ class SettingsBackupTest {
             showStepsInfo = true,
             statusOrder = customOrder,
             batteryDisplayMode = BatteryDisplayMode.PERCENT_ONLY,
-            weatherIconPreset = WeatherIconPreset.CRISP,
-            batteryIconPreset = BatteryIconPreset.RING,
-            stepsIconPreset = StepsIconPreset.FLAME,
+            statusIconTheme = StatusIconTheme.ORBIT_GAUGE,
             showCalendarEvent = true,
             showMusicControls = true,
             showNotificationBadges = true,
@@ -134,6 +137,8 @@ class SettingsBackupTest {
         assertEquals(true, restored.pureBlack)
         assertEquals(AppFontFamily.MONO, restored.fontFamily)
         assertEquals(TextSizeScale.LARGE, restored.textSize)
+        assertEquals(1.24f, restored.fontScale, 0.001f)
+        assertEquals(1.42f, restored.clockScale, 0.001f)
         assertEquals(HomeTextAlign.CENTER, restored.textAlign)
         assertEquals(ClockStyle.IOS_LOCKSCREEN, restored.clockStyle)
         assertEquals(HomeHeaderPosition.TOP, restored.headerPosition)
@@ -148,6 +153,7 @@ class SettingsBackupTest {
         assertEquals(4, restoredFolder.gridColumns)
         assertEquals(true, restoredFolder.hideLabels)
         assertEquals(FolderIconGlyph.WORK, restoredFolder.iconGlyph)
+        assertEquals("folder_work", restoredFolder.iconPackDrawable)
         assertEquals(setOf("com.bloat/App"), restored.hiddenApps)
         assertEquals("Texts", restored.renamedApps["com.msg/Chat"])
         assertEquals(false, restored.showHomeIcons)
@@ -165,9 +171,10 @@ class SettingsBackupTest {
         assertEquals(true, restored.showStepsInfo)
         assertEquals(customOrder, restored.statusOrder)
         assertEquals(BatteryDisplayMode.PERCENT_ONLY, restored.batteryDisplayMode)
-        assertEquals(WeatherIconPreset.CRISP, restored.weatherIconPreset)
-        assertEquals(BatteryIconPreset.RING, restored.batteryIconPreset)
-        assertEquals(StepsIconPreset.FLAME, restored.stepsIconPreset)
+        assertEquals(StatusIconTheme.ORBIT_GAUGE, restored.statusIconTheme)
+        assertEquals(StatusIconTheme.ORBIT_GAUGE.weather, restored.weatherIconPreset)
+        assertEquals(StatusIconTheme.ORBIT_GAUGE.battery, restored.batteryIconPreset)
+        assertEquals(StatusIconTheme.ORBIT_GAUGE.steps, restored.stepsIconPreset)
         assertEquals(WidgetPosition.TOP_ABOVE_CLOCK, restored.widgetPosition)
         assertEquals(
             GestureBinding(GestureActionType.LAUNCH_APP, "com.camera/Main"),

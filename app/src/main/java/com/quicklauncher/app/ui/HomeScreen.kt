@@ -216,6 +216,7 @@ fun HomeScreen(
     onEditFolder: (HomeFolder) -> Unit,
     onCustomizeFloatingButton: () -> Unit,
     onManageWidgets: () -> Unit,
+    onWidgetLongPress: (WidgetEntry) -> Unit = {},
     onGesture: (GestureTrigger) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenWeatherSettings: () -> Unit,
@@ -230,7 +231,8 @@ fun HomeScreen(
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
     val headerPosition by settings.headerPosition.collectAsState()
-    val textSize by settings.textSize.collectAsState()
+    val fontScale by settings.fontScale.collectAsState()
+    val clockScale by settings.clockScale.collectAsState()
     val textAlign by settings.textAlign.collectAsState()
     val showIcons by settings.showHomeIcons.collectAsState()
     val showDrawerIcons by settings.showDrawerIcons.collectAsState()
@@ -246,9 +248,10 @@ fun HomeScreen(
     val showStepsInfo by settings.showStepsInfo.collectAsState()
     val statusOrder by settings.statusOrder.collectAsState()
     val batteryDisplayMode by settings.batteryDisplayMode.collectAsState()
-    val weatherIconPreset by settings.weatherIconPreset.collectAsState()
-    val batteryIconPreset by settings.batteryIconPreset.collectAsState()
-    val stepsIconPreset by settings.stepsIconPreset.collectAsState()
+    val statusIconTheme by settings.statusIconTheme.collectAsState()
+    val weatherIconPreset = statusIconTheme.weather
+    val batteryIconPreset = statusIconTheme.battery
+    val stepsIconPreset = statusIconTheme.steps
     val showCalendar by settings.showCalendarEvent.collectAsState()
     val showMusic by settings.showMusicControls.collectAsState()
     val showBadges by settings.showNotificationBadges.collectAsState()
@@ -550,7 +553,7 @@ fun HomeScreen(
                                 iconThemeStyle = iconThemeStyle,
                                 iconShape = iconShape,
                                 iconSizeDp = iconSizeDp,
-                                fontSizeSp = 20f * textSize.multiplier,
+                                fontSizeSp = 20f * fontScale,
                                 horizontalAlignment = Alignment.Start,
                                 textAlign = TextAlign.Start,
                                 fullWidthClick = true,
@@ -583,14 +586,15 @@ fun HomeScreen(
                             widgets = widgets,
                             stackWidgets = stackWidgets,
                             widgetHelper = widgetHelper,
-                            onManageWidgets = onManageWidgets
+                            onManageWidgets = onManageWidgets,
+                            onWidgetLongPress = onWidgetLongPress
                         )
                         Spacer(Modifier.height(18.dp))
                     } else if (widgets.isEmpty() && headerPosition == HomeHeaderPosition.ABOVE_APPS) {
                         Spacer(Modifier.weight(1f))
                     }
 
-                    // Clean Clock + Unified Single-Row Status Strip (ordered, tight spacing) + Calendar
+                    // Clean Clock + Unified Single-Row Status Strip (scaled by clockScale) + Calendar
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = horizontalAlignment
@@ -599,7 +603,7 @@ fun HomeScreen(
                             nowMs = nowMs,
                             style = clockStyle,
                             clockFormatMode = clockFormatMode,
-                            scale = textSize.multiplier,
+                            scale = clockScale,
                             textAlign = composeTextAlign,
                             onClockClick = { SystemActions.openClockApp(context) },
                             onDateClick = { SystemActions.openCalendarApp(context) }
@@ -616,7 +620,8 @@ fun HomeScreen(
                         ) {
                             val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f)
                             val dotSep = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.36f)
-                            val stripFontSize = (13.5f * textSize.multiplier).sp
+                            val stripFontSize = (13.5f * clockScale).sp
+                            val iconScale = clockScale.coerceIn(0.75f, 1.75f)
                             val visibleTypes = statusOrder.filter { type ->
                                 when (type) {
                                     StatusItemType.WEATHER -> showWeather
@@ -628,7 +633,7 @@ fun HomeScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(top = 5.dp)
+                                modifier = Modifier.padding(top = (5f * iconScale).dp)
                             ) {
                                 visibleTypes.forEachIndexed { idx, type ->
                                     if (idx > 0) {
@@ -659,9 +664,9 @@ fun HomeScreen(
                                                         preset = weatherIconPreset,
                                                         colorMode = weatherColorIcon && weatherIconPreset != WeatherIconPreset.MONO_INK,
                                                         tint = muted,
-                                                        modifier = Modifier.size(16.dp)
+                                                        modifier = Modifier.size((16f * iconScale).dp)
                                                     )
-                                                    Spacer(Modifier.width(3.dp))
+                                                    Spacer(Modifier.width((3f * iconScale).dp))
                                                 }
                                                 Text(
                                                     text = tempText ?: "Set weather",
@@ -682,9 +687,12 @@ fun HomeScreen(
                                                             isCharging = bat.isCharging,
                                                             preset = batteryIconPreset,
                                                             tint = muted,
-                                                            modifier = Modifier.size(width = 18.dp, height = 12.dp)
+                                                            modifier = Modifier.size(
+                                                                width = (18f * iconScale).dp,
+                                                                height = (12f * iconScale).dp
+                                                            )
                                                         )
-                                                        Spacer(Modifier.width(3.dp))
+                                                        Spacer(Modifier.width((3f * iconScale).dp))
                                                     }
                                                     Text(
                                                         text = "${bat.percent}%",
@@ -703,9 +711,9 @@ fun HomeScreen(
                                                     StepsPresetIcon(
                                                         preset = stepsIconPreset,
                                                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                                                        modifier = Modifier.size(14.dp)
+                                                        modifier = Modifier.size((14f * iconScale).dp)
                                                     )
-                                                    Spacer(Modifier.width(3.dp))
+                                                    Spacer(Modifier.width((3f * iconScale).dp))
                                                     Text(
                                                         text = NumberFormat.getIntegerInstance().format(steps),
                                                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -734,7 +742,7 @@ fun HomeScreen(
                                         event = ev,
                                         clockFormatMode = clockFormatMode,
                                         textAlign = composeTextAlign,
-                                        scale = textSize.multiplier,
+                                        scale = fontScale,
                                         onClick = { SystemActions.openCalendarApp(context) }
                                     )
                                 }
@@ -766,7 +774,8 @@ fun HomeScreen(
                             widgets = widgets,
                             stackWidgets = stackWidgets,
                             widgetHelper = widgetHelper,
-                            onManageWidgets = onManageWidgets
+                            onManageWidgets = onManageWidgets,
+                            onWidgetLongPress = onWidgetLongPress
                         )
                     }
 
@@ -824,7 +833,7 @@ fun HomeScreen(
                                                 iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape,
                                                 iconSizeDp = iconSizeDp,
-                                                fontSizeSp = 23f * textSize.multiplier,
+                                                fontSizeSp = 23f * fontScale,
                                                 horizontalAlignment = horizontalAlignment,
                                                 textAlign = composeTextAlign,
                                                 fullWidthClick = false,
@@ -850,11 +859,13 @@ fun HomeScreen(
                                                 folder = folder,
                                                 unreadCount = unreadInFolder,
                                                 showIcon = showIcons,
+                                                iconLoader = iconLoader,
+                                                iconPackPackage = iconPackPackage,
                                                 monochromeTint = monochromeAppIcons,
                                                 iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape,
                                                 iconSizeDp = iconSizeDp,
-                                                fontSizeSp = 23f * textSize.multiplier,
+                                                fontSizeSp = 23f * fontScale,
                                                 horizontalAlignment = horizontalAlignment,
                                                 onClick = { anchorY -> onOpenFolder(folder, anchorY) },
                                                 onLongPress = { onEditFolder(folder) }
@@ -872,7 +883,8 @@ fun HomeScreen(
                             widgets = widgets,
                             stackWidgets = stackWidgets,
                             widgetHelper = widgetHelper,
-                            onManageWidgets = onManageWidgets
+                            onManageWidgets = onManageWidgets,
+                            onWidgetLongPress = onWidgetLongPress
                         )
                     }
 
@@ -1776,6 +1788,24 @@ private fun VegaAppRow(
                             Spacer(Modifier.weight(1f))
                             Box(
                                 modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onDismissNotification(inlinePreview)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss notification",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(2.dp))
+                            Box(
+                                modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
                                     .clickable {
@@ -1981,6 +2011,8 @@ private fun HomeFolderRow(
     folder: HomeFolder,
     unreadCount: Int,
     showIcon: Boolean,
+    iconLoader: IconLoader,
+    iconPackPackage: String,
     monochromeTint: Boolean,
     iconThemeStyle: IconThemeStyle,
     iconShape: IconShape,
@@ -2009,10 +2041,7 @@ private fun HomeFolderRow(
         Alignment.End -> Arrangement.End
         else -> Arrangement.Start
     }
-    val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
-    val badgeShape = iconShapeToComposeShape(iconShape)
     val glyphVec = folderGlyphVector(folder.iconGlyph)
-    val badgeBg = if (palette.badgeColor == Color.Transparent) Color.Transparent else palette.badgeColor
 
     Box(
         modifier = Modifier
@@ -2045,20 +2074,15 @@ private fun HomeFolderRow(
             horizontalArrangement = arrangement
         ) {
             if (showIcon) {
-                Surface(
-                    shape = badgeShape,
-                    color = badgeBg,
-                    modifier = Modifier.size(iconSizeDp.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = glyphVec,
-                            contentDescription = null,
-                            tint = palette.glyphColor,
-                            modifier = Modifier.size((iconSizeDp * 0.58f).dp)
-                        )
-                    }
-                }
+                LazyFolderIcon(
+                    folder = folder,
+                    iconLoader = iconLoader,
+                    packPackage = iconPackPackage,
+                    size = iconSizeDp.dp,
+                    monochromeTint = monochromeTint,
+                    iconThemeStyle = iconThemeStyle,
+                    iconShape = iconShape
+                )
                 Spacer(Modifier.width(14.dp))
             } else {
                 Icon(
@@ -2108,7 +2132,8 @@ private fun WidgetArea(
     widgets: List<WidgetEntry>,
     stackWidgets: Boolean,
     widgetHelper: AppWidgetHelper,
-    onManageWidgets: () -> Unit
+    onManageWidgets: () -> Unit,
+    onWidgetLongPress: (WidgetEntry) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -2124,7 +2149,11 @@ private fun WidgetArea(
                     .height(maxHeight.dp)
             ) { page ->
                 val entry = widgets[page]
-                SingleWidgetCard(entry = entry, widgetHelper = widgetHelper)
+                SingleWidgetCard(
+                    entry = entry,
+                    widgetHelper = widgetHelper,
+                    onLongPress = { onWidgetLongPress(entry) }
+                )
             }
             Spacer(Modifier.height(6.dp))
             Row(
@@ -2160,7 +2189,11 @@ private fun WidgetArea(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 widgets.forEach { entry ->
-                    SingleWidgetCard(entry = entry, widgetHelper = widgetHelper)
+                    SingleWidgetCard(
+                        entry = entry,
+                        widgetHelper = widgetHelper,
+                        onLongPress = { onWidgetLongPress(entry) }
+                    )
                 }
             }
         }
@@ -2170,21 +2203,17 @@ private fun WidgetArea(
 @Composable
 private fun SingleWidgetCard(
     entry: WidgetEntry,
-    widgetHelper: AppWidgetHelper
+    widgetHelper: AppWidgetHelper,
+    onLongPress: () -> Unit
 ) {
     AndroidView(
-        factory = { ctx ->
-            widgetHelper.createView(entry.appWidgetId)?.apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            } ?: android.widget.FrameLayout(ctx)
+        factory = { _ ->
+            widgetHelper.createInteractiveContainer(entry.appWidgetId, onLongPress)
         },
-        update = { view ->
-            if (view is android.appwidget.AppWidgetHostView) {
-                val widthDp = view.resources.configuration.screenWidthDp - 72
-                widgetHelper.updateWidgetSize(view, widthDp.coerceAtLeast(200), entry.heightDp)
+        update = { container ->
+            widgetHelper.findHostView(container)?.let { hostView ->
+                val widthDp = container.resources.configuration.screenWidthDp - 72
+                widgetHelper.updateWidgetSize(hostView, widthDp.coerceAtLeast(200), entry.heightDp)
             }
         },
         modifier = Modifier
@@ -2980,7 +3009,7 @@ private fun HomeFloatingActionButton(
 }
 
 @Composable
-private fun VegaStarGlyph(
+internal fun VegaStarGlyph(
     tint: Color,
     modifier: Modifier = Modifier
 ) {

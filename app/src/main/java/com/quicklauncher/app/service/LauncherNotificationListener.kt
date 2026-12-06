@@ -22,9 +22,12 @@ private data class ReplyTarget(
 
 object NotificationStore {
     private val _unreadPackages = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private data class SuppressedReply(val replyText: String, val atMs: Long)
+
     private val _previews = MutableStateFlow<List<NotificationPreview>>(emptyList())
     private val contentIntents = ConcurrentHashMap<String, PendingIntent>()
     private val replyTargets = ConcurrentHashMap<String, ReplyTarget>()
+    private val suppressedReplies = ConcurrentHashMap<String, SuppressedReply>()
 
     val unreadPackages: StateFlow<Map<String, Int>> = _unreadPackages
     val previews: StateFlow<List<NotificationPreview>> = _previews
@@ -47,6 +50,9 @@ object NotificationStore {
             return
         }
 
+        val now = System.currentTimeMillis()
+        suppressedReplies.entries.removeIf { now - it.value.atMs > 6_000L }
+
         val pm = context.packageManager
         val counts = HashMap<String, Int>()
         val latestByKey = ArrayList<NotificationPreview>()
@@ -59,13 +65,20 @@ object NotificationStore {
             if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) continue
             if (sbn.isOngoing) continue
 
-            counts[sbn.packageName] = (counts[sbn.packageName] ?: 0) + 1
-
             val extras = notif.extras
             val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
             val text = (extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)
                 ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
             if (title.isEmpty() && text.isEmpty()) continue
+
+            val suppressed = suppressedReplies[sbn.key]
+            if (suppressed != null && (now - suppressed.atMs <= 6_000L)) {
+                if (text.contains(suppressed.replyText, ignoreCase = true) || sbn.postTime <= suppressed.atMs + 1500L) {
+                    continue
+                }
+            }
+
+            counts[sbn.packageName] = (counts[sbn.packageName] ?: 0) + 1
 
             val appName = runCatching {
                 val ai = pm.getApplicationInfo(sbn.packageName, 0)
@@ -116,7 +129,9 @@ object NotificationStore {
                 putCharSequence(target.remoteInput.resultKey, clean)
             }
             RemoteInput.addResultsToIntent(arrayOf(target.remoteInput), intent, results)
+            suppressedReplies[key] = SuppressedReply(clean, System.currentTimeMillis())
             target.action.actionIntent.send(context, 0, intent)
+            dismissNotification(key)
             true
         }.getOrDefault(false)
     }

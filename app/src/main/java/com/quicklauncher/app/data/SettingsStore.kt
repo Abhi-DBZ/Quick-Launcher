@@ -24,6 +24,14 @@ class SettingsStore(context: Context) {
 
     private val _fontFamily = MutableStateFlow(AppFontFamily.fromCode(prefs.getInt(KEY_FONT_FAMILY, 0)))
     private val _textSize = MutableStateFlow(TextSizeScale.fromCode(prefs.getInt(KEY_TEXT_SIZE, 1)))
+    private val _fontScale = MutableStateFlow(
+        if (prefs.contains(KEY_FONT_SCALE)) {
+            prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.75f, 1.55f)
+        } else {
+            _textSize.value.multiplier
+        }
+    )
+    private val _clockScale = MutableStateFlow(prefs.getFloat(KEY_CLOCK_SCALE, 1.0f).coerceIn(0.70f, 1.80f))
     private val _textAlign = MutableStateFlow(HomeTextAlign.fromCode(prefs.getInt(KEY_TEXT_ALIGN, 0)))
 
     private val _clockStyle = MutableStateFlow(ClockStyle.fromCode(prefs.getInt(KEY_CLOCK_STYLE, 0)))
@@ -82,15 +90,16 @@ class SettingsStore(context: Context) {
     private val _batteryDisplayMode = MutableStateFlow(
         BatteryDisplayMode.fromCode(prefs.getInt(KEY_BATTERY_DISPLAY_MODE, BatteryDisplayMode.ICON_AND_PERCENT.code))
     )
-    private val _weatherIconPreset = MutableStateFlow(
-        WeatherIconPreset.fromCode(prefs.getInt(KEY_WEATHER_ICON_PRESET, WeatherIconPreset.LAYERED.code))
-    )
-    private val _batteryIconPreset = MutableStateFlow(
-        BatteryIconPreset.fromCode(prefs.getInt(KEY_BATTERY_ICON_PRESET, BatteryIconPreset.CAPSULE.code))
-    )
-    private val _stepsIconPreset = MutableStateFlow(
-        StepsIconPreset.fromCode(prefs.getInt(KEY_STEPS_ICON_PRESET, StepsIconPreset.SOLES.code))
-    )
+    private val initialStatusTheme = if (prefs.contains(KEY_STATUS_ICON_THEME)) {
+        StatusIconTheme.fromCode(prefs.getInt(KEY_STATUS_ICON_THEME, StatusIconTheme.SOFT_IOS.code))
+    } else {
+        val wPreset = WeatherIconPreset.fromCode(prefs.getInt(KEY_WEATHER_ICON_PRESET, WeatherIconPreset.LAYERED.code))
+        StatusIconTheme.entries.firstOrNull { it.weather == wPreset } ?: StatusIconTheme.SOFT_IOS
+    }
+    private val _statusIconTheme = MutableStateFlow(initialStatusTheme)
+    private val _weatherIconPreset = MutableStateFlow(initialStatusTheme.weather)
+    private val _batteryIconPreset = MutableStateFlow(initialStatusTheme.battery)
+    private val _stepsIconPreset = MutableStateFlow(initialStatusTheme.steps)
     private val _folders = MutableStateFlow(readFolders())
     private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     private val _widgets = MutableStateFlow(readWidgets())
@@ -104,6 +113,8 @@ class SettingsStore(context: Context) {
     val wallpaperScrimAlpha: StateFlow<Float> = _wallpaperScrimAlpha
     val fontFamily: StateFlow<AppFontFamily> = _fontFamily
     val textSize: StateFlow<TextSizeScale> = _textSize
+    val fontScale: StateFlow<Float> = _fontScale
+    val clockScale: StateFlow<Float> = _clockScale
     val textAlign: StateFlow<HomeTextAlign> = _textAlign
     val clockStyle: StateFlow<ClockStyle> = _clockStyle
     val clockFormatMode: StateFlow<Int> = _clockFormatMode
@@ -143,6 +154,7 @@ class SettingsStore(context: Context) {
     val showStepsInfo: StateFlow<Boolean> = _showStepsInfo
     val statusOrder: StateFlow<List<StatusItemType>> = _statusOrder
     val batteryDisplayMode: StateFlow<BatteryDisplayMode> = _batteryDisplayMode
+    val statusIconTheme: StateFlow<StatusIconTheme> = _statusIconTheme
     val weatherIconPreset: StateFlow<WeatherIconPreset> = _weatherIconPreset
     val batteryIconPreset: StateFlow<BatteryIconPreset> = _batteryIconPreset
     val stepsIconPreset: StateFlow<StepsIconPreset> = _stepsIconPreset
@@ -230,7 +242,28 @@ class SettingsStore(context: Context) {
 
     fun setTextSize(scale: TextSizeScale) {
         _textSize.value = scale
-        prefs.edit().putInt(KEY_TEXT_SIZE, scale.code).apply()
+        _fontScale.value = scale.multiplier
+        prefs.edit()
+            .putInt(KEY_TEXT_SIZE, scale.code)
+            .putFloat(KEY_FONT_SCALE, scale.multiplier)
+            .apply()
+    }
+
+    fun setFontScale(scale: Float) {
+        val clamped = scale.coerceIn(0.75f, 1.55f)
+        _fontScale.value = clamped
+        val nearest = TextSizeScale.entries.minByOrNull { kotlin.math.abs(it.multiplier - clamped) } ?: TextSizeScale.MEDIUM
+        _textSize.value = nearest
+        prefs.edit()
+            .putFloat(KEY_FONT_SCALE, clamped)
+            .putInt(KEY_TEXT_SIZE, nearest.code)
+            .apply()
+    }
+
+    fun setClockScale(scale: Float) {
+        val clamped = scale.coerceIn(0.70f, 1.80f)
+        _clockScale.value = clamped
+        prefs.edit().putFloat(KEY_CLOCK_SCALE, clamped).apply()
     }
 
     fun setTextAlign(align: HomeTextAlign) {
@@ -276,6 +309,13 @@ class SettingsStore(context: Context) {
         val item = current.removeAt(fromIndex)
         current.add(toIndex, item)
         setFavorites(current)
+    }
+
+    fun moveFavoriteByKey(keyOrToken: String, delta: Int) {
+        val idx = _favorites.value.indexOf(keyOrToken)
+        if (idx < 0) return
+        val target = (idx + delta).coerceIn(0, _favorites.value.lastIndex)
+        if (target != idx) moveFavorite(idx, target)
     }
 
     fun setAppHidden(componentKey: String, hidden: Boolean) {
@@ -477,6 +517,19 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt(KEY_BATTERY_DISPLAY_MODE, mode.code).apply()
     }
 
+    fun setStatusIconTheme(theme: StatusIconTheme) {
+        _statusIconTheme.value = theme
+        _weatherIconPreset.value = theme.weather
+        _batteryIconPreset.value = theme.battery
+        _stepsIconPreset.value = theme.steps
+        prefs.edit()
+            .putInt(KEY_STATUS_ICON_THEME, theme.code)
+            .putInt(KEY_WEATHER_ICON_PRESET, theme.weather.code)
+            .putInt(KEY_BATTERY_ICON_PRESET, theme.battery.code)
+            .putInt(KEY_STEPS_ICON_PRESET, theme.steps.code)
+            .apply()
+    }
+
     fun setWeatherIconPreset(preset: WeatherIconPreset) {
         _weatherIconPreset.value = preset
         prefs.edit().putInt(KEY_WEATHER_ICON_PRESET, preset.code).apply()
@@ -573,6 +626,18 @@ class SettingsStore(context: Context) {
         writeWidgets(next)
     }
 
+    fun moveWidget(appWidgetId: Int, delta: Int) {
+        val cur = _widgets.value.toMutableList()
+        val idx = cur.indexOfFirst { it.appWidgetId == appWidgetId }
+        if (idx < 0) return
+        val target = (idx + delta).coerceIn(0, cur.lastIndex)
+        if (target == idx) return
+        val item = cur.removeAt(idx)
+        cur.add(target, item)
+        _widgets.value = cur
+        writeWidgets(cur)
+    }
+
     fun removeWidget(appWidgetId: Int) {
         val next = _widgets.value.filterNot { it.appWidgetId == appWidgetId }
         _widgets.value = next
@@ -611,6 +676,8 @@ class SettingsStore(context: Context) {
         wallpaperScrimAlpha = _wallpaperScrimAlpha.value,
         fontFamily = _fontFamily.value,
         textSize = _textSize.value,
+        fontScale = _fontScale.value,
+        clockScale = _clockScale.value,
         textAlign = _textAlign.value,
         clockStyle = _clockStyle.value,
         clockFormatMode = _clockFormatMode.value,
@@ -642,6 +709,7 @@ class SettingsStore(context: Context) {
         showStepsInfo = _showStepsInfo.value,
         statusOrder = _statusOrder.value,
         batteryDisplayMode = _batteryDisplayMode.value,
+        statusIconTheme = _statusIconTheme.value,
         weatherIconPreset = _weatherIconPreset.value,
         batteryIconPreset = _batteryIconPreset.value,
         stepsIconPreset = _stepsIconPreset.value,
@@ -668,6 +736,8 @@ class SettingsStore(context: Context) {
         setWallpaperScrimAlpha(parsed.wallpaperScrimAlpha)
         setFontFamily(parsed.fontFamily)
         setTextSize(parsed.textSize)
+        setFontScale(parsed.fontScale)
+        setClockScale(parsed.clockScale)
         setTextAlign(parsed.textAlign)
         setClockStyle(parsed.clockStyle)
         setClockFormatMode(parsed.clockFormatMode)
@@ -700,9 +770,7 @@ class SettingsStore(context: Context) {
         setShowStepsInfo(parsed.showStepsInfo)
         setStatusOrder(parsed.statusOrder)
         setBatteryDisplayMode(parsed.batteryDisplayMode)
-        setWeatherIconPreset(parsed.weatherIconPreset)
-        setBatteryIconPreset(parsed.batteryIconPreset)
-        setStepsIconPreset(parsed.stepsIconPreset)
+        setStatusIconTheme(parsed.statusIconTheme)
         setShowCalendarEvent(parsed.showCalendarEvent)
         setShowMusicControls(parsed.showMusicControls)
         setShowNotificationBadges(parsed.showNotificationBadges)
@@ -873,6 +941,9 @@ class SettingsStore(context: Context) {
         private const val KEY_WEATHER_ICON_PRESET = "weather_icon_preset"
         private const val KEY_BATTERY_ICON_PRESET = "battery_icon_preset"
         private const val KEY_STEPS_ICON_PRESET = "steps_icon_preset"
+        private const val KEY_STATUS_ICON_THEME = "status_icon_theme"
+        private const val KEY_FONT_SCALE = "font_scale"
+        private const val KEY_CLOCK_SCALE = "clock_scale"
 
         fun defaultGestures(): Map<GestureTrigger, GestureBinding> = mapOf(
             GestureTrigger.SWIPE_UP to GestureBinding(GestureActionType.SEARCH),
@@ -900,6 +971,9 @@ private fun foldersToJsonArray(list: List<HomeFolder>): JSONArray {
             .put("gridColumns", folder.gridColumns)
             .put("hideLabels", folder.hideLabels)
             .put("iconGlyph", folder.iconGlyph.code)
+        if (folder.iconPackDrawable.isNotBlank()) {
+            obj.put("iconPackDrawable", folder.iconPackDrawable)
+        }
         val scArr = JSONArray()
         folder.shortcuts.forEach { sc ->
             scArr.put(
@@ -939,7 +1013,8 @@ private fun parseFoldersJsonArray(arr: JSONArray): List<HomeFolder> =
             useGrid = o.optBoolean("useGrid", false),
             gridColumns = o.optInt("gridColumns", 3).coerceIn(2, 5),
             hideLabels = o.optBoolean("hideLabels", false),
-            iconGlyph = FolderIconGlyph.fromCode(o.optString("iconGlyph", FolderIconGlyph.FOLDER.code))
+            iconGlyph = FolderIconGlyph.fromCode(o.optString("iconGlyph", FolderIconGlyph.FOLDER.code)),
+            iconPackDrawable = o.optString("iconPackDrawable", "")
         )
     }
 
@@ -952,6 +1027,8 @@ data class SettingsSnapshot(
     val wallpaperScrimAlpha: Float,
     val fontFamily: AppFontFamily,
     val textSize: TextSizeScale,
+    val fontScale: Float = textSize.multiplier,
+    val clockScale: Float = 1.0f,
     val textAlign: HomeTextAlign,
     val clockStyle: ClockStyle,
     val clockFormatMode: Int,
@@ -983,9 +1060,10 @@ data class SettingsSnapshot(
     val showStepsInfo: Boolean = false,
     val statusOrder: List<StatusItemType> = StatusItemType.DEFAULT_ORDER,
     val batteryDisplayMode: BatteryDisplayMode = BatteryDisplayMode.ICON_AND_PERCENT,
-    val weatherIconPreset: WeatherIconPreset = WeatherIconPreset.LAYERED,
-    val batteryIconPreset: BatteryIconPreset = BatteryIconPreset.CAPSULE,
-    val stepsIconPreset: StepsIconPreset = StepsIconPreset.SOLES,
+    val statusIconTheme: StatusIconTheme = StatusIconTheme.SOFT_IOS,
+    val weatherIconPreset: WeatherIconPreset = statusIconTheme.weather,
+    val batteryIconPreset: BatteryIconPreset = statusIconTheme.battery,
+    val stepsIconPreset: StepsIconPreset = statusIconTheme.steps,
     val showCalendarEvent: Boolean,
     val showMusicControls: Boolean,
     val showNotificationBadges: Boolean,
@@ -1004,6 +1082,8 @@ fun exportSettingsToJson(
     wallpaperScrimAlpha: Float,
     fontFamily: AppFontFamily,
     textSize: TextSizeScale,
+    fontScale: Float = textSize.multiplier,
+    clockScale: Float = 1.0f,
     textAlign: HomeTextAlign,
     clockStyle: ClockStyle,
     clockFormatMode: Int,
@@ -1035,9 +1115,10 @@ fun exportSettingsToJson(
     showStepsInfo: Boolean = false,
     statusOrder: List<StatusItemType> = StatusItemType.DEFAULT_ORDER,
     batteryDisplayMode: BatteryDisplayMode = BatteryDisplayMode.ICON_AND_PERCENT,
-    weatherIconPreset: WeatherIconPreset = WeatherIconPreset.LAYERED,
-    batteryIconPreset: BatteryIconPreset = BatteryIconPreset.CAPSULE,
-    stepsIconPreset: StepsIconPreset = StepsIconPreset.SOLES,
+    statusIconTheme: StatusIconTheme = StatusIconTheme.SOFT_IOS,
+    weatherIconPreset: WeatherIconPreset = statusIconTheme.weather,
+    batteryIconPreset: BatteryIconPreset = statusIconTheme.battery,
+    stepsIconPreset: StepsIconPreset = statusIconTheme.steps,
     showCalendarEvent: Boolean,
     showMusicControls: Boolean,
     showNotificationBadges: Boolean,
@@ -1047,7 +1128,7 @@ fun exportSettingsToJson(
     gestures: Map<GestureTrigger, GestureBinding>
 ): String {
     val root = JSONObject()
-    root.put("backupVersion", 5)
+    root.put("backupVersion", 6)
     root.put("themeMode", themeMode.code)
     root.put("dynamicColor", dynamicColor)
     root.put("seedColor", seedColor)
@@ -1056,6 +1137,8 @@ fun exportSettingsToJson(
     root.put("wallpaperScrimAlpha", wallpaperScrimAlpha.toDouble())
     root.put("fontFamily", fontFamily.code)
     root.put("textSize", textSize.code)
+    root.put("fontScale", fontScale.toDouble())
+    root.put("clockScale", clockScale.toDouble())
     root.put("textAlign", textAlign.code)
     root.put("clockStyle", clockStyle.code)
     root.put("clockFormatMode", clockFormatMode)
@@ -1089,6 +1172,7 @@ fun exportSettingsToJson(
     root.put("showStepsInfo", showStepsInfo)
     root.put("statusOrder", StatusItemType.encodeOrder(statusOrder))
     root.put("batteryDisplayMode", batteryDisplayMode.code)
+    root.put("statusIconTheme", statusIconTheme.code)
     root.put("weatherIconPreset", weatherIconPreset.code)
     root.put("batteryIconPreset", batteryIconPreset.code)
     root.put("stepsIconPreset", stepsIconPreset.code)
@@ -1144,6 +1228,24 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         IconThemeStyle.ORIGINAL
     }
 
+    val parsedTextSize = TextSizeScale.fromCode(root.optInt("textSize", 1))
+    val parsedFontScale = if (root.has("fontScale")) {
+        root.optDouble("fontScale", parsedTextSize.multiplier.toDouble()).toFloat().coerceIn(0.75f, 1.55f)
+    } else {
+        parsedTextSize.multiplier
+    }
+    val parsedClockScale = if (root.has("clockScale")) {
+        root.optDouble("clockScale", 1.0).toFloat().coerceIn(0.70f, 1.80f)
+    } else {
+        1.0f
+    }
+    val parsedWeatherPreset = WeatherIconPreset.fromCode(root.optInt("weatherIconPreset", WeatherIconPreset.LAYERED.code))
+    val parsedStatusTheme = if (root.has("statusIconTheme")) {
+        StatusIconTheme.fromCode(root.optInt("statusIconTheme", StatusIconTheme.SOFT_IOS.code))
+    } else {
+        StatusIconTheme.entries.firstOrNull { it.weather == parsedWeatherPreset } ?: StatusIconTheme.SOFT_IOS
+    }
+
     SettingsSnapshot(
         themeMode = ThemeMode.fromCode(root.optInt("themeMode", 0)),
         dynamicColor = root.optBoolean("dynamicColor", true),
@@ -1152,7 +1254,9 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         showWallpaper = root.optBoolean("showWallpaper", true),
         wallpaperScrimAlpha = root.optDouble("wallpaperScrimAlpha", 0.48).toFloat().coerceIn(0f, 0.9f),
         fontFamily = AppFontFamily.fromCode(root.optInt("fontFamily", 0)),
-        textSize = TextSizeScale.fromCode(root.optInt("textSize", 1)),
+        textSize = parsedTextSize,
+        fontScale = parsedFontScale,
+        clockScale = parsedClockScale,
         textAlign = HomeTextAlign.fromCode(root.optInt("textAlign", 0)),
         clockStyle = ClockStyle.fromCode(root.optInt("clockStyle", 0)),
         clockFormatMode = root.optInt("clockFormatMode", SettingsStore.CLOCK_FORMAT_SYSTEM),
@@ -1184,9 +1288,10 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         showStepsInfo = root.optBoolean("showStepsInfo", false),
         statusOrder = StatusItemType.parseOrder(root.optString("statusOrder", "")),
         batteryDisplayMode = BatteryDisplayMode.fromCode(root.optInt("batteryDisplayMode", BatteryDisplayMode.ICON_AND_PERCENT.code)),
-        weatherIconPreset = WeatherIconPreset.fromCode(root.optInt("weatherIconPreset", WeatherIconPreset.LAYERED.code)),
-        batteryIconPreset = BatteryIconPreset.fromCode(root.optInt("batteryIconPreset", BatteryIconPreset.CAPSULE.code)),
-        stepsIconPreset = StepsIconPreset.fromCode(root.optInt("stepsIconPreset", StepsIconPreset.SOLES.code)),
+        statusIconTheme = parsedStatusTheme,
+        weatherIconPreset = parsedStatusTheme.weather,
+        batteryIconPreset = parsedStatusTheme.battery,
+        stepsIconPreset = parsedStatusTheme.steps,
         showCalendarEvent = root.optBoolean("showCalendarEvent", false),
         showMusicControls = root.optBoolean("showMusicControls", false),
         showNotificationBadges = root.optBoolean("showNotificationBadges", true),

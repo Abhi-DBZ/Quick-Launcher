@@ -2,6 +2,7 @@ package com.quicklauncher.app
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -65,6 +66,8 @@ import com.quicklauncher.app.ui.OnboardingScreen
 import com.quicklauncher.app.ui.QuickLauncherTheme
 import com.quicklauncher.app.ui.SettingsCategory
 import com.quicklauncher.app.ui.SettingsScreen
+import com.quicklauncher.app.ui.WidgetActionSheet
+import com.quicklauncher.app.ui.WidgetPickerSheet
 import com.quicklauncher.app.ui.rememberIsDarkTheme
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -83,8 +86,10 @@ class MainActivity : ComponentActivity() {
     private var openWeatherSettings by mutableStateOf(false)
     private var showAccessibilityPrompt by mutableStateOf(false)
     private var showSleepOverlay by mutableStateOf(false)
+    private var showWidgetPicker by mutableStateOf(false)
     private var isDefaultHome by mutableStateOf(false)
     private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var pendingWidgetHeightDp: Int = 180
 
     private val homeRoleLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -151,30 +156,6 @@ class MainActivity : ComponentActivity() {
         ).show()
     }
 
-    private val widgetPickLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val widgetHelper = launcherApp.widgetHelper
-        val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
-            ?: pendingWidgetId
-        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            val info = widgetHelper.getAppWidgetInfo(id)
-            if (info == null) {
-                widgetHelper.deleteWidgetId(id)
-                return@registerForActivityResult
-            }
-            val bindIntent = widgetHelper.createBindIntentIfNeeded(id, info)
-            if (bindIntent != null) {
-                pendingWidgetId = id
-                widgetBindLauncher.launch(bindIntent)
-            } else {
-                finishWidgetSetup(id)
-            }
-        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            widgetHelper.deleteWidgetId(id)
-        }
-    }
-
     private val widgetBindLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -223,6 +204,12 @@ class MainActivity : ComponentActivity() {
                     onDismissAccessibilityPrompt = { showAccessibilityPrompt = false },
                     showSleepOverlay = showSleepOverlay,
                     onDismissSleepOverlay = { showSleepOverlay = false },
+                    showWidgetPicker = showWidgetPicker,
+                    onDismissWidgetPicker = { showWidgetPicker = false },
+                    onSelectWidgetProvider = { info ->
+                        showWidgetPicker = false
+                        bindSelectedWidgetProvider(info)
+                    },
                     onNavigate = { target, searchFocus, weatherDialog ->
                         openSearchOnDrawer = searchFocus
                         openWeatherSettings = weatherDialog
@@ -277,6 +264,7 @@ class MainActivity : ComponentActivity() {
             settingsCategory = SettingsCategory.MENU
             browsingAlphabet = false
             showSleepOverlay = false
+            showWidgetPicker = false
             currentScreen = LauncherScreen.HOME
         }
     }
@@ -300,7 +288,8 @@ class MainActivity : ComponentActivity() {
             val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
                 ?: pendingWidgetId
             if (resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                launcherApp.settings.addWidget(id)
+                launcherApp.settings.addWidget(id, pendingWidgetHeightDp)
+                currentScreen = LauncherScreen.HOME
             } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 launcherApp.widgetHelper.deleteWidgetId(id)
             }
@@ -308,9 +297,26 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startAddWidget() {
+        showWidgetPicker = true
+    }
+
+    private fun bindSelectedWidgetProvider(info: AppWidgetProviderInfo) {
         val helper = launcherApp.widgetHelper
-        pendingWidgetId = helper.allocateWidgetId()
-        widgetPickLauncher.launch(helper.createPickIntent(pendingWidgetId))
+        val id = runCatching { helper.allocateWidgetId() }.getOrElse {
+            Toast.makeText(this, "Unable to allocate widget slot", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingWidgetId = id
+        pendingWidgetHeightDp = helper.estimateDefaultHeightDp(info)
+        val bindIntent = helper.createBindIntentIfNeeded(id, info)
+        if (bindIntent != null) {
+            runCatching { widgetBindLauncher.launch(bindIntent) }.onFailure {
+                helper.deleteWidgetId(id)
+                Toast.makeText(this, "Widget permission unavailable", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            finishWidgetSetup(id)
+        }
     }
 
     private fun finishWidgetSetup(appWidgetId: Int) {
@@ -320,7 +326,8 @@ class MainActivity : ComponentActivity() {
             pendingWidgetId = appWidgetId
             return
         }
-        launcherApp.settings.addWidget(appWidgetId)
+        launcherApp.settings.addWidget(appWidgetId, pendingWidgetHeightDp)
+        currentScreen = LauncherScreen.HOME
     }
 
     companion object {
@@ -343,6 +350,9 @@ private fun VegaLauncherRoot(
     onDismissAccessibilityPrompt: () -> Unit,
     showSleepOverlay: Boolean,
     onDismissSleepOverlay: () -> Unit,
+    showWidgetPicker: Boolean,
+    onDismissWidgetPicker: () -> Unit,
+    onSelectWidgetProvider: (AppWidgetProviderInfo) -> Unit,
     onNavigate: (LauncherScreen, Boolean, Boolean) -> Unit,
     onRequestDefaultHome: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -377,6 +387,7 @@ private fun VegaLauncherRoot(
     val gestures by settings.gestures.collectAsState()
     val showCalendar by settings.showCalendarEvent.collectAsState()
     val showMusic by settings.showMusicControls.collectAsState()
+    val widgets by settings.widgets.collectAsState()
 
     val isDark = rememberIsDarkTheme(settings)
     var selectedAppForSheet by remember { mutableStateOf<Pair<AppEntry, Float?>?>(null) }
@@ -385,6 +396,7 @@ private fun VegaLauncherRoot(
     var openedFolderId by remember { mutableStateOf<String?>(null) }
     var openedFolderAnchorY by remember { mutableStateOf<Float?>(null) }
     var editingFolderId by remember { mutableStateOf<String?>(null) }
+    var editingWidgetId by remember { mutableStateOf<Int?>(null) }
     var creatingFolder by remember { mutableStateOf(false) }
     var drawerSlideHorizontal by remember { mutableStateOf(false) }
 
@@ -394,15 +406,26 @@ private fun VegaLauncherRoot(
     val editingFolder = remember(editingFolderId, folders) {
         editingFolderId?.let { id -> folders.firstOrNull { it.id == id } }
     }
+    val editingWidget = remember(editingWidgetId, widgets) {
+        editingWidgetId?.let { id -> widgets.firstOrNull { it.appWidgetId == id } }
+    }
 
     val hasAnyOverlay = selectedAppForSheet != null ||
         showHomeQuickMenu ||
         showButtonCustomize ||
         openedFolder != null ||
         editingFolder != null ||
+        editingWidget != null ||
+        showWidgetPicker ||
         creatingFolder
 
     // Proper Compose BackHandler stack for Predictive Back & gesture navigation
+    BackHandler(enabled = onboardingDone && showWidgetPicker) {
+        onDismissWidgetPicker()
+    }
+    BackHandler(enabled = onboardingDone && editingWidget != null) {
+        editingWidgetId = null
+    }
     BackHandler(enabled = onboardingDone && editingFolder != null) {
         editingFolderId = null
     }
@@ -590,6 +613,7 @@ private fun VegaLauncherRoot(
                         onNavigate(LauncherScreen.SETTINGS, false, false)
                         onSelectSettingsCategory(SettingsCategory.FEATURES)
                     },
+                    onWidgetLongPress = { entry -> editingWidgetId = entry.appWidgetId },
                     onGesture = { handleGesture(it) },
                     onOpenSearch = {
                         drawerSlideHorizontal = false
@@ -653,9 +677,11 @@ private fun VegaLauncherRoot(
     }
 
     selectedAppForSheet?.let { (entry, anchorY) ->
+        val favIdx = favorites.indexOf(entry.componentKey)
+        val isFav = favIdx >= 0
         AppActionSheet(
             app = entry,
-            isFavorite = favorites.contains(entry.componentKey),
+            isFavorite = isFav,
             isHidden = hiddenApps.contains(entry.componentKey),
             anchorWindowY = anchorY,
             folders = folders,
@@ -665,6 +691,10 @@ private fun VegaLauncherRoot(
             monochromeTint = monochromeAppIcons,
             iconThemeStyle = iconThemeStyle,
             appRepository = app.appRepository,
+            canMoveUp = isFav && favIdx > 0,
+            canMoveDown = isFav && favIdx in 0 until (favorites.lastIndex),
+            onMoveUp = { settings.moveFavoriteByKey(entry.componentKey, -1) },
+            onMoveDown = { settings.moveFavoriteByKey(entry.componentKey, 1) },
             onDismiss = { selectedAppForSheet = null },
             onToggleFavorite = { settings.toggleFavorite(entry.componentKey) },
             onToggleHidden = { settings.setAppHidden(entry.componentKey, !hiddenApps.contains(entry.componentKey)) },
@@ -755,7 +785,7 @@ private fun VegaLauncherRoot(
                 creatingFolder = false
                 editingFolderId = null
             },
-            onSave = { name, appKeys, shortcuts, useGrid, gridColumns, hideLabels, iconGlyph ->
+            onSave = { name, appKeys, shortcuts, useGrid, gridColumns, hideLabels, iconGlyph, iconPackDrawable ->
                 if (current == null) {
                     val created = settings.createFolder(name, appKeys, pinToHome = true)
                     settings.updateFolder(
@@ -764,7 +794,8 @@ private fun VegaLauncherRoot(
                             useGrid = useGrid,
                             gridColumns = gridColumns,
                             hideLabels = hideLabels,
-                            iconGlyph = iconGlyph
+                            iconGlyph = iconGlyph,
+                            iconPackDrawable = iconPackDrawable
                         )
                     )
                 } else {
@@ -776,7 +807,8 @@ private fun VegaLauncherRoot(
                             useGrid = useGrid,
                             gridColumns = gridColumns,
                             hideLabels = hideLabels,
-                            iconGlyph = iconGlyph
+                            iconGlyph = iconGlyph,
+                            iconPackDrawable = iconPackDrawable
                         )
                     )
                 }
@@ -793,6 +825,35 @@ private fun VegaLauncherRoot(
                     editingFolderId = null
                 }
             }
+        )
+    }
+
+    editingWidget?.let { widget ->
+        val widgetIdx = widgets.indexOfFirst { it.appWidgetId == widget.appWidgetId }
+        val widgetTitle = app.widgetHelper.getAppWidgetInfo(widget.appWidgetId)
+            ?.loadLabel(app.packageManager)
+            ?: "Home Widget"
+        WidgetActionSheet(
+            widget = widget,
+            widgetTitle = widgetTitle,
+            totalWidgets = widgets.size,
+            widgetIndex = widgetIdx,
+            onResize = { newHeight -> settings.resizeWidget(widget.appWidgetId, newHeight) },
+            onMove = { delta -> settings.moveWidget(widget.appWidgetId, delta) },
+            onAddAnother = onAddWidget,
+            onRemove = {
+                onRemoveWidget(widget.appWidgetId)
+                editingWidgetId = null
+            },
+            onDismiss = { editingWidgetId = null }
+        )
+    }
+
+    if (showWidgetPicker) {
+        WidgetPickerSheet(
+            widgetHelper = app.widgetHelper,
+            onSelectProvider = onSelectWidgetProvider,
+            onDismiss = onDismissWidgetPicker
         )
     }
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,25 +28,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Palette
@@ -81,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -104,7 +111,6 @@ import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppFontFamily
 import com.quicklauncher.app.data.BatteryDisplayMode
-import com.quicklauncher.app.data.BatteryIconPreset
 import com.quicklauncher.app.data.CityResult
 import com.quicklauncher.app.data.ClockStyle
 import com.quicklauncher.app.data.FolderIconGlyph
@@ -119,11 +125,9 @@ import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
+import com.quicklauncher.app.data.StatusIconTheme
 import com.quicklauncher.app.data.StatusItemType
-import com.quicklauncher.app.data.StepsIconPreset
-import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
-import com.quicklauncher.app.data.WeatherIconPreset
 import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.service.LauncherAccessibilityService
 import com.quicklauncher.app.service.NotificationStore
@@ -143,6 +147,14 @@ enum class SettingsCategory(val title: String) {
     BACKUP("Backup & About")
 }
 
+private enum class LookSubSection(val label: String) {
+    ALL("All"),
+    COLORS("Colors"),
+    TEXT_CLOCK("Text & Clock"),
+    ICONS("Icons"),
+    BUTTON("Button")
+}
+
 private data class SettingsSearchEntry(
     val title: String,
     val keywords: String,
@@ -150,19 +162,19 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_INDEX = listOf(
-    SettingsSearchEntry("Clock style & format", "clock time date format", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Clock style, size & format", "clock time date format slider size scale", SettingsCategory.FEATURES),
     SettingsSearchEntry("Clock position (Above apps / Top)", "clock position header bottom top space", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Status bar order, battery & steps icons", "battery steps counter order presets percent only icon", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Weather, icon presets & color mode", "weather temperature forecast city gps color monochrome preset", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Status icon themes (10 paired sets)", "battery steps weather icons pair theme order percent", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Weather forecast, city & color icons", "weather temperature forecast city gps color monochrome", SettingsCategory.FEATURES),
     SettingsSearchEntry("Calendar next event & music controls", "calendar agenda music media controls", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Inline notifications & dots", "notifications preview dismiss badges dots", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Home widgets", "widget add pin stack resize top", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Theme & Material You colors", "theme dark light amoled black accent wallpaper", SettingsCategory.LOOK),
-    SettingsSearchEntry("Font, text size & home alignment", "font typography size alignment", SettingsCategory.LOOK),
-    SettingsSearchEntry("Icon pack, shape & size", "icon pack shape circle squircle teardrop size resize tint monochrome", SettingsCategory.LOOK),
+    SettingsSearchEntry("Inline notifications & quick dismiss", "notifications preview reply dismiss badges dots", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Home widgets & long-press resize", "widget add pin stack resize top", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Theme & Material You colors", "theme dark light amoled black accent wallpaper preview", SettingsCategory.LOOK),
+    SettingsSearchEntry("Font, text size & clock size sliders", "font typography slider size alignment clock scale", SettingsCategory.LOOK),
+    SettingsSearchEntry("Icon pack, folder icons, shape & size", "icon pack folder shape circle squircle teardrop size resize tint", SettingsCategory.LOOK),
     SettingsSearchEntry("Home floating button theme", "floating button search circle icon style", SettingsCategory.LOOK),
-    SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit", SettingsCategory.HOME_APPS),
-    SettingsSearchEntry("Home folders & shortcuts", "folder group shortcuts apps", SettingsCategory.HOME_APPS),
+    SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit move", SettingsCategory.HOME_APPS),
+    SettingsSearchEntry("Home folders & shortcuts", "folder group shortcuts apps icon pack", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Hidden apps & Alphabet Wave", "hidden alphabet wave drawer keyboard", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Swipes, double tap lock & button actions", "gestures swipe left up down double tap long press customize", SettingsCategory.GESTURES),
     SettingsSearchEntry("Default home, notifications & step permissions", "permissions default home notification lock steps activity", SettingsCategory.PERMISSIONS),
@@ -205,7 +217,8 @@ fun SettingsScreen(
     val showWallpaper by settings.showWallpaper.collectAsState()
     val scrimAlpha by settings.wallpaperScrimAlpha.collectAsState()
     val fontFamily by settings.fontFamily.collectAsState()
-    val textSize by settings.textSize.collectAsState()
+    val fontScale by settings.fontScale.collectAsState()
+    val clockScale by settings.clockScale.collectAsState()
     val textAlign by settings.textAlign.collectAsState()
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
@@ -214,9 +227,7 @@ fun SettingsScreen(
     val showStepsInfo by settings.showStepsInfo.collectAsState()
     val statusOrder by settings.statusOrder.collectAsState()
     val batteryDisplayMode by settings.batteryDisplayMode.collectAsState()
-    val weatherIconPreset by settings.weatherIconPreset.collectAsState()
-    val batteryIconPreset by settings.batteryIconPreset.collectAsState()
-    val stepsIconPreset by settings.stepsIconPreset.collectAsState()
+    val statusIconTheme by settings.statusIconTheme.collectAsState()
     val maxFavorites by settings.maxFavorites.collectAsState()
     val hiddenApps by settings.hiddenApps.collectAsState()
     val folders by settings.folders.collectAsState()
@@ -249,10 +260,9 @@ fun SettingsScreen(
     val gestures by settings.gestures.collectAsState()
 
     var settingsSearchQuery by remember { mutableStateOf("") }
+    var lookSubSection by remember { mutableStateOf(LookSubSection.ALL) }
     var showClockStylePicker by remember { mutableStateOf(false) }
-    var showWeatherIconPicker by remember { mutableStateOf(false) }
-    var showBatteryIconPicker by remember { mutableStateOf(false) }
-    var showStepsIconPicker by remember { mutableStateOf(false) }
+    var showStatusThemePicker by remember { mutableStateOf(false) }
     var showReorderFavorites by remember { mutableStateOf(false) }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showIconPackDialog by remember { mutableStateOf(false) }
@@ -326,27 +336,63 @@ fun SettingsScreen(
                 ) {
                     when (activeCat) {
                         SettingsCategory.MENU -> {
-                            OutlinedTextField(
-                                value = settingsSearchQuery,
-                                onValueChange = { settingsSearchQuery = it },
-                                placeholder = { Text("Search settings…") },
-                                leadingIcon = {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Search,
-                                        contentDescription = null
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                },
-                                trailingIcon = {
+                                    Spacer(Modifier.width(12.dp))
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (settingsSearchQuery.isEmpty()) {
+                                            Text(
+                                                text = "Search settings…",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = settingsSearchQuery,
+                                            onValueChange = { settingsSearchQuery = it },
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
                                     if (settingsSearchQuery.isNotBlank()) {
-                                        IconButton(onClick = { settingsSearchQuery = "" }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                        IconButton(
+                                            onClick = { settingsSearchQuery = "" },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Clear search",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                                }
+                            }
 
                             val q = settingsSearchQuery.trim().lowercase()
                             if (q.isNotEmpty()) {
@@ -388,11 +434,11 @@ fun SettingsScreen(
                             if (!isDefaultHome) {
                                 Surface(
                                     onClick = onRequestDefaultHome,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
+                                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                                         Text(
                                             text = "Set Vega Launcher as default home",
                                             style = MaterialTheme.typography.titleSmall,
@@ -408,59 +454,56 @@ fun SettingsScreen(
                                 }
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column {
-                                    CategoryMenuRow(
-                                        icon = Icons.Rounded.AutoAwesome,
-                                        title = "Features",
-                                        subtitle = "Clock position, stats, weather, calendar, music, widgets",
-                                        onClick = { onSelectCategory(SettingsCategory.FEATURES) }
-                                    )
-                                    CategoryMenuRow(
-                                        icon = Icons.Rounded.Palette,
-                                        title = "Look",
-                                        subtitle = "${themeMode.label} · ${iconShape.label} icons (${iconSizeDp} dp) · ${fontFamily.label}",
-                                        onClick = { onSelectCategory(SettingsCategory.LOOK) }
-                                    )
-                                    CategoryMenuRow(
-                                        icon = Icons.Rounded.Home,
-                                        title = "Home & Apps",
-                                        subtitle = "${favoriteApps.size} favorites · ${folders.size} folders · ${hiddenApps.size} hidden",
-                                        onClick = { onSelectCategory(SettingsCategory.HOME_APPS) }
-                                    )
-                                    CategoryMenuRow(
-                                        icon = Icons.Rounded.TouchApp,
-                                        title = "Gestures",
-                                        subtitle = "Swipes, double tap lock, home button actions",
-                                        onClick = { onSelectCategory(SettingsCategory.GESTURES) }
-                                    )
-                                    CategoryMenuRow(
-                                        icon = Icons.Rounded.VerifiedUser,
-                                        title = "Permissions",
-                                        subtitle = buildString {
-                                            append(if (notifAccessGranted) "Notifications on" else "Notifications off")
-                                            append(" · ")
-                                            append(if (accessibilityEnabled) "Lock on" else "Lock off")
-                                        },
-                                        onClick = { onSelectCategory(SettingsCategory.PERMISSIONS) }
-                                    )
-                                    val backupSubtitle = when (val u = updateState) {
-                                        is UpdateState.Available -> "Update available: v${u.release.version}"
-                                        is UpdateState.Downloading -> "Downloading update…"
-                                        else -> "In-app updates · JSON backup · v${BuildConfig.VERSION_NAME}"
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                CategoryMenuRow(
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    title = "Features",
+                                    subtitle = "Clock, paired status icons, weather, calendar, widgets",
+                                    onClick = { onSelectCategory(SettingsCategory.FEATURES) }
+                                )
+                                CategoryMenuRow(
+                                    icon = Icons.Rounded.Palette,
+                                    title = "Look",
+                                    subtitle = "${themeMode.label} · ${iconShape.label} (${iconSizeDp} dp) · Live preview",
+                                    onClick = {
+                                        lookSubSection = LookSubSection.ALL
+                                        onSelectCategory(SettingsCategory.LOOK)
                                     }
-                                    CategoryMenuRow(
-                                        icon = Icons.Rounded.SaveAlt,
-                                        title = "Backup & About",
-                                        subtitle = backupSubtitle,
-                                        showDivider = false,
-                                        onClick = { onSelectCategory(SettingsCategory.BACKUP) }
-                                    )
+                                )
+                                CategoryMenuRow(
+                                    icon = Icons.Rounded.Home,
+                                    title = "Home & Apps",
+                                    subtitle = "${favoriteApps.size} favorites · ${folders.size} folders · ${hiddenApps.size} hidden",
+                                    onClick = { onSelectCategory(SettingsCategory.HOME_APPS) }
+                                )
+                                CategoryMenuRow(
+                                    icon = Icons.Rounded.TouchApp,
+                                    title = "Gestures",
+                                    subtitle = "Swipes, double tap lock, home button actions",
+                                    onClick = { onSelectCategory(SettingsCategory.GESTURES) }
+                                )
+                                CategoryMenuRow(
+                                    icon = Icons.Rounded.VerifiedUser,
+                                    title = "Permissions",
+                                    subtitle = buildString {
+                                        append(if (notifAccessGranted) "Notifications on" else "Notifications off")
+                                        append(" · ")
+                                        append(if (accessibilityEnabled) "Lock on" else "Lock off")
+                                    },
+                                    onClick = { onSelectCategory(SettingsCategory.PERMISSIONS) }
+                                )
+                                val backupSubtitle = when (val u = updateState) {
+                                    is UpdateState.Available -> "Update available: v${u.release.version}"
+                                    is UpdateState.Downloading -> "Downloading update…"
+                                    else -> "In-app updates · JSON backup · v${BuildConfig.VERSION_NAME}"
                                 }
+                                CategoryMenuRow(
+                                    icon = Icons.Rounded.SaveAlt,
+                                    title = "Backup & About",
+                                    subtitle = backupSubtitle,
+                                    showDivider = false,
+                                    onClick = { onSelectCategory(SettingsCategory.BACKUP) }
+                                )
                             }
                         }
 
@@ -490,9 +533,64 @@ fun SettingsScreen(
                                     labelOf = { it.label },
                                     onSelect = settings::setHeaderPosition
                                 )
+                                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Clock & status size",
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            text = "${(clockScale * 100).roundToInt()}%",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Slider(
+                                        value = clockScale,
+                                        onValueChange = settings::setClockScale,
+                                        valueRange = 0.70f..1.80f
+                                    )
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                                StatusPresetSettingRow(
+                                    title = "Status icon theme (10 pairs)",
+                                    subtitle = "${statusIconTheme.label} · Weather, battery & steps",
+                                    onClick = { showStatusThemePicker = true },
+                                    preview = {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            WeatherPresetIcon(
+                                                code = 2,
+                                                preset = statusIconTheme.weather,
+                                                colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            BatteryPresetIcon(
+                                                percent = 78,
+                                                isCharging = false,
+                                                preset = statusIconTheme.battery,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(width = 18.dp, height = 11.dp)
+                                            )
+                                            StepsPresetIcon(
+                                                preset = statusIconTheme.steps,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                 SwitchSetting(
                                     title = "Battery percentage",
-                                    subtitle = "Shows compact battery % & charging pill under the clock",
+                                    subtitle = "Shows compact battery % & charging status",
                                     checked = showBatteryInfo,
                                     onCheckedChange = settings::setShowBatteryInfo
                                 )
@@ -504,22 +602,6 @@ fun SettingsScreen(
                                         labelOf = { it.label },
                                         onSelect = settings::setBatteryDisplayMode
                                     )
-                                    if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
-                                        StatusPresetSettingRow(
-                                            title = "Battery icon style (10 presets)",
-                                            subtitle = batteryIconPreset.label,
-                                            onClick = { showBatteryIconPicker = true },
-                                            preview = {
-                                                BatteryPresetIcon(
-                                                    percent = 78,
-                                                    isCharging = false,
-                                                    preset = batteryIconPreset,
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(width = 22.dp, height = 14.dp)
-                                                )
-                                            }
-                                        )
-                                    }
                                 }
                                 SwitchSetting(
                                     title = "Daily steps counter",
@@ -536,20 +618,6 @@ fun SettingsScreen(
                                         }
                                     }
                                 )
-                                if (showStepsInfo) {
-                                    StatusPresetSettingRow(
-                                        title = "Steps icon style (10 presets)",
-                                        subtitle = stepsIconPreset.label,
-                                        onClick = { showStepsIconPicker = true },
-                                        preview = {
-                                            StepsPresetIcon(
-                                                preset = stepsIconPreset,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    )
-                                }
                                 StatusBarOrderSetting(
                                     order = statusOrder,
                                     onMove = settings::moveStatusItem
@@ -573,20 +641,6 @@ fun SettingsScreen(
                                         subtitle = "Multi-color weather artwork (monochrome when off)",
                                         checked = weatherColorIcon,
                                         onCheckedChange = settings::setWeatherColorIcon
-                                    )
-                                    StatusPresetSettingRow(
-                                        title = "Weather icon style (10 presets)",
-                                        subtitle = weatherIconPreset.label,
-                                        onClick = { showWeatherIconPicker = true },
-                                        preview = {
-                                            WeatherPresetIcon(
-                                                code = 2,
-                                                preset = weatherIconPreset,
-                                                colorMode = weatherColorIcon && weatherIconPreset != WeatherIconPreset.MONO_INK,
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
                                     )
                                     SettingRow(
                                         title = "City",
@@ -726,133 +780,270 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.LOOK -> {
-                            SettingsSection("Colors & Background") {
-                                ChipRowSetting(
-                                    title = "Theme",
-                                    options = ThemeMode.entries,
-                                    selected = themeMode,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setThemeMode
+                            val samplePreviewFolder = remember(folders) {
+                                folders.firstOrNull() ?: HomeFolder(
+                                    id = "preview_folder",
+                                    name = "Work",
+                                    appKeys = emptyList(),
+                                    iconGlyph = FolderIconGlyph.FOLDER
                                 )
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                    SwitchSetting(
-                                        title = "Material You dynamic color",
-                                        subtitle = "Adapt colors to your wallpaper",
-                                        checked = dynamicColor,
-                                        onCheckedChange = settings::setDynamicColor
+                            }
+                            LiveThemePreviewCard(
+                                clockStyle = clockStyle,
+                                clockFormatMode = clockFormatMode,
+                                clockScale = clockScale,
+                                statusIconTheme = statusIconTheme,
+                                statusOrder = statusOrder,
+                                batteryDisplayMode = batteryDisplayMode,
+                                weatherColorIcon = weatherColorIcon,
+                                fontFamily = fontFamily,
+                                fontScale = fontScale,
+                                textAlign = textAlign,
+                                showHomeIcons = showHomeIcons,
+                                iconLoader = iconLoader,
+                                iconPackPackage = iconPackPackage,
+                                iconSizeDp = iconSizeDp,
+                                monochromeAppIcons = monochromeAppIcons,
+                                iconThemeStyle = iconThemeStyle,
+                                iconShape = iconShape,
+                                sampleApp = remember(favoriteApps, allApps) {
+                                    favoriteApps.firstOrNull() ?: allApps.firstOrNull()
+                                },
+                                sampleFolder = samplePreviewFolder,
+                                homeButtonStyle = homeButtonStyle,
+                                homeButtonIcon = homeButtonIcon,
+                                pureBlack = pureBlack,
+                                showWallpaper = showWallpaper,
+                                scrimAlpha = scrimAlpha
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                LookSubSection.entries.forEach { tab ->
+                                    FilterChip(
+                                        selected = lookSubSection == tab,
+                                        onClick = { lookSubSection = tab },
+                                        label = { Text(tab.label, maxLines = 1) },
+                                        shape = CircleShape
                                     )
                                 }
-                                if (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
-                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                        Text("Accent color", style = MaterialTheme.typography.bodyLarge)
-                                        Spacer(Modifier.height(8.dp))
-                                        Row(
-                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            PRESET_COLORS.forEach { (name, argb) ->
-                                                val isSelected = seedColor == argb && !dynamicColor
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(argb))
-                                                        .border(
-                                                            width = if (isSelected) 2.5.dp else 1.dp,
-                                                            color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
-                                                            shape = CircleShape
-                                                        )
-                                                        .clickable { settings.setSeedColor(argb) },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    if (isSelected) {
-                                                        Icon(
-                                                            Icons.Rounded.Check,
-                                                            contentDescription = name,
-                                                            tint = Color.White,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
+                            }
+
+                            if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.COLORS) {
+                                SettingsSection("Colors & Background") {
+                                    ChipRowSetting(
+                                        title = "Theme",
+                                        options = ThemeMode.entries,
+                                        selected = themeMode,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setThemeMode
+                                    )
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                        SwitchSetting(
+                                            title = "Material You dynamic color",
+                                            subtitle = "Adapt colors to your wallpaper",
+                                            checked = dynamicColor,
+                                            onCheckedChange = settings::setDynamicColor
+                                        )
+                                    }
+                                    if (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+                                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                            Text("Accent color", style = MaterialTheme.typography.bodyLarge)
+                                            Spacer(Modifier.height(8.dp))
+                                            Row(
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                PRESET_COLORS.forEach { (name, argb) ->
+                                                    val isSelected = seedColor == argb && !dynamicColor
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(argb))
+                                                            .border(
+                                                                width = if (isSelected) 2.5.dp else 1.dp,
+                                                                color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
+                                                                shape = CircleShape
+                                                            )
+                                                            .clickable { settings.setSeedColor(argb) },
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        if (isSelected) {
+                                                            Icon(
+                                                                Icons.Rounded.Check,
+                                                                contentDescription = name,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                    SwitchSetting(
+                                        title = "Pure black dark mode",
+                                        subtitle = "AMOLED black surfaces in dark theme",
+                                        checked = pureBlack,
+                                        onCheckedChange = settings::setPureBlack
+                                    )
+                                    SwitchSetting(
+                                        title = "Show system wallpaper",
+                                        subtitle = "Transparent home over your wallpaper",
+                                        checked = showWallpaper,
+                                        onCheckedChange = settings::setShowWallpaper
+                                    )
+                                    if (showWallpaper) {
+                                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                            Text(
+                                                text = "Wallpaper tint: ${(scrimAlpha * 100).roundToInt()}%",
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                            Slider(
+                                                value = scrimAlpha,
+                                                onValueChange = settings::setWallpaperScrimAlpha,
+                                                valueRange = 0f..0.85f
+                                            )
+                                        }
+                                    }
+                                    SwitchSetting(
+                                        title = "Hide status bar",
+                                        subtitle = "Ultra-clean fullscreen look on Home",
+                                        checked = hideStatusBar,
+                                        onCheckedChange = settings::setHideStatusBar
+                                    )
                                 }
-                                SwitchSetting(
-                                    title = "Pure black dark mode",
-                                    subtitle = "AMOLED black surfaces in dark theme",
-                                    checked = pureBlack,
-                                    onCheckedChange = settings::setPureBlack
-                                )
-                                SwitchSetting(
-                                    title = "Show system wallpaper",
-                                    subtitle = "Transparent home over your wallpaper",
-                                    checked = showWallpaper,
-                                    onCheckedChange = settings::setShowWallpaper
-                                )
-                                if (showWallpaper) {
-                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                        Text(
-                                            text = "Wallpaper tint: ${(scrimAlpha * 100).roundToInt()}%",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
+                            }
+
+                            if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.TEXT_CLOCK) {
+                                SettingsSection("Text & Clock Size") {
+                                    ChipRowSetting(
+                                        title = "Font family",
+                                        options = AppFontFamily.entries,
+                                        selected = fontFamily,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setFontFamily
+                                    )
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Font size",
+                                                style = MaterialTheme.typography.bodyLarge
+                                            )
+                                            Text(
+                                                text = "${(fontScale * 100).roundToInt()}%",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                         Slider(
-                                            value = scrimAlpha,
-                                            onValueChange = settings::setWallpaperScrimAlpha,
-                                            valueRange = 0f..0.85f
+                                            value = fontScale,
+                                            onValueChange = settings::setFontScale,
+                                            valueRange = 0.75f..1.55f
                                         )
                                     }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Clock & status size",
+                                                style = MaterialTheme.typography.bodyLarge
+                                            )
+                                            Text(
+                                                text = "${(clockScale * 100).roundToInt()}%",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Slider(
+                                            value = clockScale,
+                                            onValueChange = settings::setClockScale,
+                                            valueRange = 0.70f..1.80f
+                                        )
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                                    ChipRowSetting(
+                                        title = "Home alignment",
+                                        options = HomeTextAlign.entries,
+                                        selected = textAlign,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setTextAlign
+                                    )
+                                    StatusPresetSettingRow(
+                                        title = "Status icon theme (10 pairs)",
+                                        subtitle = statusIconTheme.label,
+                                        onClick = { showStatusThemePicker = true },
+                                        preview = {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                WeatherPresetIcon(
+                                                    code = 2,
+                                                    preset = statusIconTheme.weather,
+                                                    colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                BatteryPresetIcon(
+                                                    percent = 78,
+                                                    isCharging = false,
+                                                    preset = statusIconTheme.battery,
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(width = 18.dp, height = 11.dp)
+                                                )
+                                                StepsPresetIcon(
+                                                    preset = statusIconTheme.steps,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                 }
-                                SwitchSetting(
-                                    title = "Hide status bar",
-                                    subtitle = "Ultra-clean fullscreen look on Home",
-                                    checked = hideStatusBar,
-                                    onCheckedChange = settings::setHideStatusBar
-                                )
                             }
 
-                            SettingsSection("Typography") {
-                                ChipRowSetting(
-                                    title = "Font",
-                                    options = AppFontFamily.entries,
-                                    selected = fontFamily,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setFontFamily
-                                )
-                                ChipRowSetting(
-                                    title = "Text size",
-                                    options = TextSizeScale.entries,
-                                    selected = textSize,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setTextSize
-                                )
-                                ChipRowSetting(
-                                    title = "Home alignment",
-                                    options = HomeTextAlign.entries,
-                                    selected = textAlign,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setTextAlign
-                                )
-                            }
-
-                            SettingsSection("Icons, Packs & Shapes") {
-                                val previewApps = remember(favoriteApps, allApps) {
-                                    favoriteApps.ifEmpty { allApps }.take(3)
-                                }
-                                val previewPalette = rememberIconBadgePalette(iconThemeStyle, monochromeAppIcons)
-                                val previewBadgeShape = iconShapeToComposeShape(iconShape)
-                                if (previewApps.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        previewApps.forEach { previewApp ->
-                                            LazyAppIcon(
-                                                app = previewApp,
+                            if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.ICONS) {
+                                SettingsSection("Icons, Packs & Folder Theme") {
+                                    val previewApps = remember(favoriteApps, allApps) {
+                                        favoriteApps.ifEmpty { allApps }.take(3)
+                                    }
+                                    if (previewApps.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            previewApps.forEach { previewApp ->
+                                                LazyAppIcon(
+                                                    app = previewApp,
+                                                    iconLoader = iconLoader,
+                                                    packPackage = iconPackPackage,
+                                                    size = iconSizeDp.dp,
+                                                    monochromeTint = monochromeAppIcons,
+                                                    iconThemeStyle = iconThemeStyle,
+                                                    iconShape = iconShape
+                                                )
+                                            }
+                                            LazyFolderIcon(
+                                                folder = samplePreviewFolder,
                                                 iconLoader = iconLoader,
                                                 packPackage = iconPackPackage,
                                                 size = iconSizeDp.dp,
@@ -860,96 +1051,96 @@ fun SettingsScreen(
                                                 iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape
                                             )
+                                            Spacer(Modifier.weight(1f))
+                                            Text(
+                                                text = "${iconThemeStyle.label}\n${iconShape.label} · ${iconSizeDp} dp",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.End
+                                            )
                                         }
-                                        Surface(
-                                            shape = previewBadgeShape,
-                                            color = previewPalette.badgeColor,
-                                            modifier = Modifier.size(iconSizeDp.dp)
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                                    }
+                                    SwitchSetting(
+                                        title = "Icons on home screen",
+                                        subtitle = "Show app icons beside favorites (text-only when off)",
+                                        checked = showHomeIcons,
+                                        onCheckedChange = settings::setShowHomeIcons
+                                    )
+                                    SwitchSetting(
+                                        title = "Icons in app drawer",
+                                        subtitle = "Show app icons beside names in drawer (also toggleable from drawer)",
+                                        checked = showDrawerIcons,
+                                        onCheckedChange = settings::setShowDrawerIcons
+                                    )
+                                    SettingRow(
+                                        title = "Icon pack",
+                                        subtitle = iconPackPackage.ifBlank { "System default icons" },
+                                        onClick = { showIconPackDialog = true }
+                                    )
+                                    ChipRowSetting(
+                                        title = "Icon theme style",
+                                        options = IconThemeStyle.entries,
+                                        selected = iconThemeStyle,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setIconThemeStyle
+                                    )
+                                    ChipRowSetting(
+                                        title = "Icon shape",
+                                        options = IconShape.entries,
+                                        selected = iconShape,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setIconShape
+                                    )
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = folderGlyphVector(FolderIconGlyph.FOLDER),
-                                                    contentDescription = "Folder icon preview",
-                                                    tint = previewPalette.glyphColor,
-                                                    modifier = Modifier.size((iconSizeDp * 0.58f).dp)
-                                                )
-                                            }
+                                            Text(
+                                                text = "Icon size",
+                                                style = MaterialTheme.typography.bodyLarge
+                                            )
+                                            Text(
+                                                text = "$iconSizeDp dp",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
                                         }
-                                        Spacer(Modifier.weight(1f))
-                                        Text(
-                                            text = "${iconThemeStyle.label}\n${iconShape.label} · ${iconSizeDp} dp",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.End
+                                        Slider(
+                                            value = iconSizeDp.toFloat(),
+                                            onValueChange = { settings.setIconSizeDp(it.roundToInt()) },
+                                            valueRange = 20f..44f,
+                                            steps = 11
                                         )
                                     }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                                }
-                                SwitchSetting(
-                                    title = "Icons on home screen",
-                                    subtitle = "Show app icons beside favorites (text-only when off)",
-                                    checked = showHomeIcons,
-                                    onCheckedChange = settings::setShowHomeIcons
-                                )
-                                SwitchSetting(
-                                    title = "Icons in app drawer",
-                                    subtitle = "Show app icons beside names in drawer (also toggleable from drawer)",
-                                    checked = showDrawerIcons,
-                                    onCheckedChange = settings::setShowDrawerIcons
-                                )
-                                SettingRow(
-                                    title = "Icon pack",
-                                    subtitle = iconPackPackage.ifBlank { "System default icons" },
-                                    onClick = { showIconPackDialog = true }
-                                )
-                                ChipRowSetting(
-                                    title = "Icon theme style",
-                                    options = IconThemeStyle.entries,
-                                    selected = iconThemeStyle,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setIconThemeStyle
-                                )
-                                ChipRowSetting(
-                                    title = "Icon shape",
-                                    options = IconShape.entries,
-                                    selected = iconShape,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setIconShape
-                                )
-                                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                    Text(
-                                        text = "Icon size: $iconSizeDp dp",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                    Slider(
-                                        value = iconSizeDp.toFloat(),
-                                        onValueChange = { settings.setIconSizeDp(it.roundToInt()) },
-                                        valueRange = 20f..44f,
-                                        steps = 11
-                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                 }
                             }
 
-                            SettingsSection("Home Floating Button") {
-                                ChipRowSetting(
-                                    title = "Button theme",
-                                    options = HomeButtonStyle.entries,
-                                    selected = homeButtonStyle,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setHomeButtonStyle
-                                )
-                                ChipRowSetting(
-                                    title = "Button icon",
-                                    options = HomeButtonIcon.entries,
-                                    selected = homeButtonIcon,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setHomeButtonIcon
-                                )
-                                SettingRow(
-                                    title = "Customize button actions",
-                                    subtitle = "Set single tap, double tap, swipe up & swipe down",
-                                    onClick = { onSelectCategory(SettingsCategory.GESTURES) }
-                                )
+                            if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.BUTTON) {
+                                SettingsSection("Home Floating Button") {
+                                    ChipRowSetting(
+                                        title = "Button theme",
+                                        options = HomeButtonStyle.entries,
+                                        selected = homeButtonStyle,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setHomeButtonStyle
+                                    )
+                                    ChipRowSetting(
+                                        title = "Button icon",
+                                        options = HomeButtonIcon.entries,
+                                        selected = homeButtonIcon,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setHomeButtonIcon
+                                    )
+                                    SettingRow(
+                                        title = "Customize button actions",
+                                        subtitle = "Set single tap, double tap, swipe up & swipe down",
+                                        onClick = { onSelectCategory(SettingsCategory.GESTURES) }
+                                    )
+                                }
                             }
                         }
 
@@ -972,21 +1163,49 @@ fun SettingsScreen(
                                         steps = 10
                                     )
                                 }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                             }
 
                             SettingsSection("Home Folders") {
                                 SettingRow(
                                     title = "Create folder",
-                                    subtitle = "Group favorite apps & shortcuts with custom layout & icon",
+                                    subtitle = "Group favorite apps & shortcuts with custom layout & pack icon",
                                     onClick = onCreateFolder
                                 )
                                 folders.forEach { folder ->
                                     val modeText = if (folder.useGrid) "Grid ${folder.gridColumns}×" else "List"
-                                    SettingRow(
-                                        title = folder.name,
-                                        subtitle = "${folder.appKeys.size} apps · $modeText — tap to edit",
-                                        onClick = { onEditFolder(folder) }
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onEditFolder(folder) }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        LazyFolderIcon(
+                                            folder = folder,
+                                            iconLoader = iconLoader,
+                                            packPackage = iconPackPackage,
+                                            size = 32.dp,
+                                            monochromeTint = monochromeAppIcons,
+                                            iconThemeStyle = iconThemeStyle,
+                                            iconShape = iconShape
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(text = folder.name, style = MaterialTheme.typography.bodyLarge)
+                                            Text(
+                                                text = "${folder.appKeys.size} apps · $modeText — tap to edit",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                 }
                             }
 
@@ -1278,7 +1497,18 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (isFolder) {
+                                if (isFolder && folder != null) {
+                                    LazyFolderIcon(
+                                        folder = folder,
+                                        iconLoader = iconLoader,
+                                        packPackage = iconPackPackage,
+                                        size = 22.dp,
+                                        monochromeTint = monochromeAppIcons,
+                                        iconThemeStyle = iconThemeStyle,
+                                        iconShape = iconShape
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                } else if (isFolder) {
                                     Icon(
                                         imageVector = Icons.Rounded.Folder,
                                         contentDescription = null,
@@ -1636,69 +1866,42 @@ fun SettingsScreen(
         )
     }
 
-    if (showWeatherIconPicker) {
+    if (showStatusThemePicker) {
         StatusIconPresetPickerDialog(
-            title = "Weather icon presets (10)",
-            items = WeatherIconPreset.entries,
-            selected = weatherIconPreset,
+            title = "Status icon themes (10 pairs)",
+            items = StatusIconTheme.entries,
+            selected = statusIconTheme,
             labelOf = { it.label },
-            onSelect = {
-                settings.setWeatherIconPreset(it)
-                showWeatherIconPicker = false
+            onSelect = { chosen ->
+                settings.setStatusIconTheme(chosen)
+                showStatusThemePicker = false
             },
-            onDismiss = { showWeatherIconPicker = false },
-            preview = { item ->
-                WeatherPresetIcon(
-                    code = 2,
-                    preset = item,
-                    colorMode = weatherColorIcon && item != WeatherIconPreset.MONO_INK,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-        )
-    }
-
-    if (showBatteryIconPicker) {
-        StatusIconPresetPickerDialog(
-            title = "Battery icon presets (10)",
-            items = BatteryIconPreset.entries,
-            selected = batteryIconPreset,
-            labelOf = { it.label },
-            onSelect = {
-                settings.setBatteryIconPreset(it)
-                showBatteryIconPicker = false
-            },
-            onDismiss = { showBatteryIconPicker = false },
-            preview = { item ->
-                BatteryPresetIcon(
-                    percent = 78,
-                    isCharging = false,
-                    preset = item,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(width = 28.dp, height = 18.dp)
-                )
-            }
-        )
-    }
-
-    if (showStepsIconPicker) {
-        StatusIconPresetPickerDialog(
-            title = "Steps icon presets (10)",
-            items = StepsIconPreset.entries,
-            selected = stepsIconPreset,
-            labelOf = { it.label },
-            onSelect = {
-                settings.setStepsIconPreset(it)
-                showStepsIconPicker = false
-            },
-            onDismiss = { showStepsIconPicker = false },
-            preview = { item ->
-                StepsPresetIcon(
-                    preset = item,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
+            onDismiss = { showStatusThemePicker = false },
+            preview = { theme ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WeatherPresetIcon(
+                        code = 2,
+                        preset = theme.weather,
+                        colorMode = weatherColorIcon && theme != StatusIconTheme.MONOCHROME_INK,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    BatteryPresetIcon(
+                        percent = 78,
+                        isCharging = false,
+                        preset = theme.battery,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(width = 22.dp, height = 14.dp)
+                    )
+                    StepsPresetIcon(
+                        preset = theme.steps,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         )
     }
@@ -1819,15 +2022,12 @@ private fun SettingsSection(
             text = title,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(content = content)
-        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
     }
 }
 
@@ -2105,9 +2305,14 @@ private fun StatusPresetSettingRow(
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.size(38.dp)
+            modifier = Modifier
+                .widthIn(min = 38.dp)
+                .heightIn(min = 34.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 preview()
             }
         }
@@ -2280,4 +2485,306 @@ private fun <T> StatusIconPresetPickerDialog(
         }
     )
 }
+
+@Composable
+private fun LiveThemePreviewCard(
+    clockStyle: ClockStyle,
+    clockFormatMode: Int,
+    clockScale: Float,
+    statusIconTheme: StatusIconTheme,
+    statusOrder: List<StatusItemType>,
+    batteryDisplayMode: BatteryDisplayMode,
+    weatherColorIcon: Boolean,
+    fontFamily: AppFontFamily,
+    fontScale: Float,
+    textAlign: HomeTextAlign,
+    showHomeIcons: Boolean,
+    iconLoader: IconLoader,
+    iconPackPackage: String,
+    iconSizeDp: Int,
+    monochromeAppIcons: Boolean,
+    iconThemeStyle: IconThemeStyle,
+    iconShape: IconShape,
+    sampleApp: AppEntry?,
+    sampleFolder: HomeFolder,
+    homeButtonStyle: HomeButtonStyle,
+    homeButtonIcon: HomeButtonIcon,
+    pureBlack: Boolean,
+    showWallpaper: Boolean,
+    scrimAlpha: Float
+) {
+    val sampleNow = remember { System.currentTimeMillis() }
+    val composeFont = remember(fontFamily) { fontFamily.toComposeFontFamily() }
+    val darkPreview = isSystemInDarkTheme() || showWallpaper
+    val cardBg = when {
+        showWallpaper -> Color(0xFF141824)
+        pureBlack && isSystemInDarkTheme() -> Color.Black
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val previewInk = if (showWallpaper) Color.White else MaterialTheme.colorScheme.onSurface
+    val previewMutedInk = if (showWallpaper) {
+        Color.White.copy(alpha = 0.72f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val align = when (textAlign) {
+        HomeTextAlign.LEFT -> Alignment.Start
+        HomeTextAlign.CENTER -> Alignment.CenterHorizontally
+    }
+    val composeTextAlign = when (textAlign) {
+        HomeTextAlign.LEFT -> TextAlign.Start
+        HomeTextAlign.CENTER -> TextAlign.Center
+    }
+    val previewClockScale = (clockScale * 0.62f).coerceIn(0.50f, 1.10f)
+    val previewStatScale = clockScale.coerceIn(0.75f, 1.45f)
+    val previewIconSize = (iconSizeDp * 0.88f).coerceIn(18f, 38f).dp
+    val previewLabelSp = (14.5f * fontScale).coerceIn(11f, 21f).sp
+
+    val fabBg = when (homeButtonStyle) {
+        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
+        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+        HomeButtonStyle.OUTLINED -> Color.Transparent
+        HomeButtonStyle.ICON_ONLY -> Color.Transparent
+    }
+    val fabFg = when (homeButtonStyle) {
+        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
+        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val fabBorder = when (homeButtonStyle) {
+        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
+        else -> null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = cardBg,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (showWallpaper) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (darkPreview) 0.16f else 0.10f))
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(Color.Black.copy(alpha = scrimAlpha.coerceIn(0f, 0.85f)))
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                horizontalAlignment = align
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "LIVE PREVIEW",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.9.sp
+                        ),
+                        color = previewMutedInk
+                    )
+                    Text(
+                        text = "${statusIconTheme.label} · ${(fontScale * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = previewMutedInk
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                ClockHeader(
+                    nowMs = sampleNow,
+                    style = clockStyle,
+                    clockFormatMode = clockFormatMode,
+                    scale = previewClockScale,
+                    textAlign = composeTextAlign,
+                    onClockClick = {},
+                    onDateClick = {},
+                    compactPreview = true
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy((8f * previewStatScale).coerceIn(6f, 12f).dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    statusOrder.forEach { item ->
+                        when (item) {
+                            StatusItemType.WEATHER -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    WeatherPresetIcon(
+                                        code = 2,
+                                        preset = statusIconTheme.weather,
+                                        colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
+                                        tint = previewInk,
+                                        modifier = Modifier.size((15f * previewStatScale).coerceIn(13f, 22f).dp)
+                                    )
+                                    Text(
+                                        text = "24°",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = composeFont,
+                                            fontSize = (12.5f * previewStatScale).coerceIn(11f, 18f).sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = previewInk
+                                    )
+                                }
+                            }
+                            StatusItemType.BATTERY -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
+                                        BatteryPresetIcon(
+                                            percent = 84,
+                                            isCharging = false,
+                                            preset = statusIconTheme.battery,
+                                            tint = previewInk,
+                                            modifier = Modifier.size(
+                                                width = (18f * previewStatScale).coerceIn(15f, 26f).dp,
+                                                height = (11f * previewStatScale).coerceIn(9f, 16f).dp
+                                            )
+                                        )
+                                    }
+                                    Text(
+                                        text = "84%",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = composeFont,
+                                            fontSize = (12.5f * previewStatScale).coerceIn(11f, 18f).sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = previewInk
+                                    )
+                                }
+                            }
+                            StatusItemType.STEPS -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    StepsPresetIcon(
+                                        preset = statusIconTheme.steps,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size((14f * previewStatScale).coerceIn(12f, 21f).dp)
+                                    )
+                                    Text(
+                                        text = "4.2k",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = composeFont,
+                                            fontSize = (12.5f * previewStatScale).coerceIn(11f, 18f).sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = previewInk
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = align,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (sampleApp != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (showHomeIcons) {
+                                    LazyAppIcon(
+                                        app = sampleApp,
+                                        iconLoader = iconLoader,
+                                        packPackage = iconPackPackage,
+                                        size = previewIconSize,
+                                        monochromeTint = monochromeAppIcons,
+                                        iconThemeStyle = iconThemeStyle,
+                                        iconShape = iconShape
+                                    )
+                                }
+                                Text(
+                                    text = sampleApp.displayLabel,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontFamily = composeFont,
+                                        fontSize = previewLabelSp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = previewInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (showHomeIcons) {
+                                LazyFolderIcon(
+                                    folder = sampleFolder,
+                                    iconLoader = iconLoader,
+                                    packPackage = iconPackPackage,
+                                    size = previewIconSize,
+                                    monochromeTint = monochromeAppIcons,
+                                    iconThemeStyle = iconThemeStyle,
+                                    iconShape = iconShape
+                                )
+                            }
+                            Text(
+                                text = sampleFolder.name,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = composeFont,
+                                    fontSize = previewLabelSp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = previewInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = fabBg,
+                        border = fabBorder,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            when (homeButtonIcon) {
+                                HomeButtonIcon.VEGA_STAR -> VegaStarGlyph(tint = fabFg, modifier = Modifier.size(20.dp))
+                                HomeButtonIcon.SEARCH -> Icon(Icons.Rounded.Search, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                                HomeButtonIcon.APPS -> Icon(Icons.Rounded.Apps, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                                HomeButtonIcon.SPARKLE -> Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                                HomeButtonIcon.BOLT -> Icon(Icons.Rounded.Bolt, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                                HomeButtonIcon.COMPASS -> Icon(Icons.Rounded.Explore, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                                HomeButtonIcon.ADD -> Icon(Icons.Rounded.Add, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                                HomeButtonIcon.MATCH_ACTION -> Icon(Icons.Rounded.Search, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

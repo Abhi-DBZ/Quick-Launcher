@@ -46,7 +46,8 @@ private data class ParsedIconPack(
     val packageName: String,
     val resources: Resources,
     val byComponent: Map<String, String>,
-    val byPackage: Map<String, String>
+    val byPackage: Map<String, String>,
+    val allDrawables: List<String>
 )
 
 /**
@@ -147,6 +148,72 @@ class IconLoader(private val context: Context) {
         }
     }
 
+    fun peekPackDrawable(
+        packPackage: String,
+        drawableName: String,
+        shape: IconShape,
+        monochrome: Boolean,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        surfaceArgb: Int
+    ): ImageBitmap? {
+        if (packPackage.isBlank() || drawableName.isBlank()) return null
+        return bitmapCache.get(
+            packDrawableCacheKey(packPackage, drawableName, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb)
+        )
+    }
+
+    suspend fun loadPackDrawable(
+        packPackage: String,
+        drawableName: String,
+        shape: IconShape,
+        monochrome: Boolean,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        surfaceArgb: Int,
+        sizePx: Int = 96
+    ): ImageBitmap? {
+        if (packPackage.isBlank() || drawableName.isBlank()) return null
+        val cacheKey = packDrawableCacheKey(
+            packPackage, drawableName, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb
+        )
+        bitmapCache.get(cacheKey)?.let { return it }
+
+        return withContext(Dispatchers.IO) {
+            val pack = packCache.getOrPut(packPackage) { parseIconPack(packPackage) ?: return@withContext null }
+            val drawable = loadDrawableFromPack(pack, drawableName) ?: return@withContext null
+            val bmp = when {
+                monochrome -> themedDrawableToBitmap(drawable, badgeArgb, glyphArgb, shape, sizePx)
+                shape != IconShape.DEFAULT -> shapedDrawableToBitmap(drawable, surfaceArgb, shape, sizePx)
+                else -> drawableToBitmap(drawable, sizePx)
+            }.asImageBitmap()
+            bitmapCache.put(cacheKey, bmp)
+            bmp
+        }
+    }
+
+    suspend fun listPackDrawables(packPackage: String): List<String> {
+        if (packPackage.isBlank()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val pack = packCache.getOrPut(packPackage) { parseIconPack(packPackage) ?: return@withContext emptyList() }
+            pack.allDrawables
+        }
+    }
+
+    private fun packDrawableCacheKey(
+        packPackage: String,
+        drawableName: String,
+        shape: IconShape,
+        monochrome: Boolean,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        surfaceArgb: Int
+    ): String = if (monochrome) {
+        "pack:mono:${shape.code}|$packPackage|$badgeArgb|$glyphArgb|$drawableName"
+    } else {
+        "pack:${shape.code}|$packPackage|$surfaceArgb|$drawableName"
+    }
+
     private fun styledCacheKey(
         componentKey: String,
         packPackage: String,
@@ -178,11 +245,7 @@ class IconLoader(private val context: Context) {
     }
 
     @SuppressLint("DiscouragedApi")
-    private fun resolvePackDrawable(entry: AppEntry, packPackage: String): Drawable? {
-        if (packPackage.isBlank()) return null
-        val pack = packCache.getOrPut(packPackage) { parseIconPack(packPackage) ?: return null }
-        val compKey = "${entry.packageName}/${entry.activityName}"
-        val drawableName = pack.byComponent[compKey] ?: pack.byPackage[entry.packageName] ?: return null
+    private fun loadDrawableFromPack(pack: ParsedIconPack, drawableName: String): Drawable? {
         val id = pack.resources.getIdentifier(drawableName, "drawable", pack.packageName)
             .takeIf { it != 0 }
             ?: pack.resources.getIdentifier(drawableName, "mipmap", pack.packageName)
@@ -190,40 +253,84 @@ class IconLoader(private val context: Context) {
         return runCatching { pack.resources.getDrawable(id, null) }.getOrNull()
     }
 
+    private fun resolvePackDrawable(entry: AppEntry, packPackage: String): Drawable? {
+        if (packPackage.isBlank()) return null
+        val pack = packCache.getOrPut(packPackage) { parseIconPack(packPackage) ?: return null }
+        val compKey = "${entry.packageName}/${entry.activityName}"
+        val drawableName = pack.byComponent[compKey] ?: pack.byPackage[entry.packageName] ?: return null
+        return loadDrawableFromPack(pack, drawableName)
+    }
+
     @SuppressLint("DiscouragedApi")
     private fun parseIconPack(packPackage: String): ParsedIconPack? {
         val res = runCatching { pm.getResourcesForApplication(packPackage) }.getOrNull() ?: return null
         val byComp = HashMap<String, String>()
         val byPkg = HashMap<String, String>()
+        val allDrawablesSet = LinkedHashSet<String>()
+
+        val drawableXmlId = res.getIdentifier("drawable", "xml", packPackage)
+        if (drawableXmlId != 0) {
+            runCatching { parseDrawableCatalog(res.getXml(drawableXmlId), allDrawablesSet) }
+        } else {
+            runCatching {
+                res.assets.open("drawable.xml").use { stream ->
+                    val parser = Xml.newPullParser()
+                    parser.setInput(stream, "UTF-8")
+                    parseDrawableCatalog(parser, allDrawablesSet)
+                }
+            }
+        }
 
         val xmlResId = res.getIdentifier("appfilter", "xml", packPackage)
         if (xmlResId != 0) {
             runCatching {
                 val parser = res.getXml(xmlResId)
-                parseAppFilter(parser, byComp, byPkg)
+                parseAppFilter(parser, byComp, byPkg, allDrawablesSet)
             }
         } else {
             runCatching {
                 res.assets.open("appfilter.xml").use { stream ->
                     val parser = Xml.newPullParser()
                     parser.setInput(stream, "UTF-8")
-                    parseAppFilter(parser, byComp, byPkg)
+                    parseAppFilter(parser, byComp, byPkg, allDrawablesSet)
                 }
             }
         }
-        return ParsedIconPack(packPackage, res, byComp, byPkg)
+
+        val sorted = allDrawablesSet
+            .filter { it.isNotBlank() }
+            .sortedWith(
+                compareByDescending<String> { it.contains("folder", ignoreCase = true) }
+                    .thenBy { it.lowercase() }
+            )
+        return ParsedIconPack(packPackage, res, byComp, byPkg, sorted)
+    }
+
+    private fun parseDrawableCatalog(parser: XmlPullParser, out: MutableSet<String>) {
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG && parser.name == "item") {
+                val drawable = parser.getAttributeValue(null, "drawable") ?: ""
+                if (drawable.isNotBlank()) out.add(drawable)
+            }
+            event = parser.next()
+        }
     }
 
     private fun parseAppFilter(
         parser: XmlPullParser,
         byComp: MutableMap<String, String>,
-        byPkg: MutableMap<String, String>
+        byPkg: MutableMap<String, String>,
+        allDrawables: MutableSet<String>
     ) {
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG && parser.name == "item") {
                 val comp = parser.getAttributeValue(null, "component") ?: ""
                 val drawable = parser.getAttributeValue(null, "drawable") ?: ""
+                if (drawable.isNotBlank()) {
+                    allDrawables.add(drawable)
+                }
                 if (comp.startsWith("ComponentInfo{") && comp.endsWith("}") && drawable.isNotBlank()) {
                     val inner = comp.removePrefix("ComponentInfo{").removeSuffix("}")
                     byComp[inner] = drawable
