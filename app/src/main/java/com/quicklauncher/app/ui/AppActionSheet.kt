@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -114,6 +115,7 @@ fun AppActionSheet(
     iconShape: IconShape = IconShape.DEFAULT,
     monochromeTint: Boolean = false,
     iconThemeStyle: IconThemeStyle = IconThemeStyle.ORIGINAL,
+    currentCustomIconSpec: String = "",
     appRepository: AppRepository,
     canMoveUp: Boolean = false,
     canMoveDown: Boolean = false,
@@ -123,6 +125,7 @@ fun AppActionSheet(
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
     onRename: (String?) -> Unit,
+    onSetCustomIcon: (String?) -> Unit = {},
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onAddToFolder: (HomeFolder) -> Unit = {},
     onCreateFolderWithApp: (String) -> Unit = {},
@@ -134,6 +137,7 @@ fun AppActionSheet(
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
+    var showIconPickerDialog by remember { mutableStateOf(false) }
     var shortcutsExpanded by remember { mutableStateOf(false) }
 
     val animProgress = remember(app.componentKey) { Animatable(0f) }
@@ -454,6 +458,12 @@ fun AppActionSheet(
                         onClick = { showRenameDialog = true }
                     )
                     PopupQuickAction(
+                        icon = Icons.Rounded.Palette,
+                        label = "Icon",
+                        highlighted = currentCustomIconSpec.isNotBlank(),
+                        onClick = { showIconPickerDialog = true }
+                    )
+                    PopupQuickAction(
                         icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                         label = if (isHidden) "Show app" else "Hide app",
                         onClick = {
@@ -589,6 +599,29 @@ fun AppActionSheet(
             confirmButton = {
                 TextButton(onClick = { showFolderDialog = false }) { Text("Close") }
             }
+        )
+    }
+
+    if (showIconPickerDialog) {
+        IconPackDrawablePickerDialog(
+            title = "Icon for ${app.displayLabel}",
+            defaultPackPackage = iconPackPackage,
+            iconLoader = iconLoader,
+            selectedSpec = currentCustomIconSpec,
+            iconShape = iconShape,
+            monochromeTint = monochromeTint,
+            iconThemeStyle = iconThemeStyle,
+            onSelect = { spec ->
+                onSetCustomIcon(spec)
+                showIconPickerDialog = false
+                dismissAnimated()
+            },
+            onClear = {
+                onSetCustomIcon(null)
+                showIconPickerDialog = false
+                dismissAnimated()
+            },
+            onDismiss = { showIconPickerDialog = false }
         )
     }
 }

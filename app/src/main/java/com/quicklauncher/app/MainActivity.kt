@@ -388,6 +388,9 @@ private fun VegaLauncherRoot(
     val showCalendar by settings.showCalendarEvent.collectAsState()
     val showMusic by settings.showMusicControls.collectAsState()
     val widgets by settings.widgets.collectAsState()
+    val widgetPos by settings.widgetPosition.collectAsState()
+    val replaceClockWithWidget by settings.replaceClockWithWidget.collectAsState()
+    val customAppIcons by settings.customAppIcons.collectAsState()
 
     val isDark = rememberIsDarkTheme(settings)
     var selectedAppForSheet by remember { mutableStateOf<Pair<AppEntry, Float?>?>(null) }
@@ -690,6 +693,7 @@ private fun VegaLauncherRoot(
             iconShape = iconShape,
             monochromeTint = monochromeAppIcons,
             iconThemeStyle = iconThemeStyle,
+            currentCustomIconSpec = customAppIcons[entry.componentKey].orEmpty(),
             appRepository = app.appRepository,
             canMoveUp = isFav && favIdx > 0,
             canMoveDown = isFav && favIdx in 0 until (favorites.lastIndex),
@@ -699,6 +703,7 @@ private fun VegaLauncherRoot(
             onToggleFavorite = { settings.toggleFavorite(entry.componentKey) },
             onToggleHidden = { settings.setAppHidden(entry.componentKey, !hiddenApps.contains(entry.componentKey)) },
             onRename = { custom -> settings.renameApp(entry.componentKey, custom) },
+            onSetCustomIcon = { spec -> settings.setCustomAppIcon(entry.componentKey, spec) },
             onLaunchShortcut = { shortcut ->
                 app.appRepository.launchShortcut(shortcut)
                 onNavigate(LauncherScreen.HOME, false, false)
@@ -838,6 +843,11 @@ private fun VegaLauncherRoot(
             widgetTitle = widgetTitle,
             totalWidgets = widgets.size,
             widgetIndex = widgetIdx,
+            currentPosition = widget.position ?: widgetPos,
+            replaceClockWithWidget = replaceClockWithWidget,
+            onSetPosition = { pos -> settings.setWidgetEntryPosition(widget.appWidgetId, pos) },
+            onToggleReplaceClock = settings::setReplaceClockWithWidget,
+            onToggleFillScreen = { fill -> settings.setWidgetEntryFillScreen(widget.appWidgetId, fill) },
             onResize = { newHeight -> settings.resizeWidget(widget.appWidgetId, newHeight) },
             onMove = { delta -> settings.moveWidget(widget.appWidgetId, delta) },
             onAddAnother = onAddWidget,

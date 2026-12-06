@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -451,6 +452,12 @@ fun AppDrawerScreen(
                     }
                 }
             } else {
+                val isolatedWaveActive = query.isBlank() && activeLetter != null
+                val activeBucketApps = remember(visibleApps, activeLetter) {
+                    val letter = activeLetter ?: return@remember emptyList()
+                    visibleApps.filter { AppFilter.indexBucketFor(it.displayLabel) == letter }
+                }
+
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(
@@ -459,7 +466,9 @@ fun AppDrawerScreen(
                         top = if (searchExpanded) 4.dp else 14.dp,
                         bottom = if (searchExpanded) 24.dp else 128.dp
                     ),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = if (isolatedWaveActive) 0f else 1f }
                 ) {
                     itemsIndexed(
                         items = filteredApps,
@@ -521,10 +530,69 @@ fun AppDrawerScreen(
                         )
                     }
                 }
+
+                // Clean focused single-letter list while scrubbing A-Z wave
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isolatedWaveActive,
+                    enter = fadeIn(tween(90)),
+                    exit = fadeOut(tween(110)),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    val letter = activeLetter
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 28.dp, end = 64.dp, top = 16.dp, bottom = 32.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (letter != null) {
+                                Text(
+                                    text = letter.toString(),
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(start = 6.dp, bottom = 10.dp)
+                                )
+                            }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 460.dp)
+                            ) {
+                                itemsIndexed(
+                                    items = activeBucketApps,
+                                    key = { _, app -> "wave_${app.componentKey}" }
+                                ) { _, app ->
+                                    val unread = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
+                                    DrawerAppRow(
+                                        app = app,
+                                        unreadCount = unread,
+                                        isHighlighted = false,
+                                        showIcon = showIcons,
+                                        iconLoader = iconLoader,
+                                        iconPackPackage = iconPackPackage,
+                                        monochromeTint = monochromeAppIcons,
+                                        iconThemeStyle = iconThemeStyle,
+                                        iconShape = iconShape,
+                                        iconSizeDp = iconSizeDp,
+                                        fontSizeSp = 20f * fontScale,
+                                        onClick = {},
+                                        onLongPress = {}
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Subtle top-right Icons/Text quick switch when search bar is collapsed
-            if (query.isBlank() && !searchExpanded) {
+            if (query.isBlank() && !searchExpanded && activeLetter == null) {
                 Surface(
                     onClick = { settings.setShowDrawerIcons(!showIcons) },
                     shape = CircleShape,
@@ -584,7 +652,7 @@ fun AppDrawerScreen(
 
             // Bigger floating circular Search button at bottom-right when collapsed
             androidx.compose.animation.AnimatedVisibility(
-                visible = !searchExpanded,
+                visible = !searchExpanded && activeLetter == null,
                 enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.8f),
                 exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.8f),
                 modifier = Modifier.align(Alignment.BottomEnd)

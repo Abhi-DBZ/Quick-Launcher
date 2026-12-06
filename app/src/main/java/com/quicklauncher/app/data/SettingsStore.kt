@@ -41,6 +41,7 @@ class SettingsStore(context: Context) {
     private val _favorites = MutableStateFlow(readStringList(KEY_FAVORITES))
     private val _hiddenApps = MutableStateFlow(readStringSet(KEY_HIDDEN_APPS))
     private val _renamedApps = MutableStateFlow(readStringMap(KEY_RENAMED_APPS))
+    private val _customAppIcons = MutableStateFlow(readStringMap(KEY_CUSTOM_APP_ICONS))
 
     private val legacyShowIcons = prefs.getBoolean(KEY_SHOW_ICONS, false)
     private val _showHomeIcons = MutableStateFlow(prefs.getBoolean(KEY_SHOW_HOME_ICONS, legacyShowIcons))
@@ -65,6 +66,8 @@ class SettingsStore(context: Context) {
 
     private val _widgetPosition = MutableStateFlow(WidgetPosition.fromCode(prefs.getInt(KEY_WIDGET_POS, WidgetPosition.TOP_ABOVE_CLOCK.code)))
     private val _stackWidgets = MutableStateFlow(prefs.getBoolean(KEY_STACK_WIDGETS, true))
+    private val _replaceClockWithWidget = MutableStateFlow(prefs.getBoolean(KEY_REPLACE_CLOCK_WIDGET, false))
+    private val _widgetFillScreen = MutableStateFlow(prefs.getBoolean(KEY_WIDGET_FILL_SCREEN, false))
     private val _showHomeAlphabetWave = MutableStateFlow(prefs.getBoolean(KEY_HOME_WAVE, true))
     private val _hideStatusBar = MutableStateFlow(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
     private val _homeButtonStyle = MutableStateFlow(HomeButtonStyle.fromCode(prefs.getInt(KEY_HOME_BUTTON_STYLE, HomeButtonStyle.TONAL.code)))
@@ -122,6 +125,7 @@ class SettingsStore(context: Context) {
     val favorites: StateFlow<List<String>> = _favorites
     val hiddenApps: StateFlow<Set<String>> = _hiddenApps
     val renamedApps: StateFlow<Map<String, String>> = _renamedApps
+    val customAppIcons: StateFlow<Map<String, String>> = _customAppIcons
     val showHomeIcons: StateFlow<Boolean> = _showHomeIcons
     val showDrawerIcons: StateFlow<Boolean> = _showDrawerIcons
     val iconPackPackage: StateFlow<String> = _iconPackPackage
@@ -140,6 +144,8 @@ class SettingsStore(context: Context) {
     val notificationPreviewApps: StateFlow<Set<String>> = _notificationPreviewApps
     val widgetPosition: StateFlow<WidgetPosition> = _widgetPosition
     val stackWidgets: StateFlow<Boolean> = _stackWidgets
+    val replaceClockWithWidget: StateFlow<Boolean> = _replaceClockWithWidget
+    val widgetFillScreen: StateFlow<Boolean> = _widgetFillScreen
     val showHomeAlphabetWave: StateFlow<Boolean> = _showHomeAlphabetWave
     val hideStatusBar: StateFlow<Boolean> = _hideStatusBar
     val homeButtonStyle: StateFlow<HomeButtonStyle> = _homeButtonStyle
@@ -344,6 +350,18 @@ class SettingsStore(context: Context) {
         writeStringMap(KEY_RENAMED_APPS, next)
     }
 
+    fun setCustomAppIcon(componentKey: String, iconSpec: String?) {
+        val next = _customAppIcons.value.toMutableMap()
+        val trimmed = iconSpec?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            next.remove(componentKey)
+        } else {
+            next[componentKey] = trimmed
+        }
+        _customAppIcons.value = next
+        writeStringMap(KEY_CUSTOM_APP_ICONS, next)
+    }
+
     fun setShowHomeIcons(show: Boolean) {
         _showHomeIcons.value = show
         prefs.edit().putBoolean(KEY_SHOW_HOME_ICONS, show).apply()
@@ -426,11 +444,47 @@ class SettingsStore(context: Context) {
     fun setWidgetPosition(pos: WidgetPosition) {
         _widgetPosition.value = pos
         prefs.edit().putInt(KEY_WIDGET_POS, pos.code).apply()
+        val updated = _widgets.value.map { it.copy(position = pos) }
+        if (updated != _widgets.value) {
+            _widgets.value = updated
+            writeWidgets(updated)
+        }
     }
 
     fun setStackWidgets(enabled: Boolean) {
         _stackWidgets.value = enabled
         prefs.edit().putBoolean(KEY_STACK_WIDGETS, enabled).apply()
+    }
+
+    fun setReplaceClockWithWidget(enabled: Boolean) {
+        _replaceClockWithWidget.value = enabled
+        prefs.edit().putBoolean(KEY_REPLACE_CLOCK_WIDGET, enabled).apply()
+    }
+
+    fun setWidgetFillScreen(enabled: Boolean) {
+        _widgetFillScreen.value = enabled
+        prefs.edit().putBoolean(KEY_WIDGET_FILL_SCREEN, enabled).apply()
+        val updated = _widgets.value.map { it.copy(fillScreen = enabled) }
+        if (updated != _widgets.value) {
+            _widgets.value = updated
+            writeWidgets(updated)
+        }
+    }
+
+    fun setWidgetEntryPosition(appWidgetId: Int, position: WidgetPosition) {
+        val next = _widgets.value.map {
+            if (it.appWidgetId == appWidgetId) it.copy(position = position) else it
+        }
+        _widgets.value = next
+        writeWidgets(next)
+    }
+
+    fun setWidgetEntryFillScreen(appWidgetId: Int, fillScreen: Boolean) {
+        val next = _widgets.value.map {
+            if (it.appWidgetId == appWidgetId) it.copy(fillScreen = fillScreen) else it
+        }
+        _widgets.value = next
+        writeWidgets(next)
     }
 
     fun setShowHomeAlphabetWave(enabled: Boolean) {
@@ -613,14 +667,19 @@ class SettingsStore(context: Context) {
 
     fun addWidget(appWidgetId: Int, heightDp: Int = 180) {
         val next = _widgets.value.filterNot { it.appWidgetId == appWidgetId } +
-            WidgetEntry(appWidgetId, heightDp.coerceIn(72, 480))
+            WidgetEntry(
+                appWidgetId = appWidgetId,
+                heightDp = heightDp.coerceIn(72, 600),
+                position = _widgetPosition.value,
+                fillScreen = _widgetFillScreen.value
+            )
         _widgets.value = next
         writeWidgets(next)
     }
 
     fun resizeWidget(appWidgetId: Int, heightDp: Int) {
         val next = _widgets.value.map {
-            if (it.appWidgetId == appWidgetId) it.copy(heightDp = heightDp.coerceIn(72, 480)) else it
+            if (it.appWidgetId == appWidgetId) it.copy(heightDp = heightDp.coerceIn(72, 600)) else it
         }
         _widgets.value = next
         writeWidgets(next)
@@ -655,6 +714,11 @@ class SettingsStore(context: Context) {
         val prefix = "$packageName/"
         val nextFavs = _favorites.value.filterNot { it.startsWith(prefix) }
         if (nextFavs.size != _favorites.value.size) setFavorites(nextFavs)
+        val nextIcons = _customAppIcons.value.filterKeys { !it.startsWith(prefix) }
+        if (nextIcons.size != _customAppIcons.value.size) {
+            _customAppIcons.value = nextIcons
+            writeStringMap(KEY_CUSTOM_APP_ICONS, nextIcons)
+        }
         val nextFolders = _folders.value.map { folder ->
             folder.copy(
                 appKeys = folder.appKeys.filterNot { it.startsWith(prefix) },
@@ -687,6 +751,7 @@ class SettingsStore(context: Context) {
         folders = _folders.value,
         hiddenApps = _hiddenApps.value,
         renamedApps = _renamedApps.value,
+        customAppIcons = _customAppIcons.value,
         showHomeIcons = _showHomeIcons.value,
         showDrawerIcons = _showDrawerIcons.value,
         monochromeAppIcons = _monochromeAppIcons.value,
@@ -719,6 +784,8 @@ class SettingsStore(context: Context) {
         showNotificationPreview = _showNotificationPreview.value,
         notificationPreviewApps = _notificationPreviewApps.value,
         widgetPosition = _widgetPosition.value,
+        replaceClockWithWidget = _replaceClockWithWidget.value,
+        widgetFillScreen = _widgetFillScreen.value,
         gestures = _gestures.value
     )
 
@@ -751,6 +818,8 @@ class SettingsStore(context: Context) {
         writeStringSet(KEY_HIDDEN_APPS, parsed.hiddenApps)
         _renamedApps.value = parsed.renamedApps
         writeStringMap(KEY_RENAMED_APPS, parsed.renamedApps)
+        _customAppIcons.value = parsed.customAppIcons
+        writeStringMap(KEY_CUSTOM_APP_ICONS, parsed.customAppIcons)
         setShowHomeIcons(parsed.showHomeIcons)
         setShowDrawerIcons(parsed.showDrawerIcons)
         setIconThemeStyle(parsed.iconThemeStyle)
@@ -778,6 +847,8 @@ class SettingsStore(context: Context) {
         _notificationPreviewApps.value = parsed.notificationPreviewApps
         writeStringSet(KEY_NOTIF_PREVIEW_APPS, parsed.notificationPreviewApps)
         setWidgetPosition(parsed.widgetPosition)
+        setReplaceClockWithWidget(parsed.replaceClockWithWidget)
+        setWidgetFillScreen(parsed.widgetFillScreen)
         _gestures.value = parsed.gestures
         writeGestures(parsed.gestures)
         return true
@@ -826,7 +897,13 @@ class SettingsStore(context: Context) {
             val arr = JSONArray(raw)
             List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
-                WidgetEntry(o.getInt("id"), o.optInt("heightDp", 180))
+                val pos = if (o.has("pos")) WidgetPosition.fromCode(o.getInt("pos")) else null
+                WidgetEntry(
+                    appWidgetId = o.getInt("id"),
+                    heightDp = o.optInt("heightDp", 180).coerceIn(72, 600),
+                    position = pos,
+                    fillScreen = o.optBoolean("fillScreen", false)
+                )
             }
         }.getOrDefault(emptyList())
     }
@@ -834,7 +911,14 @@ class SettingsStore(context: Context) {
     private fun writeWidgets(list: List<WidgetEntry>) {
         val arr = JSONArray()
         list.forEach {
-            arr.put(JSONObject().put("id", it.appWidgetId).put("heightDp", it.heightDp))
+            val o = JSONObject()
+                .put("id", it.appWidgetId)
+                .put("heightDp", it.heightDp)
+                .put("fillScreen", it.fillScreen)
+            if (it.position != null) {
+                o.put("pos", it.position.code)
+            }
+            arr.put(o)
         }
         prefs.edit().putString(KEY_WIDGETS, arr.toString()).apply()
     }
@@ -899,6 +983,7 @@ class SettingsStore(context: Context) {
         private const val KEY_FOLDERS = "home_folders"
         private const val KEY_HIDDEN_APPS = "hidden_apps"
         private const val KEY_RENAMED_APPS = "renamed_apps"
+        private const val KEY_CUSTOM_APP_ICONS = "custom_app_icons"
         private const val KEY_SHOW_ICONS = "show_icons"
         private const val KEY_SHOW_HOME_ICONS = "show_home_icons"
         private const val KEY_SHOW_DRAWER_ICONS = "show_drawer_icons"
@@ -925,6 +1010,8 @@ class SettingsStore(context: Context) {
         private const val KEY_NOTIF_PREVIEW_APPS = "notif_preview_apps"
         private const val KEY_WIDGET_POS = "widget_position"
         private const val KEY_STACK_WIDGETS = "stack_widgets"
+        private const val KEY_REPLACE_CLOCK_WIDGET = "replace_clock_widget"
+        private const val KEY_WIDGET_FILL_SCREEN = "widget_fill_screen"
         private const val KEY_HOME_WAVE = "home_alphabet_wave"
         private const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
         private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
@@ -1038,6 +1125,7 @@ data class SettingsSnapshot(
     val folders: List<HomeFolder> = emptyList(),
     val hiddenApps: Set<String>,
     val renamedApps: Map<String, String>,
+    val customAppIcons: Map<String, String> = emptyMap(),
     val showHomeIcons: Boolean,
     val showDrawerIcons: Boolean,
     val monochromeAppIcons: Boolean = false,
@@ -1070,6 +1158,8 @@ data class SettingsSnapshot(
     val showNotificationPreview: Boolean,
     val notificationPreviewApps: Set<String>,
     val widgetPosition: WidgetPosition,
+    val replaceClockWithWidget: Boolean = false,
+    val widgetFillScreen: Boolean = false,
     val gestures: Map<GestureTrigger, GestureBinding>
 )
 
@@ -1093,6 +1183,7 @@ fun exportSettingsToJson(
     folders: List<HomeFolder> = emptyList(),
     hiddenApps: Set<String>,
     renamedApps: Map<String, String>,
+    customAppIcons: Map<String, String> = emptyMap(),
     showHomeIcons: Boolean,
     showDrawerIcons: Boolean,
     monochromeAppIcons: Boolean = false,
@@ -1125,10 +1216,12 @@ fun exportSettingsToJson(
     showNotificationPreview: Boolean,
     notificationPreviewApps: Set<String>,
     widgetPosition: WidgetPosition,
+    replaceClockWithWidget: Boolean = false,
+    widgetFillScreen: Boolean = false,
     gestures: Map<GestureTrigger, GestureBinding>
 ): String {
     val root = JSONObject()
-    root.put("backupVersion", 6)
+    root.put("backupVersion", 7)
     root.put("themeMode", themeMode.code)
     root.put("dynamicColor", dynamicColor)
     root.put("seedColor", seedColor)
@@ -1148,6 +1241,7 @@ fun exportSettingsToJson(
     root.put("folders", foldersToJsonArray(folders))
     root.put("hiddenApps", JSONArray(hiddenApps.toList()))
     root.put("renamedApps", JSONObject(renamedApps))
+    root.put("customAppIcons", JSONObject(customAppIcons))
     root.put("showHomeIcons", showHomeIcons)
     root.put("showDrawerIcons", showDrawerIcons)
     root.put("monochromeAppIcons", iconThemeStyle != IconThemeStyle.ORIGINAL || monochromeAppIcons)
@@ -1182,6 +1276,8 @@ fun exportSettingsToJson(
     root.put("showNotificationPreview", showNotificationPreview)
     root.put("notificationPreviewApps", JSONArray(notificationPreviewApps.toList()))
     root.put("widgetPosition", widgetPosition.code)
+    root.put("replaceClockWithWidget", replaceClockWithWidget)
+    root.put("widgetFillScreen", widgetFillScreen)
     val gesturesObj = JSONObject()
     gestures.forEach { (trigger, binding) ->
         val g = JSONObject().put("action", binding.action.code)
@@ -1203,6 +1299,10 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
     val renamedObj = root.optJSONObject("renamedApps") ?: JSONObject()
     val renamedApps = buildMap {
         renamedObj.keys().forEach { k -> put(k, renamedObj.getString(k)) }
+    }
+    val customIconsObj = root.optJSONObject("customAppIcons") ?: JSONObject()
+    val customAppIcons = buildMap {
+        customIconsObj.keys().forEach { k -> put(k, customIconsObj.getString(k)) }
     }
     val notifArr = root.optJSONArray("notificationPreviewApps") ?: JSONArray()
     val notifApps = (0 until notifArr.length()).map { notifArr.getString(it) }.toSet()
@@ -1266,6 +1366,7 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         folders = folders,
         hiddenApps = hiddenApps,
         renamedApps = renamedApps,
+        customAppIcons = customAppIcons,
         showHomeIcons = if (root.has("showHomeIcons")) root.optBoolean("showHomeIcons", false) else legacyIcons,
         showDrawerIcons = if (root.has("showDrawerIcons")) root.optBoolean("showDrawerIcons", false) else legacyIcons,
         monochromeAppIcons = parsedIconTheme != IconThemeStyle.ORIGINAL,
@@ -1298,6 +1399,8 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         showNotificationPreview = root.optBoolean("showNotificationPreview", true),
         notificationPreviewApps = notifApps,
         widgetPosition = WidgetPosition.fromCode(root.optInt("widgetPosition", WidgetPosition.TOP_ABOVE_CLOCK.code)),
+        replaceClockWithWidget = root.optBoolean("replaceClockWithWidget", false),
+        widgetFillScreen = root.optBoolean("widgetFillScreen", false),
         gestures = gesturesMap
     )
 }.getOrNull()

@@ -85,8 +85,8 @@ class IconLoader(private val context: Context) {
         return found.values.sortedBy { it.label.lowercase() }
     }
 
-    fun peek(componentKey: String, packPackage: String): ImageBitmap? =
-        bitmapCache.get("$packPackage|$componentKey")
+    fun peek(componentKey: String, packPackage: String, customSpec: String = ""): ImageBitmap? =
+        bitmapCache.get("$packPackage|$customSpec|$componentKey")
 
     fun peekStyled(
         componentKey: String,
@@ -95,17 +95,25 @@ class IconLoader(private val context: Context) {
         monochrome: Boolean,
         badgeArgb: Int,
         glyphArgb: Int,
-        surfaceArgb: Int
+        surfaceArgb: Int,
+        customSpec: String = ""
     ): ImageBitmap? = bitmapCache.get(
-        styledCacheKey(componentKey, packPackage, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb)
+        styledCacheKey(componentKey, packPackage, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb, customSpec)
     )
 
-    suspend fun loadIcon(entry: AppEntry, packPackage: String, sizePx: Int = 96): ImageBitmap? {
-        val cacheKey = "$packPackage|${entry.componentKey}"
+    suspend fun loadIcon(
+        entry: AppEntry,
+        packPackage: String,
+        sizePx: Int = 96,
+        customSpec: String = ""
+    ): ImageBitmap? {
+        val cacheKey = "$packPackage|$customSpec|${entry.componentKey}"
         bitmapCache.get(cacheKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val drawable = resolvePackDrawable(entry, packPackage) ?: resolveSystemDrawable(entry)
+            val drawable = resolveCustomDrawable(customSpec, packPackage)
+                ?: resolvePackDrawable(entry, packPackage)
+                ?: resolveSystemDrawable(entry)
             val bmp = drawable?.let { drawableToBitmap(it, sizePx).asImageBitmap() }
             if (bmp != null) {
                 bitmapCache.put(cacheKey, bmp)
@@ -122,18 +130,21 @@ class IconLoader(private val context: Context) {
         badgeArgb: Int,
         glyphArgb: Int,
         surfaceArgb: Int,
-        sizePx: Int = 96
+        sizePx: Int = 96,
+        customSpec: String = ""
     ): ImageBitmap? {
         if (!monochrome && shape == IconShape.DEFAULT) {
-            return loadIcon(entry, packPackage, sizePx)
+            return loadIcon(entry, packPackage, sizePx, customSpec)
         }
         val cacheKey = styledCacheKey(
-            entry.componentKey, packPackage, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb
+            entry.componentKey, packPackage, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb, customSpec
         )
         bitmapCache.get(cacheKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val drawable = resolvePackDrawable(entry, packPackage) ?: resolveSystemDrawable(entry)
+            val drawable = resolveCustomDrawable(customSpec, packPackage)
+                ?: resolvePackDrawable(entry, packPackage)
+                ?: resolveSystemDrawable(entry)
             val bmp = drawable?.let {
                 if (monochrome) {
                     themedDrawableToBitmap(it, badgeArgb, glyphArgb, shape, sizePx)
@@ -148,6 +159,16 @@ class IconLoader(private val context: Context) {
         }
     }
 
+    private fun resolveCustomDrawable(customSpec: String, fallbackPack: String): Drawable? {
+        if (customSpec.isBlank()) return null
+        val sep = customSpec.indexOf(':')
+        val pkg = if (sep > 0) customSpec.substring(0, sep) else fallbackPack
+        val name = if (sep > 0) customSpec.substring(sep + 1) else customSpec
+        if (pkg.isBlank() || name.isBlank()) return null
+        val pack = packCache.getOrPut(pkg) { parseIconPack(pkg) ?: return null }
+        return loadDrawableFromPack(pack, name)
+    }
+
     fun peekPackDrawable(
         packPackage: String,
         drawableName: String,
@@ -157,9 +178,12 @@ class IconLoader(private val context: Context) {
         glyphArgb: Int,
         surfaceArgb: Int
     ): ImageBitmap? {
-        if (packPackage.isBlank() || drawableName.isBlank()) return null
+        val sep = drawableName.indexOf(':')
+        val resolvedPkg = if (sep > 0) drawableName.substring(0, sep) else packPackage
+        val resolvedName = if (sep > 0) drawableName.substring(sep + 1) else drawableName
+        if (resolvedPkg.isBlank() || resolvedName.isBlank()) return null
         return bitmapCache.get(
-            packDrawableCacheKey(packPackage, drawableName, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb)
+            packDrawableCacheKey(resolvedPkg, resolvedName, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb)
         )
     }
 
@@ -173,15 +197,18 @@ class IconLoader(private val context: Context) {
         surfaceArgb: Int,
         sizePx: Int = 96
     ): ImageBitmap? {
-        if (packPackage.isBlank() || drawableName.isBlank()) return null
+        val sep = drawableName.indexOf(':')
+        val resolvedPkg = if (sep > 0) drawableName.substring(0, sep) else packPackage
+        val resolvedName = if (sep > 0) drawableName.substring(sep + 1) else drawableName
+        if (resolvedPkg.isBlank() || resolvedName.isBlank()) return null
         val cacheKey = packDrawableCacheKey(
-            packPackage, drawableName, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb
+            resolvedPkg, resolvedName, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb
         )
         bitmapCache.get(cacheKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val pack = packCache.getOrPut(packPackage) { parseIconPack(packPackage) ?: return@withContext null }
-            val drawable = loadDrawableFromPack(pack, drawableName) ?: return@withContext null
+            val pack = packCache.getOrPut(resolvedPkg) { parseIconPack(resolvedPkg) ?: return@withContext null }
+            val drawable = loadDrawableFromPack(pack, resolvedName) ?: return@withContext null
             val bmp = when {
                 monochrome -> themedDrawableToBitmap(drawable, badgeArgb, glyphArgb, shape, sizePx)
                 shape != IconShape.DEFAULT -> shapedDrawableToBitmap(drawable, surfaceArgb, shape, sizePx)
@@ -221,11 +248,12 @@ class IconLoader(private val context: Context) {
         monochrome: Boolean,
         badgeArgb: Int,
         glyphArgb: Int,
-        surfaceArgb: Int
+        surfaceArgb: Int,
+        customSpec: String = ""
     ): String = if (monochrome) {
-        "styled:mono:${shape.code}|$packPackage|$badgeArgb|$glyphArgb|$componentKey"
+        "styled:mono:${shape.code}|$packPackage|$badgeArgb|$glyphArgb|$customSpec|$componentKey"
     } else {
-        "styled:${shape.code}|$packPackage|$surfaceArgb|$componentKey"
+        "styled:${shape.code}|$packPackage|$surfaceArgb|$customSpec|$componentKey"
     }
 
     fun clearCache() {

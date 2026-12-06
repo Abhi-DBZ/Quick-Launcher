@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.13.0
+### ✨ New Features
+- **Widget Move, Resize, Replace Clock & Fill Screen**: Long-pressing any Home widget now opens a sleek bottom sheet with **Move and Resize** (freely place *Above clock*, *Below clock*, or *Below apps* + height slider), **Replace Clock With Widget**, and **Fill Screen** edge-to-edge width toggle
+- **Custom Icon Pack Override Per App**: Tap **Icon** in any app's pop-up card to search and apply any icon from any installed Icon Pack to that individual app
+- **OxygenOS Red, Monochrome & Curated Theme Palette + Monet Toggle**: Added an explicit **Use wallpaper Monet colors** checkbox and an expanded color palette featuring high-contrast **Monochrome**, **OxygenOS Red**, Crimson, Sunset, Sage, Cobalt Blue, Emerald, Violet, and more
+
+### 🎨 UI & UX Improvements
+- **Focused A–Z Wave Section Isolation**: Scrubbing the curved A–Z Alphabet Wave in App Drawer or Home browse now isolates and spotlights only the active letter's apps on screen until you release
+- **Bottom-Anchored Home Customize & In-App Update Sheets**: Replaced centered pop-up dialogs with smooth bottom-sliding sheets (half-screen Home Customize sheet on empty long-press, and a bottom In-App Update sheet with full changelog & Download button)
+- **Cohesive Unified Status Icon Themes**: Redesigned all Weather, Battery, and Steps icon pairs so every theme shares a matching stroke, badge, dial, or monochrome aesthetic (and Monochrome now renders all three strictly in monochrome ink)
+- **Deduplicated Settings & Cleaner Labels**: Reorganized **Features** (data, clock format/placement, notifications, widgets) vs **Look** (colors, styles, size sliders, icons) with zero duplicate options and no item counts in headings
+
+### 🐛 Bug Fixes
+- **Balanced Home Spacing for 8–12 Favorites**: Removed the oversized fixed bottom gap so expanding the favorites list shares vertical space evenly between top and bottom instead of crowding the clock upward
+
 ## v0.12.0
 ### ✨ New Features
 - **Custom Folder Icons from Installed Icon Packs**: Pick any icon directly from your active Icon Pack inside the Folder Editor, rendered seamlessly across Home, Folder Popups, and Settings with your active icon shape & theme

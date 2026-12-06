@@ -98,6 +98,7 @@ class SettingsBackupTest {
             folders = folders,
             hiddenApps = setOf("com.bloat/App"),
             renamedApps = mapOf("com.msg/Chat" to "Texts"),
+            customAppIcons = mapOf("com.camera/Main" to "com.pack.icons:ic_cam"),
             showHomeIcons = false,
             showDrawerIcons = true,
             monochromeAppIcons = true,
@@ -127,6 +128,8 @@ class SettingsBackupTest {
             showNotificationPreview = false,
             notificationPreviewApps = setOf("com.msg"),
             widgetPosition = WidgetPosition.TOP_ABOVE_CLOCK,
+            replaceClockWithWidget = true,
+            widgetFillScreen = true,
             gestures = gestures
         )
 
@@ -156,6 +159,7 @@ class SettingsBackupTest {
         assertEquals("folder_work", restoredFolder.iconPackDrawable)
         assertEquals(setOf("com.bloat/App"), restored.hiddenApps)
         assertEquals("Texts", restored.renamedApps["com.msg/Chat"])
+        assertEquals("com.pack.icons:ic_cam", restored.customAppIcons["com.camera/Main"])
         assertEquals(false, restored.showHomeIcons)
         assertEquals(true, restored.showDrawerIcons)
         assertEquals(true, restored.monochromeAppIcons)
@@ -176,6 +180,8 @@ class SettingsBackupTest {
         assertEquals(StatusIconTheme.ORBIT_GAUGE.battery, restored.batteryIconPreset)
         assertEquals(StatusIconTheme.ORBIT_GAUGE.steps, restored.stepsIconPreset)
         assertEquals(WidgetPosition.TOP_ABOVE_CLOCK, restored.widgetPosition)
+        assertEquals(true, restored.replaceClockWithWidget)
+        assertEquals(true, restored.widgetFillScreen)
         assertEquals(
             GestureBinding(GestureActionType.LAUNCH_APP, "com.camera/Main"),
             restored.gestures[GestureTrigger.SWIPE_LEFT]

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Search
@@ -64,6 +66,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -79,6 +82,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -105,6 +109,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +121,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.quicklauncher.app.core.AppRepository
 import com.quicklauncher.app.core.IconLoader
+import com.quicklauncher.app.core.IconPackInfo
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppShortcutItem
 import com.quicklauncher.app.data.FolderIconGlyph
@@ -130,6 +136,7 @@ import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.WidgetEntry
+import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.widget.AppWidgetHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -169,13 +176,16 @@ fun HomeQuickMenuDialog(
 ) {
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
+    val halfScreenMaxDp = (LocalConfiguration.current.screenHeightDp * 0.54f).coerceAtLeast(320f).dp
+    var sheetHeightPx by remember { mutableIntStateOf(600) }
+
     LaunchedEffect(Unit) {
-        anim.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+        anim.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium))
     }
 
     fun closeThen(action: (() -> Unit)? = null) {
         scope.launch {
-            anim.animateTo(0f, tween(110))
+            anim.animateTo(0f, tween(130))
             onDismiss()
             action?.invoke()
         }
@@ -189,21 +199,20 @@ fun HomeQuickMenuDialog(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { closeThen() }
-            )
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center
+            ),
+        contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
-            shadowElevation = 16.dp,
+            shadowElevation = 20.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = halfScreenMaxDp)
+                .onSizeChanged { sheetHeightPx = it.height.coerceAtLeast(1) }
                 .graphicsLayer {
-                    val s = 0.86f + 0.14f * anim.value
-                    scaleX = s
-                    scaleY = s
+                    translationY = (1f - anim.value) * sheetHeightPx.toFloat()
                     alpha = anim.value.coerceIn(0f, 1f)
                 }
                 .clickable(
@@ -212,44 +221,60 @@ fun HomeQuickMenuDialog(
                     onClick = {}
                 )
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Text(
-                    text = "Vega Home",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
                 )
-                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Customize Home",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+                Spacer(Modifier.height(6.dp))
 
                 QuickMenuTile(
                     icon = Icons.Rounded.Widgets,
                     title = "Add Android widget",
-                    subtitle = "Place a widget in the open space above or below apps",
+                    subtitle = "Place above clock, below clock, or below apps",
                     onClick = { closeThen(onAddWidget) }
                 )
                 QuickMenuTile(
                     icon = Icons.Rounded.CreateNewFolder,
                     title = "Create Home folder",
-                    subtitle = "Group multiple apps or app shortcuts on Home",
+                    subtitle = "Group apps or shortcuts with custom pack icons",
                     onClick = { closeThen(onCreateFolder) }
                 )
                 QuickMenuTile(
                     icon = Icons.Rounded.Palette,
-                    title = "Theme, Icon packs & Shapes",
-                    subtitle = "Customize colors, shapes, sizes, and floating button",
+                    title = "Look & Themes",
+                    subtitle = "Colors, Monet, clock styles, icon packs & sizes",
                     onClick = { closeThen(onOpenLook) }
                 )
                 QuickMenuTile(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "Clock, Weather & Extra stats",
-                    subtitle = "Clock position, battery %, daily steps & notifications",
+                    title = "Features & Widgets",
+                    subtitle = "Status bar, weather, notifications & widget layout",
                     onClick = { closeThen(onOpenFeatures) }
                 )
                 QuickMenuTile(
                     icon = Icons.Rounded.Settings,
                     title = "All settings",
-                    subtitle = "Open full categorized settings hub",
+                    subtitle = "Search & configure every launcher option",
                     onClick = { closeThen(onOpenSettings) }
                 )
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -288,7 +313,8 @@ private fun QuickMenuTile(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = subtitle,
@@ -1098,7 +1124,7 @@ fun FolderEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (iconPackPackage.isNotBlank() && iconLoader != null) {
+                    if (iconLoader != null) {
                         val packSelected = iconPackDrawable.isNotBlank()
                         Surface(
                             onClick = { packIconPickerOpen = true },
@@ -1414,16 +1440,17 @@ fun FolderEditorDialog(
         )
     }
 
-    if (packIconPickerOpen && iconLoader != null && iconPackPackage.isNotBlank()) {
+    if (packIconPickerOpen && iconLoader != null) {
         IconPackDrawablePickerDialog(
-            packPackage = iconPackPackage,
+            title = "Choose folder icon",
+            defaultPackPackage = iconPackPackage,
             iconLoader = iconLoader,
-            selectedDrawable = iconPackDrawable,
+            selectedSpec = iconPackDrawable,
             iconShape = iconShape,
             monochromeTint = monochromeTint,
             iconThemeStyle = iconThemeStyle,
-            onSelect = { drawableName ->
-                iconPackDrawable = drawableName
+            onSelect = { spec ->
+                iconPackDrawable = spec
                 packIconPickerOpen = false
             },
             onClear = {
@@ -1436,10 +1463,11 @@ fun FolderEditorDialog(
 }
 
 @Composable
-private fun IconPackDrawablePickerDialog(
-    packPackage: String,
+internal fun IconPackDrawablePickerDialog(
+    title: String = "Choose icon from pack",
+    defaultPackPackage: String,
     iconLoader: IconLoader,
-    selectedDrawable: String,
+    selectedSpec: String,
     iconShape: IconShape,
     monochromeTint: Boolean,
     iconThemeStyle: IconThemeStyle,
@@ -1447,11 +1475,27 @@ private fun IconPackDrawablePickerDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val installedPacks = remember(iconLoader) { iconLoader.getInstalledIconPacks() }
+    val initialPack = remember(selectedSpec, defaultPackPackage, installedPacks) {
+        val specPkg = selectedSpec.substringBefore(':', "").takeIf { selectedSpec.contains(':') }
+        specPkg?.takeIf { p -> installedPacks.any { it.packageName == p } }
+            ?: defaultPackPackage.takeIf { it.isNotBlank() }
+            ?: installedPacks.firstOrNull()?.packageName.orEmpty()
+    }
+    var activePack by remember(initialPack) { mutableStateOf(initialPack) }
     var query by remember { mutableStateOf("") }
-    var allNames by remember(packPackage) { mutableStateOf<List<String>?>(null) }
+    var allNames by remember(activePack) { mutableStateOf<List<String>?>(null) }
 
-    LaunchedEffect(packPackage) {
-        allNames = iconLoader.listPackDrawables(packPackage)
+    LaunchedEffect(activePack) {
+        allNames = if (activePack.isNotBlank()) {
+            iconLoader.listPackDrawables(activePack)
+        } else {
+            emptyList()
+        }
+    }
+
+    val selectedNameOnly = remember(selectedSpec) {
+        selectedSpec.substringAfter(':', selectedSpec)
     }
 
     val filtered = remember(allNames, query) {
@@ -1463,73 +1507,101 @@ private fun IconPackDrawablePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose folder icon from pack") },
+        title = { Text(title) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    placeholder = { Text("Search icons (e.g. folder, star, camera)…") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                when {
-                    allNames == null -> {
-                        Text(
-                            "Loading icon pack drawables…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 18.dp)
-                        )
-                    }
-                    filtered.isEmpty() -> {
-                        Text(
-                            "No matching icons in this pack.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 18.dp)
-                        )
-                    }
-                    else -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                if (installedPacks.isEmpty()) {
+                    Text(
+                        "No icon packs installed. Install any ADW/Nova/Lawnchair-compatible icon pack from Play Store to pick custom icons.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    if (installedPacks.size > 1) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 320.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            gridItems(filtered, key = { it }) { name ->
-                                val isSelected = name == selectedDrawable
-                                Surface(
-                                    onClick = { onSelect(name) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                    border = if (isSelected) {
-                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                    } else null
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(8.dp),
-                                        contentAlignment = Alignment.Center
+                            installedPacks.forEach { pack ->
+                                FilterChip(
+                                    selected = pack.packageName == activePack,
+                                    onClick = { activePack = pack.packageName },
+                                    label = { Text(pack.label, maxLines = 1) },
+                                    shape = CircleShape
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Search icons (e.g. phone, camera, mail)…") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    when {
+                        allNames == null -> {
+                            Text(
+                                "Loading icon pack drawables…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 18.dp)
+                            )
+                        }
+                        filtered.isEmpty() -> {
+                            Text(
+                                "No matching icons in this pack.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 18.dp)
+                            )
+                        }
+                        else -> {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(4),
+                                contentPadding = PaddingValues(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 310.dp)
+                            ) {
+                                gridItems(filtered, key = { "$activePack:$it" }) { name ->
+                                    val isSelected = name == selectedNameOnly &&
+                                        (!selectedSpec.contains(':') || selectedSpec.startsWith("$activePack:"))
+                                    Surface(
+                                        onClick = { onSelect("$activePack:$name") },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        },
+                                        border = if (isSelected) {
+                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                        } else null
                                     ) {
-                                        LazyPackDrawableIcon(
-                                            drawableName = name,
-                                            iconLoader = iconLoader,
-                                            packPackage = packPackage,
-                                            size = 36.dp,
-                                            monochromeTint = monochromeTint,
-                                            iconThemeStyle = iconThemeStyle,
-                                            iconShape = iconShape
-                                        )
+                                        Box(
+                                            modifier = Modifier.padding(8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            LazyPackDrawableIcon(
+                                                drawableName = name,
+                                                iconLoader = iconLoader,
+                                                packPackage = activePack,
+                                                size = 36.dp,
+                                                monochromeTint = monochromeTint,
+                                                iconThemeStyle = iconThemeStyle,
+                                                iconShape = iconShape
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1539,8 +1611,8 @@ private fun IconPackDrawablePickerDialog(
             }
         },
         dismissButton = {
-            if (selectedDrawable.isNotBlank()) {
-                TextButton(onClick = onClear) { Text("Use built-in") }
+            if (selectedSpec.isNotBlank()) {
+                TextButton(onClick = onClear) { Text("Reset icon") }
             }
         },
         confirmButton = {
@@ -1845,7 +1917,7 @@ private fun WidgetProviderCard(
 }
 
 /**
- * Floating sheet to live-resize, reorder, or remove a Home widget on long-press.
+ * Bottom sheet to move/resize, toggle Replace Clock With Widget, toggle Fill Screen, or remove a Home widget.
  */
 @Composable
 fun WidgetActionSheet(
@@ -1853,6 +1925,11 @@ fun WidgetActionSheet(
     widgetTitle: String,
     totalWidgets: Int,
     widgetIndex: Int,
+    currentPosition: WidgetPosition = WidgetPosition.TOP_ABOVE_CLOCK,
+    replaceClockWithWidget: Boolean = false,
+    onSetPosition: (WidgetPosition) -> Unit = {},
+    onToggleReplaceClock: (Boolean) -> Unit = {},
+    onToggleFillScreen: (Boolean) -> Unit = {},
     onResize: (Int) -> Unit,
     onMove: (Int) -> Unit,
     onAddAnother: () -> Unit,
@@ -1861,13 +1938,16 @@ fun WidgetActionSheet(
 ) {
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableIntStateOf(700) }
+    var moveResizeExpanded by remember { mutableStateOf(true) }
+
     LaunchedEffect(widget.appWidgetId) {
-        anim.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium))
+        anim.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium))
     }
 
     fun closeAnimated(after: (() -> Unit)? = null) {
         scope.launch {
-            anim.animateTo(0f, tween(110))
+            anim.animateTo(0f, tween(120))
             onDismiss()
             after?.invoke()
         }
@@ -1876,26 +1956,24 @@ fun WidgetActionSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.42f * anim.value))
+            .background(Color.Black.copy(alpha = 0.44f * anim.value))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { closeAnimated() }
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 22.dp),
+            ),
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
-            shadowElevation = 18.dp,
+            shadowElevation = 20.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { sheetHeightPx = it.height.coerceAtLeast(1) }
                 .graphicsLayer {
-                    translationY = (1f - anim.value) * 60f
+                    translationY = (1f - anim.value) * sheetHeightPx.toFloat()
                     alpha = anim.value.coerceIn(0f, 1f)
                 }
                 .clickable(
@@ -1904,9 +1982,26 @@ fun WidgetActionSheet(
                     onClick = {}
                 )
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                )
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1919,6 +2014,7 @@ fun WidgetActionSheet(
                     Text(
                         text = widgetTitle,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -1928,20 +2024,178 @@ fun WidgetActionSheet(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                // Move and Resize card (matching clean modern card aesthetic)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { moveResizeExpanded = !moveResizeExpanded },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Crop,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Move and Resize",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${currentPosition.label} · ${widget.heightDp} dp",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
-                Text(
-                    text = "Widget height: ${widget.heightDp} dp",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
-                )
-                Slider(
-                    value = widget.heightDp.toFloat(),
-                    onValueChange = { onResize(it.roundToInt()) },
-                    valueRange = 80f..420f
-                )
+                        if (moveResizeExpanded) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                WidgetPosition.entries.forEach { pos ->
+                                    FilterChip(
+                                        selected = pos == currentPosition,
+                                        onClick = { onSetPosition(pos) },
+                                        label = { Text(pos.label, maxLines = 1) },
+                                        shape = CircleShape
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Height",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${widget.heightDp} dp",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Slider(
+                                value = widget.heightDp.toFloat(),
+                                onValueChange = { onResize(it.roundToInt()) },
+                                valueRange = 80f..560f
+                            )
+                        }
+                    }
+                }
 
-                Spacer(Modifier.height(6.dp))
+                // Replace Clock With Widget toggle card
+                Surface(
+                    onClick = { onToggleReplaceClock(!replaceClockWithWidget) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapVert,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "Replace Clock With Widget",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = replaceClockWithWidget,
+                            onCheckedChange = onToggleReplaceClock
+                        )
+                    }
+                }
 
+                // Fill Screen toggle card
+                Surface(
+                    onClick = { onToggleFillScreen(!widget.fillScreen) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.OpenWith,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "Fill Screen",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = widget.fillScreen,
+                            onCheckedChange = onToggleFillScreen
+                        )
+                    }
+                }
+
+                // Quick action chips row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1985,6 +2239,7 @@ fun WidgetActionSheet(
                         label = { Text("Remove", color = MaterialTheme.colorScheme.error) }
                     )
                 }
+                Spacer(Modifier.height(6.dp))
             }
         }
     }

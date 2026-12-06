@@ -13,10 +13,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,20 +40,27 @@ import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.ThemeMode
 
+const val MONO_SEED = 0xFF808080.toInt()
+const val OXYGEN_RED_SEED = 0xFFEB0028.toInt()
+
 val PRESET_COLORS = listOf(
-    "Monochrome" to 0xFF808080.toInt(),
-    "Indigo" to 0xFF3F51B5.toInt(),
-    "Blue" to 0xFF1E88E5.toInt(),
+    "Monochrome" to MONO_SEED,
+    "OxygenOS Red" to OXYGEN_RED_SEED,
+    "Crimson" to 0xFFD32F2F.toInt(),
+    "Sunset" to 0xFFFF6D00.toInt(),
+    "Amber Gold" to 0xFFFFB300.toInt(),
+    "Sage" to 0xFF689F38.toInt(),
+    "Emerald" to 0xFF2E7D32.toInt(),
     "Teal" to 0xFF00897B.toInt(),
-    "Green" to 0xFF43A047.toInt(),
-    "Amber" to 0xFFFFB300.toInt(),
-    "Coral" to 0xFFFF7043.toInt(),
-    "Rose" to 0xFFD81B60.toInt(),
+    "Cyan" to 0xFF00ACC1.toInt(),
+    "Cobalt Blue" to 0xFF1E88E5.toInt(),
+    "Indigo" to 0xFF3F51B5.toInt(),
     "Purple" to 0xFF8E24AA.toInt(),
-    "Slate" to 0xFF546E7A.toInt(),
+    "Rose" to 0xFFD81B60.toInt(),
+    "Slate" to 0xFF546E7A.toInt()
 )
 
-const val MONO_SEED = 0xFF808080.toInt()
+val LocalCustomAppIcons = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
 
 private fun ColorScheme.withPureBlack(): ColorScheme = copy(
     background = Color.Black,
@@ -109,18 +118,42 @@ fun QuickLauncherTheme(
     val seed by settings.seedColor.collectAsState()
     val pureBlack by settings.pureBlack.collectAsState()
     val fontChoice by settings.fontFamily.collectAsState()
+    val customAppIcons by settings.customAppIcons.collectAsState()
 
     var scheme = when {
         dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         }
         else -> {
-            dynamicColorScheme(
+            val base = dynamicColorScheme(
                 seedColor = Color(seed),
                 isDark = dark,
                 isAmoled = false,
                 style = if (seed == MONO_SEED) PaletteStyle.Monochrome else PaletteStyle.TonalSpot
             )
+            if (seed == MONO_SEED) {
+                if (dark) {
+                    base.copy(
+                        primary = Color(0xFFF3F3F6),
+                        onPrimary = Color(0xFF121215),
+                        primaryContainer = Color(0xFF2B2B30),
+                        onPrimaryContainer = Color(0xFFF3F3F6),
+                        secondary = Color(0xFFD0D0D6),
+                        onSecondary = Color(0xFF1A1A1E)
+                    )
+                } else {
+                    base.copy(
+                        primary = Color(0xFF18181B),
+                        onPrimary = Color.White,
+                        primaryContainer = Color(0xFFE4E4E8),
+                        onPrimaryContainer = Color(0xFF18181B),
+                        secondary = Color(0xFF3A3A40),
+                        onSecondary = Color.White
+                    )
+                }
+            } else {
+                base
+            }
         }
     }
     if (dark && pureBlack) {
@@ -129,11 +162,13 @@ fun QuickLauncherTheme(
 
     val typography = MaterialTheme.typography.withFontFamily(fontChoice.toComposeFontFamily())
 
-    MaterialTheme(
-        colorScheme = scheme,
-        typography = typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalCustomAppIcons provides customAppIcons) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = typography,
+            content = content
+        )
+    }
 }
 
 data class IconBadgePalette(
@@ -231,17 +266,18 @@ fun LazyAppIcon(
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
     val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
     val surfaceArgb = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
+    val customSpec = LocalCustomAppIcons.current[app.componentKey].orEmpty()
 
     val bitmap by produceState<ImageBitmap?>(
         initialValue = if (palette.themed || iconShape != com.quicklauncher.app.data.IconShape.DEFAULT) {
             iconLoader.peekStyled(
-                app.componentKey, packPackage, iconShape, palette.themed, palette.badgeArgb, palette.glyphArgb, surfaceArgb
+                app.componentKey, packPackage, iconShape, palette.themed, palette.badgeArgb, palette.glyphArgb, surfaceArgb, customSpec
             )
         } else {
-            iconLoader.peek(app.componentKey, packPackage)
+            iconLoader.peek(app.componentKey, packPackage, customSpec)
         },
         key1 = app.componentKey,
-        key2 = packPackage,
+        key2 = "$packPackage|$customSpec",
         key3 = "$px|${palette.themed}|${iconShape.code}|${palette.badgeArgb}|${palette.glyphArgb}|$surfaceArgb"
     ) {
         value = iconLoader.loadStyledIcon(
@@ -252,7 +288,8 @@ fun LazyAppIcon(
             badgeArgb = palette.badgeArgb,
             glyphArgb = palette.glyphArgb,
             surfaceArgb = surfaceArgb,
-            sizePx = px
+            sizePx = px,
+            customSpec = customSpec
         )
     }
 
@@ -331,7 +368,8 @@ fun LazyFolderIcon(
     val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
     val badgeShape = iconShapeToComposeShape(iconShape)
     val glyphVec = folderGlyphVector(folder.iconGlyph)
-    val hasPackIcon = folder.iconPackDrawable.isNotBlank() && packPackage.isNotBlank() && iconLoader != null
+    val hasPackSpec = folder.iconPackDrawable.contains(':') || packPackage.isNotBlank()
+    val hasPackIcon = folder.iconPackDrawable.isNotBlank() && hasPackSpec && iconLoader != null
 
     val loaded = if (hasPackIcon) {
         LazyPackDrawableIcon(

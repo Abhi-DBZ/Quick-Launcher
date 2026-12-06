@@ -1,6 +1,9 @@
 package com.quicklauncher.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,11 +15,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +56,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Folder
@@ -63,22 +70,26 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,7 +99,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -162,16 +175,15 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_INDEX = listOf(
-    SettingsSearchEntry("Clock style, size & format", "clock time date format slider size scale", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Clock position (Above apps / Top)", "clock position header bottom top space", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Status icon themes (10 paired sets)", "battery steps weather icons pair theme order percent", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Weather forecast, city & color icons", "weather temperature forecast city gps color monochrome", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Time format & clock placement", "clock time date 12h 24h position above apps top", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Battery percentage, daily steps & bar order", "battery steps counter order percent only icon", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Weather forecast, city & GPS", "weather temperature forecast city gps celsius fahrenheit", SettingsCategory.FEATURES),
     SettingsSearchEntry("Calendar next event & music controls", "calendar agenda music media controls", SettingsCategory.FEATURES),
     SettingsSearchEntry("Inline notifications & quick dismiss", "notifications preview reply dismiss badges dots", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Home widgets & long-press resize", "widget add pin stack resize top", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Theme & Material You colors", "theme dark light amoled black accent wallpaper preview", SettingsCategory.LOOK),
-    SettingsSearchEntry("Font, text size & clock size sliders", "font typography slider size alignment clock scale", SettingsCategory.LOOK),
-    SettingsSearchEntry("Icon pack, folder icons, shape & size", "icon pack folder shape circle squircle teardrop size resize tint", SettingsCategory.LOOK),
+    SettingsSearchEntry("Home widgets, replace clock & fill screen", "widget add pin stack resize move replace clock fill screen", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Theme, Monet wallpaper colors & OxygenOS Red", "theme dark light amoled black monet monochrome oxygenos red color", SettingsCategory.LOOK),
+    SettingsSearchEntry("Clock style, status icon theme & size sliders", "clock style status icon theme weather color slider font size", SettingsCategory.LOOK),
+    SettingsSearchEntry("Icon pack, custom icons, shape & size", "icon pack folder shape circle squircle teardrop size resize tint", SettingsCategory.LOOK),
     SettingsSearchEntry("Home floating button theme", "floating button search circle icon style", SettingsCategory.LOOK),
     SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit move", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Home folders & shortcuts", "folder group shortcuts apps icon pack", SettingsCategory.HOME_APPS),
@@ -181,6 +193,7 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("In-app updates & JSON backup", "update release download backup export import restore guide", SettingsCategory.BACKUP)
 )
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: SettingsStore,
@@ -252,6 +265,8 @@ fun SettingsScreen(
     val notifPreviewApps by settings.notificationPreviewApps.collectAsState()
     val widgetPos by settings.widgetPosition.collectAsState()
     val stackWidgets by settings.stackWidgets.collectAsState()
+    val replaceClockWithWidget by settings.replaceClockWithWidget.collectAsState()
+    val widgetFillScreen by settings.widgetFillScreen.collectAsState()
     val showHomeWave by settings.showHomeAlphabetWave.collectAsState()
     val hideStatusBar by settings.hideStatusBar.collectAsState()
     val homeButtonStyle by settings.homeButtonStyle.collectAsState()
@@ -508,12 +523,7 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.FEATURES -> {
-                            SettingsSection("Clock & At-a-Glance") {
-                                SettingRow(
-                                    title = "Clock style (${ClockStyle.entries.size} styles)",
-                                    subtitle = "${clockStyle.label} — tap to preview & pick",
-                                    onClick = { showClockStylePicker = true }
-                                )
+                            SettingsSection("Clock & Status Data") {
                                 val formats = listOf(
                                     SettingsStore.CLOCK_FORMAT_SYSTEM to "System",
                                     SettingsStore.CLOCK_FORMAT_12H to "12h",
@@ -533,61 +543,6 @@ fun SettingsScreen(
                                     labelOf = { it.label },
                                     onSelect = settings::setHeaderPosition
                                 )
-                                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Clock & status size",
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
-                                        Text(
-                                            text = "${(clockScale * 100).roundToInt()}%",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    Slider(
-                                        value = clockScale,
-                                        onValueChange = settings::setClockScale,
-                                        valueRange = 0.70f..1.80f
-                                    )
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
-                                StatusPresetSettingRow(
-                                    title = "Status icon theme (10 pairs)",
-                                    subtitle = "${statusIconTheme.label} · Weather, battery & steps",
-                                    onClick = { showStatusThemePicker = true },
-                                    preview = {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            WeatherPresetIcon(
-                                                code = 2,
-                                                preset = statusIconTheme.weather,
-                                                colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            BatteryPresetIcon(
-                                                percent = 78,
-                                                isCharging = false,
-                                                preset = statusIconTheme.battery,
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(width = 18.dp, height = 11.dp)
-                                            )
-                                            StepsPresetIcon(
-                                                preset = statusIconTheme.steps,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                 SwitchSetting(
                                     title = "Battery percentage",
                                     subtitle = "Shows compact battery % & charging status",
@@ -636,12 +591,6 @@ fun SettingsScreen(
                                     }
                                 )
                                 if (showWeather) {
-                                    SwitchSetting(
-                                        title = "Color weather icons",
-                                        subtitle = "Multi-color weather artwork (monochrome when off)",
-                                        checked = weatherColorIcon,
-                                        onCheckedChange = settings::setWeatherColorIcon
-                                    )
                                     SettingRow(
                                         title = "City",
                                         subtitle = weatherCity.ifBlank { "Tap to search city" },
@@ -735,15 +684,27 @@ fun SettingsScreen(
                             SettingsSection("Home Widgets") {
                                 SettingRow(
                                     title = "Add Android widget",
-                                    subtitle = "Pin a system or app widget to home",
+                                    subtitle = "Pin a system or app widget (long-press on Home to edit)",
                                     onClick = onAddWidget
                                 )
                                 ChipRowSetting(
-                                    title = "Placement",
+                                    title = "Default placement",
                                     options = WidgetPosition.entries,
                                     selected = widgetPos,
                                     labelOf = { it.label },
                                     onSelect = settings::setWidgetPosition
+                                )
+                                SwitchSetting(
+                                    title = "Replace clock with widget",
+                                    subtitle = "Hide Vega clock so your clock/weather widget takes over",
+                                    checked = replaceClockWithWidget,
+                                    onCheckedChange = settings::setReplaceClockWithWidget
+                                )
+                                SwitchSetting(
+                                    title = "Fill screen width",
+                                    subtitle = "Stretch widgets edge-to-edge on Home",
+                                    checked = widgetFillScreen,
+                                    onCheckedChange = settings::setWidgetFillScreen
                                 )
                                 SwitchSetting(
                                     title = "Stack multiple widgets",
@@ -755,6 +716,7 @@ fun SettingsScreen(
                                     val label = widgetHelper.getAppWidgetInfo(w.appWidgetId)
                                         ?.loadLabel(context.packageManager)
                                         ?: "Widget #${w.appWidgetId}"
+                                    val slotLabel = (w.position ?: widgetPos).label
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -763,7 +725,7 @@ fun SettingsScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text("${w.heightDp} dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("$slotLabel · ${w.heightDp} dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         IconButton(onClick = { settings.resizeWidget(w.appWidgetId, w.heightDp - 20) }) {
                                             Icon(Icons.Rounded.Remove, contentDescription = "Shorter")
@@ -834,7 +796,7 @@ fun SettingsScreen(
                             }
 
                             if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.COLORS) {
-                                SettingsSection("Colors & Background") {
+                                SettingsSection("Colors & Theme") {
                                     ChipRowSetting(
                                         title = "Theme",
                                         options = ThemeMode.entries,
@@ -843,50 +805,104 @@ fun SettingsScreen(
                                         onSelect = settings::setThemeMode
                                     )
                                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                        SwitchSetting(
-                                            title = "Material You dynamic color",
-                                            subtitle = "Adapt colors to your wallpaper",
-                                            checked = dynamicColor,
-                                            onCheckedChange = settings::setDynamicColor
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { settings.setDynamicColor(!dynamicColor) }
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Use wallpaper Monet colors",
+                                                    style = MaterialTheme.typography.bodyLarge
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = "Uncheck to remove Monet and pick Monochrome, OxygenOS Red, or custom theme colors",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Checkbox(
+                                                checked = dynamicColor,
+                                                onCheckedChange = settings::setDynamicColor
+                                            )
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     }
-                                    if (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
-                                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                            Text("Accent color", style = MaterialTheme.typography.bodyLarge)
-                                            Spacer(Modifier.height(8.dp))
-                                            Row(
-                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                PRESET_COLORS.forEach { (name, argb) ->
-                                                    val isSelected = seedColor == argb && !dynamicColor
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(34.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color(argb))
-                                                            .border(
-                                                                width = if (isSelected) 2.5.dp else 1.dp,
-                                                                color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
-                                                                shape = CircleShape
-                                                            )
-                                                            .clickable { settings.setSeedColor(argb) },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        if (isSelected) {
-                                                            Icon(
-                                                                Icons.Rounded.Check,
-                                                                contentDescription = name,
-                                                                tint = Color.White,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
+                                    val selectedColorName = remember(seedColor, dynamicColor) {
+                                        if (dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                            "Wallpaper Monet"
+                                        } else {
+                                            PRESET_COLORS.firstOrNull { it.second == seedColor }?.first ?: "Custom"
+                                        }
+                                    }
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Theme color", style = MaterialTheme.typography.bodyLarge)
+                                            Text(
+                                                text = selectedColorName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Spacer(Modifier.height(10.dp))
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            PRESET_COLORS.forEach { (name, argb) ->
+                                                val isSelected = seedColor == argb &&
+                                                    (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S)
+                                                val isMonoSwatch = argb == MONO_SEED
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (isMonoSwatch) Color(0xFF1C1C1F) else Color(argb)
+                                                        )
+                                                        .border(
+                                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                                            color = if (isSelected) {
+                                                                MaterialTheme.colorScheme.primary
+                                                            } else if (isMonoSwatch) {
+                                                                Color.White.copy(alpha = 0.45f)
+                                                            } else {
+                                                                Color.Transparent
+                                                            },
+                                                            shape = CircleShape
+                                                        )
+                                                        .clickable { settings.setSeedColor(argb) },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (isMonoSwatch) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(16.dp)
+                                                                .clip(CircleShape)
+                                                                .background(Color.White)
+                                                        )
+                                                    }
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            Icons.Rounded.Check,
+                                                            contentDescription = name,
+                                                            tint = if (isMonoSwatch) Color.Black else Color.White,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
                                                     }
                                                 }
                                             }
                                         }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     SwitchSetting(
                                         title = "Pure black dark mode",
                                         subtitle = "AMOLED black surfaces in dark theme",
@@ -922,7 +938,52 @@ fun SettingsScreen(
                             }
 
                             if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.TEXT_CLOCK) {
-                                SettingsSection("Text & Clock Size") {
+                                SettingsSection("Clock, Status & Typography") {
+                                    SettingRow(
+                                        title = "Clock style",
+                                        subtitle = "${clockStyle.label} — tap to preview & pick",
+                                        onClick = { showClockStylePicker = true }
+                                    )
+                                    StatusPresetSettingRow(
+                                        title = "Status icon theme",
+                                        subtitle = statusIconTheme.label,
+                                        onClick = { showStatusThemePicker = true },
+                                        preview = {
+                                            val isMono = statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                WeatherPresetIcon(
+                                                    code = 2,
+                                                    preset = statusIconTheme.weather,
+                                                    colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                BatteryPresetIcon(
+                                                    percent = 78,
+                                                    isCharging = false,
+                                                    preset = statusIconTheme.battery,
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                    monochrome = isMono,
+                                                    modifier = Modifier.size(width = 18.dp, height = 11.dp)
+                                                )
+                                                StepsPresetIcon(
+                                                    preset = statusIconTheme.steps,
+                                                    tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                                    SwitchSetting(
+                                        title = "Color weather icons",
+                                        subtitle = "Multi-color weather artwork (monochrome when off)",
+                                        checked = weatherColorIcon,
+                                        onCheckedChange = settings::setWeatherColorIcon
+                                    )
                                     ChipRowSetting(
                                         title = "Font family",
                                         options = AppFontFamily.entries,
@@ -983,38 +1044,6 @@ fun SettingsScreen(
                                         labelOf = { it.label },
                                         onSelect = settings::setTextAlign
                                     )
-                                    StatusPresetSettingRow(
-                                        title = "Status icon theme (10 pairs)",
-                                        subtitle = statusIconTheme.label,
-                                        onClick = { showStatusThemePicker = true },
-                                        preview = {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                WeatherPresetIcon(
-                                                    code = 2,
-                                                    preset = statusIconTheme.weather,
-                                                    colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                BatteryPresetIcon(
-                                                    percent = 78,
-                                                    isCharging = false,
-                                                    preset = statusIconTheme.battery,
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(width = 18.dp, height = 11.dp)
-                                                )
-                                                StepsPresetIcon(
-                                                    preset = statusIconTheme.steps,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        }
-                                    )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                 }
                             }
 
@@ -1363,7 +1392,7 @@ fun SettingsScreen(
         }
     }
 
-    // In-app update dialog
+    // Bottom-sliding In-app update sheet
     if (showUpdateDialog) {
         val release: AppReleaseInfo? = when (val u = updateState) {
             is UpdateState.Available -> u.release
@@ -1373,102 +1402,160 @@ fun SettingsScreen(
         }
         val isDownloading = updateState is UpdateState.Downloading
         val progress = (updateState as? UpdateState.Downloading)?.progress ?: 0f
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { if (!isDownloading) showUpdateDialog = false },
-            title = {
-                Text(
-                    when (updateState) {
-                        is UpdateState.Checking -> "Checking for updates…"
-                        is UpdateState.UpToDate -> "You're up to date"
-                        is UpdateState.Available -> "Update available: v${release?.version}"
-                        is UpdateState.Downloading -> "Downloading v${release?.version}"
-                        is UpdateState.Error -> if (release != null) "Update v${release.version}" else "Update check"
-                        UpdateState.Idle -> "Check for updates"
-                    }
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    when (val u = updateState) {
-                        is UpdateState.Checking -> {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            Text("Contacting GitHub Releases…", style = MaterialTheme.typography.bodySmall)
-                        }
-                        is UpdateState.UpToDate -> {
-                            Text("Vega Launcher v${BuildConfig.VERSION_NAME} is the latest release.")
-                        }
-                        is UpdateState.Available -> {
-                            val sizeMb = if (u.release.apkSizeBytes > 0) {
-                                String.format(java.util.Locale.US, "%.2f MB", u.release.apkSizeBytes / (1024f * 1024f))
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when (updateState) {
+                                is UpdateState.Checking -> "Checking for updates…"
+                                is UpdateState.UpToDate -> "You're up to date"
+                                is UpdateState.Available -> "Update available"
+                                is UpdateState.Downloading -> "Downloading update…"
+                                is UpdateState.Error -> if (release != null) "Update v${release.version}" else "Update check"
+                                UpdateState.Idle -> "Check for updates"
+                            },
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (release != null) {
+                            val sizeMb = if (release.apkSizeBytes > 0) {
+                                String.format(java.util.Locale.US, "%.2f MB", release.apkSizeBytes / (1024f * 1024f))
                             } else ""
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME} → v${u.release.version}" +
-                                    if (sizeMb.isNotEmpty()) " ($sizeMb)" else "",
+                                text = "v${BuildConfig.VERSION_NAME} → v${release.version}" +
+                                    if (sizeMb.isNotEmpty()) " · $sizeMb" else "",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            if (u.release.notes.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
-                                ) {
-                                    FormattedChangelogNotes(
-                                        notes = u.release.notes,
-                                        modifier = Modifier
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(14.dp)
-                                    )
-                                }
+                        }
+                    }
+                    if (!isDownloading) {
+                        IconButton(onClick = { showUpdateDialog = false }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                when (val u = updateState) {
+                    is UpdateState.Checking -> {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = "Contacting GitHub Releases…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    is UpdateState.UpToDate -> {
+                        Text(
+                            text = "Vega Launcher v${BuildConfig.VERSION_NAME} is the latest release.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    is UpdateState.Available -> {
+                        if (u.release.notes.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 300.dp)
+                            ) {
+                                FormattedChangelogNotes(
+                                    notes = u.release.notes,
+                                    modifier = Modifier
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(16.dp)
+                                )
                             }
                         }
-                        is UpdateState.Downloading -> {
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                text = "${(progress * 100).roundToInt()}% downloaded — Android will prompt to install once ready.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        is UpdateState.Error -> {
-                            Text(
-                                text = u.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        UpdateState.Idle -> {
-                            Text("Current version: v${BuildConfig.VERSION_NAME}")
-                        }
+                    }
+                    is UpdateState.Downloading -> {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "${(progress * 100).roundToInt()}% downloaded — Android will prompt to install once ready.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    is UpdateState.Error -> {
+                        Text(
+                            text = u.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    UpdateState.Idle -> {
+                        Text(
+                            text = "Current version: v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                when {
-                    isDownloading -> Unit
-                    release != null -> {
-                        Button(onClick = { appUpdater.downloadAndInstall(release) }) {
-                            Text("Download & install")
-                        }
-                    }
-                    updateState is UpdateState.UpToDate || updateState is UpdateState.Error -> {
-                        TextButton(onClick = { appUpdater.checkForUpdate() }) {
-                            Text("Check again")
-                        }
-                    }
-                }
-            },
-            dismissButton = {
+
                 if (!isDownloading) {
-                    TextButton(onClick = { showUpdateDialog = false }) {
-                        Text("Close")
+                    when {
+                        release != null -> {
+                            Button(
+                                onClick = { appUpdater.downloadAndInstall(release) },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Download & install v${release.version}",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                            }
+                        }
+                        updateState is UpdateState.UpToDate || updateState is UpdateState.Error -> {
+                            Button(
+                                onClick = { appUpdater.checkForUpdate() },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Text("Check again")
+                            }
+                        }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
             }
-        )
+        }
     }
 
     // Reorder favorites dialog
@@ -1560,7 +1647,7 @@ fun SettingsScreen(
         }
         AlertDialog(
             onDismissRequest = { showHiddenAppsDialog = false },
-            title = { Text("Hide apps from drawer (${hiddenApps.size})") },
+            title = { Text("Hide apps from drawer") },
             text = {
                 Column(modifier = Modifier.heightIn(max = 420.dp)) {
                     OutlinedTextField(
@@ -1868,7 +1955,7 @@ fun SettingsScreen(
 
     if (showStatusThemePicker) {
         StatusIconPresetPickerDialog(
-            title = "Status icon themes (10 pairs)",
+            title = "Status icon themes",
             items = StatusIconTheme.entries,
             selected = statusIconTheme,
             labelOf = { it.label },
@@ -1878,6 +1965,7 @@ fun SettingsScreen(
             },
             onDismiss = { showStatusThemePicker = false },
             preview = { theme ->
+                val isMono = theme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1885,7 +1973,7 @@ fun SettingsScreen(
                     WeatherPresetIcon(
                         code = 2,
                         preset = theme.weather,
-                        colorMode = weatherColorIcon && theme != StatusIconTheme.MONOCHROME_INK,
+                        colorMode = !isMono,
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1894,11 +1982,12 @@ fun SettingsScreen(
                         isCharging = false,
                         preset = theme.battery,
                         tint = MaterialTheme.colorScheme.onSurface,
+                        monochrome = isMono,
                         modifier = Modifier.size(width = 22.dp, height = 14.dp)
                     )
                     StepsPresetIcon(
                         preset = theme.steps,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -2197,7 +2286,7 @@ private fun ClockStylePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Clock styles (${styles.size})") },
+        title = { Text("Clock styles") },
         text = {
             Column(
                 modifier = Modifier
@@ -2650,12 +2739,14 @@ private fun LiveThemePreviewCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    val isMono = statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
                                     if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
                                         BatteryPresetIcon(
                                             percent = 84,
                                             isCharging = false,
                                             preset = statusIconTheme.battery,
                                             tint = previewInk,
+                                            monochrome = isMono,
                                             modifier = Modifier.size(
                                                 width = (18f * previewStatScale).coerceIn(15f, 26f).dp,
                                                 height = (11f * previewStatScale).coerceIn(9f, 16f).dp
@@ -2674,13 +2765,14 @@ private fun LiveThemePreviewCard(
                                 }
                             }
                             StatusItemType.STEPS -> {
+                                val isMono = statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     StepsPresetIcon(
                                         preset = statusIconTheme.steps,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = if (isMono) previewInk else MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size((14f * previewStatScale).coerceIn(12f, 21f).dp)
                                     )
                                     Text(

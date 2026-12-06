@@ -80,9 +80,9 @@ enum class HomeTextAlign(val code: Int, val label: String) {
 }
 
 enum class WidgetPosition(val code: Int, val label: String) {
-    ABOVE_FAVORITES(0, "Above apps"),
-    BELOW_FAVORITES(1, "Below apps"),
-    TOP_ABOVE_CLOCK(2, "Top of screen");
+    TOP_ABOVE_CLOCK(2, "Above clock"),
+    ABOVE_FAVORITES(0, "Below clock"),
+    BELOW_FAVORITES(1, "Below apps");
 
     companion object {
         fun fromCode(code: Int): WidgetPosition = entries.firstOrNull { it.code == code } ?: TOP_ABOVE_CLOCK
@@ -261,7 +261,9 @@ data class HomeFolder(
 
 data class WidgetEntry(
     val appWidgetId: Int,
-    val heightDp: Int = 180
+    val heightDp: Int = 180,
+    val position: WidgetPosition? = null,
+    val fillScreen: Boolean = false
 )
 
 data class WeatherData(
