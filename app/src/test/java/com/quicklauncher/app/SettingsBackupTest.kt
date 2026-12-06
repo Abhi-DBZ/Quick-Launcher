@@ -5,6 +5,8 @@ import com.quicklauncher.app.data.ClockStyle
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureBinding
 import com.quicklauncher.app.data.GestureTrigger
+import com.quicklauncher.app.data.HomeButtonIcon
+import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
@@ -22,6 +24,8 @@ class SettingsBackupTest {
     fun exportAndParseRoundTripPreservesSettings() {
         val gestures = SettingsStore.defaultGestures().toMutableMap().apply {
             put(GestureTrigger.SWIPE_LEFT, GestureBinding(GestureActionType.LAUNCH_APP, "com.camera/Main"))
+            put(GestureTrigger.BUTTON_TAP, GestureBinding(GestureActionType.APP_DRAWER))
+            put(GestureTrigger.BUTTON_SWIPE_UP, GestureBinding(GestureActionType.SEARCH))
         }
 
         val json = exportSettingsToJson(
@@ -42,7 +46,10 @@ class SettingsBackupTest {
             renamedApps = mapOf("com.msg/Chat" to "Texts"),
             showHomeIcons = false,
             showDrawerIcons = true,
+            monochromeAppIcons = true,
             iconPackPackage = "com.pack.icons",
+            homeButtonStyle = HomeButtonStyle.ACCENT_FILLED,
+            homeButtonIcon = HomeButtonIcon.VEGA_STAR,
             autoKeyboardDrawer = true,
             showWeather = true,
             weatherUseFahrenheit = true,
@@ -75,12 +82,23 @@ class SettingsBackupTest {
         assertEquals("Texts", restored.renamedApps["com.msg/Chat"])
         assertEquals(false, restored.showHomeIcons)
         assertEquals(true, restored.showDrawerIcons)
+        assertEquals(true, restored.monochromeAppIcons)
+        assertEquals(HomeButtonStyle.ACCENT_FILLED, restored.homeButtonStyle)
+        assertEquals(HomeButtonIcon.VEGA_STAR, restored.homeButtonIcon)
         assertEquals("Tokyo", restored.weatherCityName)
         assertEquals(60, restored.weatherRefreshMinutes)
         assertEquals(WidgetPosition.ABOVE_FAVORITES, restored.widgetPosition)
         assertEquals(
             GestureBinding(GestureActionType.LAUNCH_APP, "com.camera/Main"),
             restored.gestures[GestureTrigger.SWIPE_LEFT]
+        )
+        assertEquals(
+            GestureBinding(GestureActionType.APP_DRAWER),
+            restored.gestures[GestureTrigger.BUTTON_TAP]
+        )
+        assertEquals(
+            GestureBinding(GestureActionType.SEARCH),
+            restored.gestures[GestureTrigger.BUTTON_SWIPE_UP]
         )
     }
 

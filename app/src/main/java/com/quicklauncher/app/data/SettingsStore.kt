@@ -59,6 +59,9 @@ class SettingsStore(context: Context) {
     private val _stackWidgets = MutableStateFlow(prefs.getBoolean(KEY_STACK_WIDGETS, true))
     private val _showHomeAlphabetWave = MutableStateFlow(prefs.getBoolean(KEY_HOME_WAVE, true))
     private val _hideStatusBar = MutableStateFlow(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
+    private val _homeButtonStyle = MutableStateFlow(HomeButtonStyle.fromCode(prefs.getInt(KEY_HOME_BUTTON_STYLE, HomeButtonStyle.TONAL.code)))
+    private val _homeButtonIcon = MutableStateFlow(HomeButtonIcon.fromCode(prefs.getInt(KEY_HOME_BUTTON_ICON, HomeButtonIcon.MATCH_ACTION.code)))
+    private val _monochromeAppIcons = MutableStateFlow(prefs.getBoolean(KEY_MONO_APP_ICONS, false))
     private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     private val _widgets = MutableStateFlow(readWidgets())
     private val _gestures = MutableStateFlow(readGestures())
@@ -98,6 +101,9 @@ class SettingsStore(context: Context) {
     val stackWidgets: StateFlow<Boolean> = _stackWidgets
     val showHomeAlphabetWave: StateFlow<Boolean> = _showHomeAlphabetWave
     val hideStatusBar: StateFlow<Boolean> = _hideStatusBar
+    val homeButtonStyle: StateFlow<HomeButtonStyle> = _homeButtonStyle
+    val homeButtonIcon: StateFlow<HomeButtonIcon> = _homeButtonIcon
+    val monochromeAppIcons: StateFlow<Boolean> = _monochromeAppIcons
     val onboardingDone: StateFlow<Boolean> = _onboardingDone
     val widgets: StateFlow<List<WidgetEntry>> = _widgets
     val gestures: StateFlow<Map<GestureTrigger, GestureBinding>> = _gestures
@@ -318,6 +324,21 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_HIDE_STATUS_BAR, hide).apply()
     }
 
+    fun setHomeButtonStyle(style: HomeButtonStyle) {
+        _homeButtonStyle.value = style
+        prefs.edit().putInt(KEY_HOME_BUTTON_STYLE, style.code).apply()
+    }
+
+    fun setHomeButtonIcon(icon: HomeButtonIcon) {
+        _homeButtonIcon.value = icon
+        prefs.edit().putInt(KEY_HOME_BUTTON_ICON, icon.code).apply()
+    }
+
+    fun setMonochromeAppIcons(enabled: Boolean) {
+        _monochromeAppIcons.value = enabled
+        prefs.edit().putBoolean(KEY_MONO_APP_ICONS, enabled).apply()
+    }
+
     fun setOnboardingDone(done: Boolean) {
         _onboardingDone.value = done
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
@@ -375,7 +396,10 @@ class SettingsStore(context: Context) {
         renamedApps = _renamedApps.value,
         showHomeIcons = _showHomeIcons.value,
         showDrawerIcons = _showDrawerIcons.value,
+        monochromeAppIcons = _monochromeAppIcons.value,
         iconPackPackage = _iconPackPackage.value,
+        homeButtonStyle = _homeButtonStyle.value,
+        homeButtonIcon = _homeButtonIcon.value,
         autoKeyboardDrawer = _autoKeyboardDrawer.value,
         showWeather = _showWeather.value,
         weatherUseFahrenheit = _weatherUseFahrenheit.value,
@@ -419,7 +443,10 @@ class SettingsStore(context: Context) {
         writeStringMap(KEY_RENAMED_APPS, parsed.renamedApps)
         setShowHomeIcons(parsed.showHomeIcons)
         setShowDrawerIcons(parsed.showDrawerIcons)
+        setMonochromeAppIcons(parsed.monochromeAppIcons)
         setIconPackPackage(parsed.iconPackPackage)
+        setHomeButtonStyle(parsed.homeButtonStyle)
+        setHomeButtonIcon(parsed.homeButtonIcon)
         setAutoKeyboardDrawer(parsed.autoKeyboardDrawer)
         setShowWeather(parsed.showWeather)
         setWeatherUseFahrenheit(parsed.weatherUseFahrenheit)
@@ -564,6 +591,9 @@ class SettingsStore(context: Context) {
         private const val KEY_STACK_WIDGETS = "stack_widgets"
         private const val KEY_HOME_WAVE = "home_alphabet_wave"
         private const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
+        private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
+        private const val KEY_HOME_BUTTON_ICON = "home_button_icon"
+        private const val KEY_MONO_APP_ICONS = "mono_app_icons"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_WIDGETS = "widgets"
         private const val KEY_GESTURES = "gestures"
@@ -575,6 +605,10 @@ class SettingsStore(context: Context) {
             GestureTrigger.SWIPE_RIGHT to GestureBinding(GestureActionType.NONE),
             GestureTrigger.DOUBLE_TAP to GestureBinding(GestureActionType.LOCK_SCREEN),
             GestureTrigger.LONG_PRESS to GestureBinding(GestureActionType.SETTINGS),
+            GestureTrigger.BUTTON_TAP to GestureBinding(GestureActionType.SEARCH),
+            GestureTrigger.BUTTON_DOUBLE_TAP to GestureBinding(GestureActionType.SETTINGS),
+            GestureTrigger.BUTTON_SWIPE_UP to GestureBinding(GestureActionType.APP_DRAWER),
+            GestureTrigger.BUTTON_SWIPE_DOWN to GestureBinding(GestureActionType.NOTIFICATIONS),
         )
     }
 }
@@ -597,7 +631,10 @@ data class SettingsSnapshot(
     val renamedApps: Map<String, String>,
     val showHomeIcons: Boolean,
     val showDrawerIcons: Boolean,
+    val monochromeAppIcons: Boolean = false,
     val iconPackPackage: String,
+    val homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
+    val homeButtonIcon: HomeButtonIcon = HomeButtonIcon.MATCH_ACTION,
     val autoKeyboardDrawer: Boolean,
     val showWeather: Boolean,
     val weatherUseFahrenheit: Boolean,
@@ -633,7 +670,10 @@ fun exportSettingsToJson(
     renamedApps: Map<String, String>,
     showHomeIcons: Boolean,
     showDrawerIcons: Boolean,
+    monochromeAppIcons: Boolean = false,
     iconPackPackage: String,
+    homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
+    homeButtonIcon: HomeButtonIcon = HomeButtonIcon.MATCH_ACTION,
     autoKeyboardDrawer: Boolean,
     showWeather: Boolean,
     weatherUseFahrenheit: Boolean,
@@ -669,7 +709,10 @@ fun exportSettingsToJson(
     root.put("renamedApps", JSONObject(renamedApps))
     root.put("showHomeIcons", showHomeIcons)
     root.put("showDrawerIcons", showDrawerIcons)
+    root.put("monochromeAppIcons", monochromeAppIcons)
     root.put("iconPackPackage", iconPackPackage)
+    root.put("homeButtonStyle", homeButtonStyle.code)
+    root.put("homeButtonIcon", homeButtonIcon.code)
     root.put("autoKeyboardDrawer", autoKeyboardDrawer)
     root.put("showWeather", showWeather)
     root.put("weatherUseFahrenheit", weatherUseFahrenheit)
@@ -740,7 +783,10 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         renamedApps = renamedApps,
         showHomeIcons = if (root.has("showHomeIcons")) root.optBoolean("showHomeIcons", false) else legacyIcons,
         showDrawerIcons = if (root.has("showDrawerIcons")) root.optBoolean("showDrawerIcons", false) else legacyIcons,
+        monochromeAppIcons = root.optBoolean("monochromeAppIcons", false),
         iconPackPackage = root.optString("iconPackPackage", ""),
+        homeButtonStyle = HomeButtonStyle.fromCode(root.optInt("homeButtonStyle", HomeButtonStyle.TONAL.code)),
+        homeButtonIcon = HomeButtonIcon.fromCode(root.optInt("homeButtonIcon", HomeButtonIcon.MATCH_ACTION.code)),
         autoKeyboardDrawer = root.optBoolean("autoKeyboardDrawer", false),
         showWeather = root.optBoolean("showWeather", true),
         weatherUseFahrenheit = root.optBoolean("weatherUseFahrenheit", false),

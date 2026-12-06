@@ -4,10 +4,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -65,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -78,6 +84,7 @@ import com.quicklauncher.app.core.AppFilter
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.QuickCalculator
 import com.quicklauncher.app.data.AppEntry
+import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.service.NotificationStore
 import kotlinx.coroutines.launch
@@ -96,13 +103,16 @@ fun AppDrawerScreen(
 ) {
     val context = LocalContext.current
     val showIcons by settings.showDrawerIcons.collectAsState()
+    val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
+    val homeButtonStyle by settings.homeButtonStyle.collectAsState()
     val textSize by settings.textSize.collectAsState()
     val showBadges by settings.showNotificationBadges.collectAsState()
     val autoKeyboard by settings.autoKeyboardDrawer.collectAsState()
     val unreadCounts by NotificationStore.unreadPackages.collectAsState()
 
     var query by remember { mutableStateOf("") }
+    var searchExpanded by remember { mutableStateOf(focusSearchOnOpen || autoKeyboard) }
     val filteredApps = remember(visibleApps, query) {
         AppFilter.filterApps(visibleApps, query)
     }
@@ -129,8 +139,8 @@ fun AppDrawerScreen(
         }
     }
 
-    LaunchedEffect(focusSearchOnOpen, autoKeyboard) {
-        if (focusSearchOnOpen || autoKeyboard) {
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
             focusRequester.requestFocus()
             keyboard?.show()
         }
@@ -273,7 +283,7 @@ fun AppDrawerScreen(
                         start = 20.dp,
                         end = if (query.isBlank()) 48.dp else 20.dp,
                         top = 4.dp,
-                        bottom = 12.dp
+                        bottom = 88.dp
                     ),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -324,6 +334,7 @@ fun AppDrawerScreen(
                             showIcon = showIcons,
                             iconLoader = iconLoader,
                             iconPackPackage = iconPackPackage,
+                            monochromeTint = monochromeAppIcons,
                             fontSizeSp = 19f * textSize.multiplier,
                             onClick = {
                                 keyboard?.hide()
@@ -335,7 +346,7 @@ fun AppDrawerScreen(
                 }
             }
 
-            // Shared curved wave A-Z scroller
+            // Shared curved wave A-Z scroller (stops cleanly above bottom-right floating button)
             if (query.isBlank() && visibleApps.isNotEmpty()) {
                 AlphabetWave(
                     letters = AppFilter.ALPHABET,
@@ -366,99 +377,163 @@ fun AppDrawerScreen(
                         activeLetter = null
                         pointerY = -1f
                     },
-                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 80.dp)
                 )
             }
-        }
 
-        // Inline quick calculator / unit converter card
-        androidx.compose.animation.AnimatedVisibility(
-            visible = calcResult != null,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(100))
-        ) {
-            calcResult?.let { value ->
-                Surface(
-                    onClick = {
-                        val cm = context.getSystemService(ClipboardManager::class.java)
-                        cm.setPrimaryClip(ClipData.newPlainText("Result", value))
-                        Toast.makeText(context, "Copied $value", Toast.LENGTH_SHORT).show()
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            // Bottom-right floating circle Search button -> expands into sleek pill search
+            AnimatedContent(
+                targetState = searchExpanded,
+                transitionSpec = {
+                    (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.85f)) togetherWith
+                        (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.85f))
+                },
+                label = "drawer_search_fab_or_pill",
+                modifier = Modifier.align(Alignment.BottomEnd)
+            ) { expanded ->
+                if (!expanded) {
+                    val fabContainer = when (homeButtonStyle) {
+                        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
+                        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+                        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
+                        HomeButtonStyle.OUTLINED -> MaterialTheme.colorScheme.background.copy(alpha = 0.35f)
+                        HomeButtonStyle.ICON_ONLY -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+                    }
+                    val fabContent = when (homeButtonStyle) {
+                        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
+                        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                    val fabBorder = when (homeButtonStyle) {
+                        HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.78f))
+                        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        else -> null
+                    }
+
+                    Surface(
+                        onClick = { searchExpanded = true },
+                        shape = CircleShape,
+                        color = fabContainer,
+                        border = fabBorder,
+                        shadowElevation = 6.dp,
+                        tonalElevation = 4.dp,
+                        modifier = Modifier.padding(end = 22.dp, bottom = 14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Calculate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "= $value",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy",
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                            modifier = Modifier.size(16.dp)
+                        Box(
+                            modifier = Modifier.size(50.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search apps",
+                                tint = fabContent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = calcResult != null,
+                            enter = fadeIn(tween(120)),
+                            exit = fadeOut(tween(100))
+                        ) {
+                            calcResult?.let { value ->
+                                Surface(
+                                    onClick = {
+                                        val cm = context.getSystemService(ClipboardManager::class.java)
+                                        cm.setPrimaryClip(ClipData.newPlainText("Result", value))
+                                        Toast.makeText(context, "Copied $value", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Calculate,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = "= $value",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCopy,
+                                            contentDescription = "Copy",
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            placeholder = {
+                                Text(
+                                    text = "Search apps, math, or web…",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        if (query.isNotEmpty()) {
+                                            query = ""
+                                        } else {
+                                            keyboard?.hide()
+                                            searchExpanded = false
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = if (query.isNotEmpty()) "Clear search" else "Collapse search"
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { submitSearch() }),
+                            shape = RoundedCornerShape(999.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
                         )
                     }
                 }
             }
         }
-
-        // Bottom Search Bar (always in thumb reach)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            placeholder = {
-                Text(
-                    text = "Search apps, math, or web…",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null
-                )
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear search"
-                        )
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { submitSearch() }),
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.86f),
-                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .focusRequester(focusRequester)
-        )
     }
 }
 
@@ -471,6 +546,7 @@ private fun DrawerAppRow(
     showIcon: Boolean,
     iconLoader: IconLoader,
     iconPackPackage: String,
+    monochromeTint: Boolean = false,
     fontSizeSp: Float,
     onClick: () -> Unit,
     onLongPress: () -> Unit
@@ -509,7 +585,8 @@ private fun DrawerAppRow(
                 app = app,
                 iconLoader = iconLoader,
                 packPackage = iconPackPackage,
-                size = 24.dp
+                size = 24.dp,
+                monochromeTint = monochromeTint
             )
             Spacer(Modifier.width(12.dp))
         }

@@ -95,6 +95,8 @@ import com.quicklauncher.app.data.ClockStyle
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureBinding
 import com.quicklauncher.app.data.GestureTrigger
+import com.quicklauncher.app.data.HomeButtonIcon
+import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
@@ -159,6 +161,7 @@ fun SettingsScreen(
     val hiddenApps by settings.hiddenApps.collectAsState()
     val showHomeIcons by settings.showHomeIcons.collectAsState()
     val showDrawerIcons by settings.showDrawerIcons.collectAsState()
+    val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val autoKeyboard by settings.autoKeyboardDrawer.collectAsState()
     val showWeather by settings.showWeather.collectAsState()
@@ -175,6 +178,8 @@ fun SettingsScreen(
     val stackWidgets by settings.stackWidgets.collectAsState()
     val showHomeWave by settings.showHomeAlphabetWave.collectAsState()
     val hideStatusBar by settings.hideStatusBar.collectAsState()
+    val homeButtonStyle by settings.homeButtonStyle.collectAsState()
+    val homeButtonIcon by settings.homeButtonIcon.collectAsState()
     val widgets by settings.widgets.collectAsState()
     val gestures by settings.gestures.collectAsState()
 
@@ -621,12 +626,40 @@ fun SettingsScreen(
                                     onCheckedChange = settings::setShowDrawerIcons
                                 )
                                 if (showHomeIcons || showDrawerIcons) {
+                                    SwitchSetting(
+                                        title = "Theme-tinted app icons",
+                                        subtitle = "Tint icons to match your Material You or accent palette",
+                                        checked = monochromeAppIcons,
+                                        onCheckedChange = settings::setMonochromeAppIcons
+                                    )
                                     SettingRow(
                                         title = "Icon pack",
                                         subtitle = iconPackPackage.ifBlank { "System icons" },
                                         onClick = { showIconPackDialog = true }
                                     )
                                 }
+                            }
+
+                            SettingsSection("Home Floating Button") {
+                                ChipRowSetting(
+                                    title = "Button theme",
+                                    options = HomeButtonStyle.entries,
+                                    selected = homeButtonStyle,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setHomeButtonStyle
+                                )
+                                ChipRowSetting(
+                                    title = "Button icon",
+                                    options = HomeButtonIcon.entries,
+                                    selected = homeButtonIcon,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setHomeButtonIcon
+                                )
+                                SettingRow(
+                                    title = "Customize button actions",
+                                    subtitle = "Set single tap, double tap, swipe up & swipe down",
+                                    onClick = { onSelectCategory(SettingsCategory.GESTURES) }
+                                )
                             }
                         }
 
@@ -660,7 +693,7 @@ fun SettingsScreen(
                                 )
                                 SwitchSetting(
                                     title = "Auto-open keyboard",
-                                    subtitle = "Focus the bottom search bar on swipe up",
+                                    subtitle = "Expand search and focus keyboard in drawer",
                                     checked = autoKeyboard,
                                     onCheckedChange = settings::setAutoKeyboardDrawer
                                 )
@@ -673,21 +706,35 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.GESTURES -> {
-                            SettingsSection("Home Gestures") {
-                                GestureTrigger.entries.forEach { trigger ->
-                                    val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
-                                    val desc = if (binding.action == GestureActionType.LAUNCH_APP) {
-                                        val appName = allApps.firstOrNull { it.componentKey == binding.appKey }?.displayLabel
-                                            ?: "Choose app"
-                                        "Launch $appName"
-                                    } else {
-                                        binding.action.label
+                            listOf(
+                                "Home Screen Gestures" to false,
+                                "Floating Button Actions" to true
+                            ).forEach { (sectionTitle, forButton) ->
+                                SettingsSection(sectionTitle) {
+                                    GestureTrigger.entries
+                                        .filter { it.isHomeButton == forButton }
+                                        .forEach { trigger ->
+                                            val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
+                                            val desc = if (binding.action == GestureActionType.LAUNCH_APP) {
+                                                val appName = allApps.firstOrNull { it.componentKey == binding.appKey }?.displayLabel
+                                                    ?: "Choose app"
+                                                "Launch $appName"
+                                            } else {
+                                                binding.action.label
+                                            }
+                                            SettingRow(
+                                                title = trigger.label,
+                                                subtitle = desc,
+                                                onClick = { editingGesture = trigger }
+                                            )
+                                        }
+                                    if (forButton) {
+                                        SettingRow(
+                                            title = "Button icon & theme",
+                                            subtitle = "${homeButtonIcon.label} · ${homeButtonStyle.label}",
+                                            onClick = { onSelectCategory(SettingsCategory.LOOK) }
+                                        )
                                     }
-                                    SettingRow(
-                                        title = trigger.label,
-                                        subtitle = desc,
-                                        onClick = { editingGesture = trigger }
-                                    )
                                 }
                             }
                         }

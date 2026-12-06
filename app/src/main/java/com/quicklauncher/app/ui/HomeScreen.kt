@@ -19,6 +19,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +29,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -55,8 +59,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
@@ -86,9 +96,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -96,6 +110,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -109,7 +124,11 @@ import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.CalendarEventSummary
 import com.quicklauncher.app.data.ClockStyle
+import com.quicklauncher.app.data.GestureActionType
+import com.quicklauncher.app.data.GestureBinding
 import com.quicklauncher.app.data.GestureTrigger
+import com.quicklauncher.app.data.HomeButtonIcon
+import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.MediaPlaybackState
 import com.quicklauncher.app.data.NotificationPreview
@@ -123,6 +142,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -149,6 +169,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val viewConfig = LocalViewConfiguration.current
+    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
 
     val clockStyle by settings.clockStyle.collectAsState()
@@ -157,6 +178,7 @@ fun HomeScreen(
     val textAlign by settings.textAlign.collectAsState()
     val showIcons by settings.showHomeIcons.collectAsState()
     val showDrawerIcons by settings.showDrawerIcons.collectAsState()
+    val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val showWeather by settings.showWeather.collectAsState()
     val weatherFahrenheit by settings.weatherUseFahrenheit.collectAsState()
@@ -169,6 +191,9 @@ fun HomeScreen(
     val widgetPos by settings.widgetPosition.collectAsState()
     val stackWidgets by settings.stackWidgets.collectAsState()
     val showHomeWave by settings.showHomeAlphabetWave.collectAsState()
+    val gestures by settings.gestures.collectAsState()
+    val homeButtonStyle by settings.homeButtonStyle.collectAsState()
+    val homeButtonIcon by settings.homeButtonIcon.collectAsState()
 
     val weatherData by weatherRepository.weather.collectAsState()
     val nextEvent by calendarRepository.nextEvent.collectAsState()
@@ -183,6 +208,11 @@ fun HomeScreen(
     var wavePointerY by remember { mutableFloatStateOf(-1f) }
     val alphaListState = rememberLazyListState()
     val sectionIndices = remember(visibleApps) { AppFilter.buildSectionIndices(visibleApps) }
+
+    var outerTopWindowY by remember { mutableFloatStateOf(0f) }
+    var outerHeightPx by remember { mutableFloatStateOf(0f) }
+    var measuredFavOffsetPx by remember { mutableFloatStateOf(0f) }
+    var lockedWaveTopPx by remember { mutableFloatStateOf(-1f) }
 
     val horizontalAlignment = when (textAlign) {
         HomeTextAlign.LEFT -> Alignment.Start
@@ -241,6 +271,14 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .onGloballyPositioned { coords ->
+                if (coords.size.height > 0) {
+                    outerTopWindowY = coords.positionInWindow().y
+                    outerHeightPx = coords.size.height.toFloat()
+                }
+            }
             .pointerInput(swipeThresholdPx, widgets.isEmpty(), browsingAlphabet) {
                 if (browsingAlphabet) return@pointerInput
                 awaitEachGesture {
@@ -258,6 +296,11 @@ fun HomeScreen(
                             rawDragY = 0f
                             break
                         }
+                        if (change.isConsumed) {
+                            rawDragX = 0f
+                            rawDragY = 0f
+                            break
+                        }
                         val delta = change.position - lastPos
                         lastPos = change.position
                         totalDx += delta.x
@@ -265,7 +308,7 @@ fun HomeScreen(
 
                         val absX = abs(totalDx)
                         val absY = abs(totalDy)
-                        if (absX > 14f || absY > 14f) {
+                        if (absX > 24f || absY > 24f) {
                             if (absX > absY) {
                                 rawDragX = (totalDx * 0.28f).coerceIn(-48f, 48f)
                                 rawDragY = 0f
@@ -316,8 +359,6 @@ fun HomeScreen(
                     }
                 )
             }
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
         // Main Home content OR in-place Alphabet Browse view
         AnimatedContent(
@@ -373,7 +414,7 @@ fun HomeScreen(
 
                     LazyColumn(
                         state = alphaListState,
-                        contentPadding = PaddingValues(vertical = 8.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(
@@ -420,6 +461,7 @@ fun HomeScreen(
                                 showIcon = showDrawerIcons,
                                 iconLoader = iconLoader,
                                 iconPackPackage = iconPackPackage,
+                                monochromeTint = monochromeAppIcons,
                                 fontSizeSp = 20f * textSize.multiplier,
                                 horizontalAlignment = Alignment.Start,
                                 textAlign = TextAlign.Start,
@@ -589,44 +631,58 @@ fun HomeScreen(
                     }
 
                     // Favorite apps list (swipe right or long-press for app pop-up)
-                    if (favoriteApps.isEmpty()) {
-                        Text(
-                            text = "Swipe up to pick your favorite apps",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                            textAlign = composeTextAlign,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenSearch() }
-                                .padding(vertical = 12.dp)
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = horizontalAlignment,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            favoriteApps.forEach { app ->
-                                val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
-                                val inlinePreview = previewByPackage[app.packageName]
-                                VegaAppRow(
-                                    app = app,
-                                    unreadCount = unreadCount,
-                                    inlinePreview = inlinePreview,
-                                    showIcon = showIcons,
-                                    iconLoader = iconLoader,
-                                    iconPackPackage = iconPackPackage,
-                                    fontSizeSp = 23f * textSize.multiplier,
-                                    horizontalAlignment = horizontalAlignment,
-                                    textAlign = composeTextAlign,
-                                    onClick = { onLaunchApp(app) },
-                                    onPopup = { onAppPopup(app) },
-                                    onPreviewClick = { preview ->
-                                        if (!NotificationStore.openPreview(preview)) {
-                                            onLaunchApp(app)
-                                        }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                if (!browsingAlphabet && abs(rawDragY) < 1f && outerHeightPx > 0f) {
+                                    val offset = (coords.positionInWindow().y - outerTopWindowY).coerceAtLeast(0f)
+                                    if (abs(offset - measuredFavOffsetPx) > 2f) {
+                                        measuredFavOffsetPx = offset
                                     }
-                                )
+                                }
+                            }
+                    ) {
+                        if (favoriteApps.isEmpty()) {
+                            Text(
+                                text = "Swipe up to pick your favorite apps",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                                textAlign = composeTextAlign,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenSearch() }
+                                    .padding(vertical = 12.dp)
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = horizontalAlignment,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                favoriteApps.forEach { app ->
+                                    val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
+                                    val inlinePreview = previewByPackage[app.packageName]
+                                    VegaAppRow(
+                                        app = app,
+                                        unreadCount = unreadCount,
+                                        inlinePreview = inlinePreview,
+                                        showIcon = showIcons,
+                                        iconLoader = iconLoader,
+                                        iconPackPackage = iconPackPackage,
+                                        monochromeTint = monochromeAppIcons,
+                                        fontSizeSp = 23f * textSize.multiplier,
+                                        horizontalAlignment = horizontalAlignment,
+                                        textAlign = composeTextAlign,
+                                        onClick = { onLaunchApp(app) },
+                                        onPopup = { onAppPopup(app) },
+                                        onPreviewClick = { preview ->
+                                            if (!NotificationStore.openPreview(preview)) {
+                                                onLaunchApp(app)
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -659,10 +715,12 @@ fun HomeScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    // Bottom bar: Default home pill + floating Search pill
+                    // Bottom bar clearance + optional Default Home prompt on the left
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (!isDefaultHome) {
@@ -678,40 +736,33 @@ fun HomeScreen(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                        } else {
-                            Spacer(Modifier.width(1.dp))
-                        }
-
-                        Surface(
-                            onClick = onOpenSearch,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
-                        ) {
-                            Box(
-                                modifier = Modifier.size(42.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search apps",
-                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
                         }
                     }
                 }
             }
         }
 
-        // Right-edge Alphabet Wave directly on Home
+        // Right-edge Alphabet Wave aligned to where the Home app list starts
         if (showHomeWave && visibleApps.isNotEmpty()) {
+            val bottomReservePx = with(density) { 80.dp.toPx() }
+            val minWaveHeightPx = with(density) { 210.dp.toPx() }
+            val minTopPx = with(density) { 64.dp.toPx() }
+            val fallbackTopPx = with(density) { 200.dp.toPx() }
+            val maxTopPx = (outerHeightPx - bottomReservePx - minWaveHeightPx).coerceAtLeast(minTopPx)
+            val computedTopPx = (if (measuredFavOffsetPx > 0f) measuredFavOffsetPx else fallbackTopPx)
+                .coerceIn(minTopPx, maxTopPx)
+            val activeTopPx = if (wavePointerY >= 0f && lockedWaveTopPx > 0f) lockedWaveTopPx else computedTopPx
+            val waveTopDp = with(density) { activeTopPx.toDp() }
+
             AlphabetWave(
                 letters = AppFilter.ALPHABET,
                 activeLetter = waveActiveLetter,
                 pointerY = wavePointerY,
                 minimalIdle = !browsingAlphabet,
                 onScrub = { letter, y, isDrag ->
+                    if (lockedWaveTopPx <= 0f) {
+                        lockedWaveTopPx = computedTopPx
+                    }
                     wavePointerY = y
                     if (!browsingAlphabet) {
                         onBrowsingAlphabetChange(true)
@@ -737,8 +788,29 @@ fun HomeScreen(
                 onRelease = {
                     waveActiveLetter = null
                     wavePointerY = -1f
+                    lockedWaveTopPx = -1f
                 },
-                modifier = Modifier.padding(top = 72.dp, bottom = 68.dp)
+                modifier = Modifier.padding(top = waveTopDp, bottom = 80.dp)
+            )
+        }
+
+        // Themeable & gesture-customizable floating circle button at bottom-right
+        if (!browsingAlphabet) {
+            HomeFloatingActionButton(
+                style = homeButtonStyle,
+                iconChoice = homeButtonIcon,
+                tapBinding = gestures[GestureTrigger.BUTTON_TAP],
+                doubleTapBinding = gestures[GestureTrigger.BUTTON_DOUBLE_TAP],
+                swipeUpBinding = gestures[GestureTrigger.BUTTON_SWIPE_UP],
+                swipeDownBinding = gestures[GestureTrigger.BUTTON_SWIPE_DOWN],
+                visibleApps = visibleApps,
+                iconLoader = iconLoader,
+                iconPackPackage = iconPackPackage,
+                monochromeAppIcons = monochromeAppIcons,
+                onGesture = onGesture,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 22.dp, bottom = 14.dp)
             )
         }
     }
@@ -941,6 +1013,7 @@ private fun VegaAppRow(
     showIcon: Boolean,
     iconLoader: IconLoader,
     iconPackPackage: String,
+    monochromeTint: Boolean = false,
     fontSizeSp: Float,
     horizontalAlignment: Alignment.Horizontal,
     textAlign: TextAlign,
@@ -987,8 +1060,9 @@ private fun VegaAppRow(
                     onDragStart = { triggered = false },
                     onDragEnd = { swipeOffsetX = 0f },
                     onDragCancel = { swipeOffsetX = 0f },
-                    onHorizontalDrag = { _, dragAmount ->
+                    onHorizontalDrag = { change, dragAmount ->
                         if (dragAmount > 0f || swipeOffsetX > 0f) {
+                            change.consume()
                             swipeOffsetX = (swipeOffsetX + dragAmount * 0.6f).coerceIn(0f, swipeTriggerPx * 1.4f)
                             if (!triggered && swipeOffsetX >= swipeTriggerPx) {
                                 triggered = true
@@ -1020,7 +1094,8 @@ private fun VegaAppRow(
                     app = app,
                     iconLoader = iconLoader,
                     packPackage = iconPackPackage,
-                    size = 26.dp
+                    size = 26.dp,
+                    monochromeTint = monochromeTint
                 )
                 Spacer(Modifier.width(12.dp))
             }
@@ -1237,3 +1312,228 @@ private fun rememberMinuteTicker(): Long {
     }
     return nowMs
 }
+
+@Composable
+private fun HomeFloatingActionButton(
+    style: HomeButtonStyle,
+    iconChoice: HomeButtonIcon,
+    tapBinding: GestureBinding?,
+    doubleTapBinding: GestureBinding?,
+    swipeUpBinding: GestureBinding?,
+    swipeDownBinding: GestureBinding?,
+    visibleApps: List<AppEntry>,
+    iconLoader: IconLoader,
+    iconPackPackage: String,
+    monochromeAppIcons: Boolean,
+    onGesture: (GestureTrigger) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val swipeThresholdPx = with(LocalDensity.current) { 26.dp.toPx() }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var pressed by remember { mutableStateOf(false) }
+
+    val animDragY by animateFloatAsState(
+        targetValue = dragY,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+        label = "home_fab_drag_y"
+    )
+    val animScale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "home_fab_scale"
+    )
+
+    val containerColor = when (style) {
+        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
+        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+        HomeButtonStyle.OUTLINED -> MaterialTheme.colorScheme.background.copy(alpha = 0.28f)
+        HomeButtonStyle.ICON_ONLY -> Color.Transparent
+    }
+    val contentColor = when (style) {
+        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
+        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+        HomeButtonStyle.SURFACE_GLASS,
+        HomeButtonStyle.OUTLINED,
+        HomeButtonStyle.ICON_ONLY -> MaterialTheme.colorScheme.primary
+    }
+    val borderStroke = when (style) {
+        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.78f))
+        else -> null
+    }
+    val elevation = when (style) {
+        HomeButtonStyle.ACCENT_FILLED -> 6.dp
+        HomeButtonStyle.TONAL -> 4.dp
+        HomeButtonStyle.SURFACE_GLASS -> 2.dp
+        HomeButtonStyle.OUTLINED,
+        HomeButtonStyle.ICON_ONLY -> 0.dp
+    }
+
+    val hasTap = tapBinding != null && tapBinding.action != GestureActionType.NONE
+    val hasDoubleTap = doubleTapBinding != null && doubleTapBinding.action != GestureActionType.NONE
+
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        border = borderStroke,
+        shadowElevation = elevation,
+        tonalElevation = if (style == HomeButtonStyle.SURFACE_GLASS || style == HomeButtonStyle.TONAL) 4.dp else 0.dp,
+        modifier = modifier
+            .offset { IntOffset(0, animDragY.roundToInt()) }
+            .graphicsLayer {
+                scaleX = animScale
+                scaleY = animScale
+            }
+            .pointerInput(swipeThresholdPx, swipeUpBinding, swipeDownBinding) {
+                var accumDy = 0f
+                var dragTriggered = false
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        accumDy = 0f
+                        dragTriggered = false
+                        pressed = false
+                    },
+                    onDragEnd = {
+                        dragY = 0f
+                        accumDy = 0f
+                    },
+                    onDragCancel = {
+                        dragY = 0f
+                        accumDy = 0f
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        accumDy += dragAmount
+                        dragY = (accumDy * 0.38f).coerceIn(-36f, 36f)
+                        if (!dragTriggered && abs(accumDy) >= swipeThresholdPx) {
+                            dragTriggered = true
+                            val trigger = if (accumDy < 0f) {
+                                GestureTrigger.BUTTON_SWIPE_UP
+                            } else {
+                                GestureTrigger.BUTTON_SWIPE_DOWN
+                            }
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onGesture(trigger)
+                        }
+                    }
+                )
+            }
+            .pointerInput(hasTap, hasDoubleTap) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        try {
+                            awaitRelease()
+                        } finally {
+                            pressed = false
+                        }
+                    },
+                    onDoubleTap = if (hasDoubleTap) {
+                        {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onGesture(GestureTrigger.BUTTON_DOUBLE_TAP)
+                        }
+                    } else null,
+                    onTap = if (hasTap) {
+                        {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onGesture(GestureTrigger.BUTTON_TAP)
+                        }
+                    } else null
+                )
+            }
+    ) {
+        Box(
+            modifier = Modifier.size(50.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val matchedLaunchApp = if (
+                iconChoice == HomeButtonIcon.MATCH_ACTION &&
+                tapBinding?.action == GestureActionType.LAUNCH_APP
+            ) {
+                visibleApps.firstOrNull { it.componentKey == tapBinding.appKey }
+            } else null
+
+            when {
+                matchedLaunchApp != null -> {
+                    LazyAppIcon(
+                        app = matchedLaunchApp,
+                        iconLoader = iconLoader,
+                        packPackage = iconPackPackage,
+                        size = 24.dp,
+                        monochromeTint = monochromeAppIcons
+                    )
+                }
+                iconChoice == HomeButtonIcon.VEGA_STAR -> {
+                    VegaStarGlyph(
+                        tint = contentColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                else -> {
+                    val vector = when (iconChoice) {
+                        HomeButtonIcon.SEARCH -> Icons.Rounded.Search
+                        HomeButtonIcon.APPS -> Icons.Rounded.Apps
+                        HomeButtonIcon.SPARKLE -> Icons.Rounded.AutoAwesome
+                        HomeButtonIcon.BOLT -> Icons.Rounded.Bolt
+                        HomeButtonIcon.COMPASS -> Icons.Rounded.Explore
+                        HomeButtonIcon.ADD -> Icons.Rounded.Add
+                        HomeButtonIcon.VEGA_STAR -> Icons.Rounded.AutoAwesome
+                        HomeButtonIcon.MATCH_ACTION -> when (tapBinding?.action) {
+                            GestureActionType.APP_DRAWER -> Icons.Rounded.Apps
+                            GestureActionType.SETTINGS -> Icons.Rounded.Settings
+                            GestureActionType.NOTIFICATIONS -> Icons.Rounded.Notifications
+                            GestureActionType.LOCK_SCREEN -> Icons.Rounded.Lock
+                            GestureActionType.BLACKOUT_SLEEP -> Icons.Rounded.AutoAwesome
+                            GestureActionType.LAUNCH_APP -> Icons.Rounded.Bolt
+                            else -> Icons.Rounded.Search
+                        }
+                    }
+                    Icon(
+                        imageVector = vector,
+                        contentDescription = "Quick action button",
+                        tint = contentColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VegaStarGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width * 0.56f
+        val cy = size.height * 0.48f
+        val outer = size.minDimension * 0.42f
+        val inner = outer * 0.30f
+
+        val star = Path().apply {
+            moveTo(cx, cy - outer)
+            lineTo(cx + inner, cy - inner)
+            lineTo(cx + outer, cy)
+            lineTo(cx + inner, cy + inner)
+            lineTo(cx, cy + outer)
+            lineTo(cx - inner, cy + inner)
+            lineTo(cx - outer, cy)
+            lineTo(cx - inner, cy - inner)
+            close()
+        }
+        drawPath(star, color = tint)
+
+        val trail1 = Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.72f)
+            lineTo(size.width * 0.32f, size.height * 0.62f)
+            lineTo(size.width * 0.24f, size.height * 0.78f)
+            close()
+        }
+        drawPath(trail1, color = tint.copy(alpha = 0.78f))
+    }
+}
+

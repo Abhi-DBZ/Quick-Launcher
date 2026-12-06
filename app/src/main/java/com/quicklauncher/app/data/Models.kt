@@ -61,13 +61,48 @@ enum class WidgetPosition(val code: Int, val label: String) {
     }
 }
 
-enum class GestureTrigger(val key: String, val label: String) {
+enum class HomeButtonStyle(val code: Int, val label: String) {
+    ACCENT_FILLED(0, "Theme Accent"),
+    TONAL(1, "Soft Tonal"),
+    SURFACE_GLASS(2, "Adaptive Surface"),
+    OUTLINED(3, "Minimal Outline"),
+    ICON_ONLY(4, "Floating Icon");
+
+    companion object {
+        fun fromCode(code: Int): HomeButtonStyle = entries.firstOrNull { it.code == code } ?: TONAL
+    }
+}
+
+enum class HomeButtonIcon(val code: Int, val label: String) {
+    VEGA_STAR(0, "Vega Star"),
+    SEARCH(1, "Search"),
+    APPS(2, "Apps Grid"),
+    SPARKLE(3, "Sparkle"),
+    BOLT(4, "Wind Bolt"),
+    COMPASS(5, "Compass"),
+    ADD(6, "Plus"),
+    MATCH_ACTION(7, "Match Action");
+
+    companion object {
+        fun fromCode(code: Int): HomeButtonIcon = entries.firstOrNull { it.code == code } ?: MATCH_ACTION
+    }
+}
+
+enum class GestureTrigger(
+    val key: String,
+    val label: String,
+    val isHomeButton: Boolean = false
+) {
     SWIPE_UP("swipe_up", "Swipe up"),
     SWIPE_DOWN("swipe_down", "Swipe down"),
     SWIPE_LEFT("swipe_left", "Swipe left"),
     SWIPE_RIGHT("swipe_right", "Swipe right"),
     DOUBLE_TAP("double_tap", "Double tap"),
-    LONG_PRESS("long_press", "Long press empty space")
+    LONG_PRESS("long_press", "Long press empty space"),
+    BUTTON_TAP("button_tap", "Button single tap", isHomeButton = true),
+    BUTTON_DOUBLE_TAP("button_double_tap", "Button double tap", isHomeButton = true),
+    BUTTON_SWIPE_UP("button_swipe_up", "Button swipe up", isHomeButton = true),
+    BUTTON_SWIPE_DOWN("button_swipe_down", "Button swipe down", isHomeButton = true)
 }
 
 enum class GestureActionType(val code: String, val label: String) {

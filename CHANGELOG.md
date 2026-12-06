@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.0
+- Aligned the Home screen **A–Z Alphabet Wave** rail to start cleanly right where your favorites list begins (instead of extending up beside the clock) and stop above the bottom-right action button
+- Replaced the boxy bottom drawer search bar with a sleek **floating circular search button** at the bottom-right that expands into a pill search bar when tapped (with an inline close button to collapse back)
+- Upgraded the Home screen bottom-right **floating circular button** with customizable gestures (**Single tap**, **Double tap**, **Swipe up**, and **Swipe down** — including launching any app or system action)
+- Made the Home **floating button & app icons themeable**: choose button style (`Theme Accent`, `Soft Tonal`, `Adaptive Surface`, `Minimal Outline`, `Floating Icon`), button icon glyph (`Vega Star`, `Search`, `Apps Grid`, `Sparkle`, `Wind Bolt`, `Compass`, `Plus`, or `Match Action`), plus optional theme-tinted monochrome app icons under **Settings → Look**
+
 ## v0.6.0
 - Added **In-App Updates** under **Settings → Backup & About → Check for updates** with release notes preview, download progress bar, and one-tap APK install
 - Cleaned up older release notes and commit history

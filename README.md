@@ -11,21 +11,22 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
   - Optional Android AppWidget area (above or below favorites, resizable & removable)
   - Optional next calendar event line & active media playback controls
   - Unread notification dots & inline home screen notification previews for selected apps
+  - Themeable & gesture-customizable **floating circular action button** at bottom-right (Single tap, Double tap, Swipe up, Swipe down) and list-aligned right-edge **Alphabet Wave** scroller
 
 - **App Drawer**
   - Alphabetical list of installed apps (auto-updates on install/uninstall, supports Work Profile)
   - Right-edge **curved wave A–Z fast scroller** with thumb-tracking letter pill & per-letter haptic feedback
-  - Bottom search bar in thumb reach — press Enter on a single match to launch, evaluate math/unit conversions inline, or fall back to web search
+  - Bottom-right **floating circular search button** expanding into a pill search bar — press Enter on a single match to launch, evaluate math/unit conversions inline, or fall back to web search
 
 - **Gestures & Long-Press Menu**
-  - Swipe up, swipe down, swipe left, swipe right, double tap to lock screen (or blackout sleep), and long press on empty space — all remappable in Settings
+  - Swipe up, swipe down, swipe left, swipe right, double tap to lock screen (or blackout sleep), long press on empty space, plus all 4 **Floating Button Actions** — all remappable in Settings
   - App long-press menu: App Shortcuts, Add/Remove Favorites, Rename, Hide, App Info, Uninstall
 
 - **Categorized Settings, Customization & Backup**
   - Clean categorized Settings hub (`Features`, `Look`, `Home & Apps`, `Gestures`, `Permissions`, `Backup & About`)
   - Light / Dark / System theme, Pure Black AMOLED mode, Material You dynamic colors + custom accent presets
   - System wallpaper with adjustable tint opacity or solid background
-  - Font family, text size, optional lazy icons & ADW/Nova/Lawnchair icon pack support
+  - Font family, text size, Home floating button style & icon customization, theme-tinted monochrome icons toggle, plus ADW/Nova/Lawnchair icon pack support
   - Full JSON backup & restore via Storage Access Framework
   - Built-in **In-App Updates** from GitHub Releases under Settings → Backup & About
 

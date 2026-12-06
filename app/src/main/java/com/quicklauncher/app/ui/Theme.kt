@@ -14,9 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -134,7 +137,8 @@ fun LazyAppIcon(
     iconLoader: IconLoader,
     packPackage: String,
     size: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    monochromeTint: Boolean = false
 ) {
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
     val bitmap by produceState<ImageBitmap?>(
@@ -146,11 +150,32 @@ fun LazyAppIcon(
         value = iconLoader.loadIcon(app, packPackage, px)
     }
 
+    val tintPrimary = MaterialTheme.colorScheme.primary
+    val colorFilter = remember(monochromeTint, tintPrimary) {
+        if (!monochromeTint) {
+            null
+        } else {
+            val rGain = 0.35f + 0.65f * tintPrimary.red
+            val gGain = 0.35f + 0.65f * tintPrimary.green
+            val bGain = 0.35f + 0.65f * tintPrimary.blue
+            val matrix = ColorMatrix(
+                floatArrayOf(
+                    0.213f * rGain, 0.715f * rGain, 0.072f * rGain, 0f, tintPrimary.red * 28f,
+                    0.213f * gGain, 0.715f * gGain, 0.072f * gGain, 0f, tintPrimary.green * 28f,
+                    0.213f * bGain, 0.715f * bGain, 0.072f * bGain, 0f, tintPrimary.blue * 28f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            ColorFilter.colorMatrix(matrix)
+        }
+    }
+
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         bitmap?.let { bmp ->
             Image(
                 bitmap = bmp,
                 contentDescription = null,
+                colorFilter = colorFilter,
                 modifier = Modifier.size(size)
             )
         }
