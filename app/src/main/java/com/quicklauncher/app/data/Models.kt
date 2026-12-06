@@ -12,6 +12,7 @@ enum class ThemeMode(val code: Int, val label: String) {
 
 enum class ClockStyle(val code: Int, val label: String) {
     DIGITAL(0, "Digital"),
+    STACKED(3, "Stacked"),
     MINIMAL(1, "Minimal"),
     HIDDEN(2, "Hidden");
 

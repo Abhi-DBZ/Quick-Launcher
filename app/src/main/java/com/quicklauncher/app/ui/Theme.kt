@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -141,32 +142,23 @@ fun LazyAppIcon(
     monochromeTint: Boolean = false
 ) {
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
+    val badgeArgb = MaterialTheme.colorScheme.primary.toArgb()
+    val glyphArgb = MaterialTheme.colorScheme.onPrimary.toArgb()
+
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = iconLoader.peek(app.componentKey, packPackage),
+        initialValue = if (monochromeTint) {
+            iconLoader.peekThemed(app.componentKey, packPackage, badgeArgb, glyphArgb)
+        } else {
+            iconLoader.peek(app.componentKey, packPackage)
+        },
         key1 = app.componentKey,
         key2 = packPackage,
-        key3 = px
+        key3 = "$px|$monochromeTint|$badgeArgb|$glyphArgb"
     ) {
-        value = iconLoader.loadIcon(app, packPackage, px)
-    }
-
-    val tintPrimary = MaterialTheme.colorScheme.primary
-    val colorFilter = remember(monochromeTint, tintPrimary) {
-        if (!monochromeTint) {
-            null
+        value = if (monochromeTint) {
+            iconLoader.loadThemedIcon(app, packPackage, badgeArgb, glyphArgb, px)
         } else {
-            val rGain = 0.35f + 0.65f * tintPrimary.red
-            val gGain = 0.35f + 0.65f * tintPrimary.green
-            val bGain = 0.35f + 0.65f * tintPrimary.blue
-            val matrix = ColorMatrix(
-                floatArrayOf(
-                    0.213f * rGain, 0.715f * rGain, 0.072f * rGain, 0f, tintPrimary.red * 28f,
-                    0.213f * gGain, 0.715f * gGain, 0.072f * gGain, 0f, tintPrimary.green * 28f,
-                    0.213f * bGain, 0.715f * bGain, 0.072f * bGain, 0f, tintPrimary.blue * 28f,
-                    0f, 0f, 0f, 1f, 0f
-                )
-            )
-            ColorFilter.colorMatrix(matrix)
+            iconLoader.loadIcon(app, packPackage, px)
         }
     }
 
@@ -175,7 +167,6 @@ fun LazyAppIcon(
             Image(
                 bitmap = bmp,
                 contentDescription = null,
-                colorFilter = colorFilter,
                 modifier = Modifier.size(size)
             )
         }

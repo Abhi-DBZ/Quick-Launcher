@@ -107,9 +107,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -208,6 +211,9 @@ fun HomeScreen(
     var wavePointerY by remember { mutableFloatStateOf(-1f) }
     val alphaListState = rememberLazyListState()
     val sectionIndices = remember(visibleApps) { AppFilter.buildSectionIndices(visibleApps) }
+    val availableLetters = remember(sectionIndices) {
+        AppFilter.ALPHABET.filter { it in sectionIndices }.ifEmpty { AppFilter.ALPHABET }
+    }
 
     var outerTopWindowY by remember { mutableFloatStateOf(0f) }
     var outerHeightPx by remember { mutableFloatStateOf(0f) }
@@ -386,7 +392,7 @@ fun HomeScreen(
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
@@ -401,20 +407,13 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
-                        IconButton(onClick = onOpenSearch, modifier = Modifier.size(36.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search apps",
-                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
-                            )
-                        }
                     }
 
                     Spacer(Modifier.height(8.dp))
 
                     LazyColumn(
                         state = alphaListState,
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 84.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(
@@ -747,7 +746,7 @@ fun HomeScreen(
             val bottomReservePx = with(density) { 80.dp.toPx() }
             val minWaveHeightPx = with(density) { 210.dp.toPx() }
             val minTopPx = with(density) { 64.dp.toPx() }
-            val fallbackTopPx = with(density) { 200.dp.toPx() }
+            val fallbackTopPx = with(density) { 260.dp.toPx() }
             val maxTopPx = (outerHeightPx - bottomReservePx - minWaveHeightPx).coerceAtLeast(minTopPx)
             val computedTopPx = (if (measuredFavOffsetPx > 0f) measuredFavOffsetPx else fallbackTopPx)
                 .coerceIn(minTopPx, maxTopPx)
@@ -755,10 +754,11 @@ fun HomeScreen(
             val waveTopDp = with(density) { activeTopPx.toDp() }
 
             AlphabetWave(
-                letters = AppFilter.ALPHABET,
+                letters = availableLetters,
                 activeLetter = waveActiveLetter,
                 pointerY = wavePointerY,
-                minimalIdle = !browsingAlphabet,
+                minimalIdle = false,
+                idleAlpha = if (browsingAlphabet) 0.78f else 0.62f,
                 onScrub = { letter, y, isDrag ->
                     if (lockedWaveTopPx <= 0f) {
                         lockedWaveTopPx = computedTopPx
@@ -795,24 +795,22 @@ fun HomeScreen(
         }
 
         // Themeable & gesture-customizable floating circle button at bottom-right
-        if (!browsingAlphabet) {
-            HomeFloatingActionButton(
-                style = homeButtonStyle,
-                iconChoice = homeButtonIcon,
-                tapBinding = gestures[GestureTrigger.BUTTON_TAP],
-                doubleTapBinding = gestures[GestureTrigger.BUTTON_DOUBLE_TAP],
-                swipeUpBinding = gestures[GestureTrigger.BUTTON_SWIPE_UP],
-                swipeDownBinding = gestures[GestureTrigger.BUTTON_SWIPE_DOWN],
-                visibleApps = visibleApps,
-                iconLoader = iconLoader,
-                iconPackPackage = iconPackPackage,
-                monochromeAppIcons = monochromeAppIcons,
-                onGesture = onGesture,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 22.dp, bottom = 14.dp)
-            )
-        }
+        HomeFloatingActionButton(
+            style = homeButtonStyle,
+            iconChoice = homeButtonIcon,
+            tapBinding = gestures[GestureTrigger.BUTTON_TAP],
+            doubleTapBinding = gestures[GestureTrigger.BUTTON_DOUBLE_TAP],
+            swipeUpBinding = gestures[GestureTrigger.BUTTON_SWIPE_UP],
+            swipeDownBinding = gestures[GestureTrigger.BUTTON_SWIPE_DOWN],
+            visibleApps = visibleApps,
+            iconLoader = iconLoader,
+            iconPackPackage = iconPackPackage,
+            monochromeAppIcons = monochromeAppIcons,
+            onGesture = onGesture,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 22.dp, bottom = 14.dp)
+        )
     }
 }
 
@@ -874,6 +872,46 @@ private fun ClockHeader(
                     fontWeight = FontWeight.Normal
                 ),
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
+                textAlign = textAlign,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onDateClick)
+            )
+        }
+        ClockStyle.STACKED -> {
+            val hourStr = SimpleDateFormat(if (is24h) "HH" else "hh", Locale.getDefault()).format(date)
+            val minStr = SimpleDateFormat("mm", Locale.getDefault()).format(date)
+            val accent = MaterialTheme.colorScheme.primary
+            val base = MaterialTheme.colorScheme.onBackground
+            val stacked = buildAnnotatedString {
+                withStyle(SpanStyle(color = accent)) { append(hourStr.take(1)) }
+                withStyle(SpanStyle(color = base)) { append(hourStr.drop(1)) }
+                append("\n")
+                withStyle(SpanStyle(color = base)) { append(minStr.take(1)) }
+                withStyle(SpanStyle(color = accent)) { append(minStr.drop(1)) }
+            }
+            Text(
+                text = stacked,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = (54f * scale).sp,
+                    lineHeight = (52f * scale).sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 2.sp
+                ),
+                textAlign = textAlign,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onClockClick)
+            )
+            Spacer(Modifier.height(6.dp))
+            val compactDate = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(date)
+            Text(
+                text = compactDate,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = (14.5f * scale).sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
                 textAlign = textAlign,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -1094,10 +1132,10 @@ private fun VegaAppRow(
                     app = app,
                     iconLoader = iconLoader,
                     packPackage = iconPackPackage,
-                    size = 26.dp,
+                    size = 28.dp,
                     monochromeTint = monochromeTint
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(14.dp))
             }
             Text(
                 text = app.displayLabel,

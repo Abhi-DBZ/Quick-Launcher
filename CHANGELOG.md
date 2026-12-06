@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.0
+- Fixed **In-App Updates** signature mismatch permanently by signing CI releases with a persistent fallback keystore (`ci/debug-signing.p12`, overridden if private `ANDROID_KEYSTORE_BASE64` secrets are set)
+- Cleaner **App Drawer**: removed the bulky `"← All apps"` top bar so section letters (`A`, `B`, `C`…) and `28.dp` icons start cleanly from the top, with a discreet top-right `Icons/Text` toggle and the **bottom-right floating circular search button**
+- Improved **Home & Browse A–Z rail** (`AlphabetWave`): displays only active letter sections so the rail starts cleanly aligned right beside your favorites list without stretching up next to the clock, and keeps the bottom-right floating action button visible in browse mode too
+- Added **Stacked** clock style (`ClockStyle.STACKED`) with two-tone digits under **Settings → Features → Clock style**
+- Upgraded **Theme-tinted app icons** to use Android 13+ native monochrome adaptive icon layers inside theme-colored rounded badges (with harmonious grayscale badge fallback on older icons)
+
 ## v0.7.0
 - Aligned the Home screen **A–Z Alphabet Wave** rail to start cleanly right where your favorites list begins (instead of extending up beside the clock) and stop above the bottom-right action button
 - Replaced the boxy bottom drawer search bar with a sleek **floating circular search button** at the bottom-right that expands into a pill search bar when tapped (with an inline close button to collapse back)

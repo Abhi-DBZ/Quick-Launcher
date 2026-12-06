@@ -252,7 +252,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_FAILURE_CONFLICT -> {
                 AppUpdater.activeInstance?.onInstallFeedback(
-                    "Couldn't update over the older install because it used a different signing key. Uninstall the old copy once, then install."
+                    "Couldn't update over the older build because it used an uncached build key (pre-v0.8.0). Uninstall the old copy once, install this update, and future in-app updates will install automatically."
                 )
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> {

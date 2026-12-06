@@ -9,7 +9,15 @@ import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.RectF
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Process
 import android.os.UserManager
 import android.util.LruCache
@@ -72,6 +80,9 @@ class IconLoader(private val context: Context) {
     fun peek(componentKey: String, packPackage: String): ImageBitmap? =
         bitmapCache.get("$packPackage|$componentKey")
 
+    fun peekThemed(componentKey: String, packPackage: String, badgeArgb: Int, glyphArgb: Int): ImageBitmap? =
+        bitmapCache.get("themed:$packPackage|$badgeArgb|$glyphArgb|$componentKey")
+
     suspend fun loadIcon(entry: AppEntry, packPackage: String, sizePx: Int = 96): ImageBitmap? {
         val cacheKey = "$packPackage|${entry.componentKey}"
         bitmapCache.get(cacheKey)?.let { return it }
@@ -79,6 +90,28 @@ class IconLoader(private val context: Context) {
         return withContext(Dispatchers.IO) {
             val drawable = resolvePackDrawable(entry, packPackage) ?: resolveSystemDrawable(entry)
             val bmp = drawable?.let { drawableToBitmap(it, sizePx).asImageBitmap() }
+            if (bmp != null) {
+                bitmapCache.put(cacheKey, bmp)
+            }
+            bmp
+        }
+    }
+
+    suspend fun loadThemedIcon(
+        entry: AppEntry,
+        packPackage: String,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        sizePx: Int = 96
+    ): ImageBitmap? {
+        val cacheKey = "themed:$packPackage|$badgeArgb|$glyphArgb|${entry.componentKey}"
+        bitmapCache.get(cacheKey)?.let { return it }
+
+        return withContext(Dispatchers.IO) {
+            val drawable = resolvePackDrawable(entry, packPackage) ?: resolveSystemDrawable(entry)
+            val bmp = drawable?.let {
+                themedDrawableToBitmap(it, badgeArgb, glyphArgb, sizePx).asImageBitmap()
+            }
             if (bmp != null) {
                 bitmapCache.put(cacheKey, bmp)
             }
@@ -166,6 +199,78 @@ class IconLoader(private val context: Context) {
         val canvas = Canvas(bmp)
         drawable.setBounds(0, 0, target, target)
         drawable.draw(canvas)
+        return bmp
+    }
+
+    private fun themedDrawableToBitmap(
+        drawable: Drawable,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        sizePx: Int
+    ): Bitmap {
+        val target = sizePx.coerceIn(32, 192)
+        val bmp = Bitmap.createBitmap(target, target, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val corner = target * 0.28f
+        val rect = RectF(0f, 0f, target.toFloat(), target.toFloat())
+        val clipPath = android.graphics.Path().apply {
+            addRoundRect(rect, corner, corner, android.graphics.Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        val monochromeLayer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && drawable is AdaptiveIconDrawable) {
+            drawable.monochrome
+        } else {
+            null
+        }
+
+        if (monochromeLayer != null) {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeArgb }
+            canvas.drawRect(rect, bgPaint)
+
+            val pad = -(target * 0.16f).toInt()
+            val layer = monochromeLayer.constantState?.newDrawable()?.mutate() ?: monochromeLayer.mutate()
+            layer.colorFilter = PorterDuffColorFilter(glyphArgb, PorterDuff.Mode.SRC_IN)
+            layer.setBounds(pad, pad, target - pad, target - pad)
+            layer.draw(canvas)
+        } else {
+            val fgSource = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) {
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeArgb }
+                canvas.drawRect(rect, bgPaint)
+                drawable.foreground
+            } else {
+                drawable
+            }
+
+            val rTint = android.graphics.Color.red(badgeArgb) / 255f
+            val gTint = android.graphics.Color.green(badgeArgb) / 255f
+            val bTint = android.graphics.Color.blue(badgeArgb) / 255f
+            val rGain = 0.30f + 0.70f * rTint
+            val gGain = 0.30f + 0.70f * gTint
+            val bGain = 0.30f + 0.70f * bTint
+            val matrix = ColorMatrix(
+                floatArrayOf(
+                    0.213f * rGain, 0.715f * rGain, 0.072f * rGain, 0f, rTint * 24f,
+                    0.213f * gGain, 0.715f * gGain, 0.072f * gGain, 0f, gTint * 24f,
+                    0.213f * bGain, 0.715f * bGain, 0.072f * bGain, 0f, bTint * 24f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            val fgBmp = Bitmap.createBitmap(target, target, Bitmap.Config.ARGB_8888)
+            val fgCanvas = Canvas(fgBmp)
+            val pad = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) -(target * 0.14f).toInt() else 0
+            fgSource.setBounds(pad, pad, target - pad, target - pad)
+            fgSource.draw(fgCanvas)
+
+            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(matrix)
+            }
+            canvas.drawBitmap(fgBmp, 0f, 0f, fgPaint)
+            fgBmp.recycle()
+        }
+
+        canvas.restore()
         return bmp
     }
 }

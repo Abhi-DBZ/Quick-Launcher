@@ -122,6 +122,9 @@ fun AppDrawerScreen(
     val sectionIndices = remember(visibleApps) {
         AppFilter.buildSectionIndices(visibleApps)
     }
+    val availableLetters = remember(sectionIndices) {
+        AppFilter.ALPHABET.filter { it in sectionIndices }.ifEmpty { AppFilter.ALPHABET }
+    }
 
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -146,11 +149,6 @@ fun AppDrawerScreen(
         }
     }
 
-    fun closeDrawer() {
-        keyboard?.hide()
-        onClose()
-    }
-
     fun submitSearch() {
         val q = query.trim()
         if (q.isEmpty()) return
@@ -169,72 +167,15 @@ fun AppDrawerScreen(
         }
     }
 
-    Column(
+    // Ultra-clean full-height drawer: section headers + icons + curved A-Z rail + floating bottom-right search circle
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // Minimal top header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { closeDrawer() }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back to home",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            Text(
-                text = "All apps",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-            )
-            Spacer(Modifier.weight(1f))
-            Surface(
-                onClick = { settings.setShowDrawerIcons(!showIcons) },
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (showIcons) Icons.Rounded.Apps else Icons.Rounded.TextFields,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = if (showIcons) "Icons" else "Text",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "${filteredApps.size}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
-                modifier = Modifier.padding(end = 8.dp)
-            )
-        }
-
-        // Main list + curved wave A-Z scroller
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            if (filteredApps.isEmpty() && query.isNotBlank()) {
+        if (filteredApps.isEmpty() && query.isNotBlank()) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -280,10 +221,10 @@ fun AppDrawerScreen(
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(
-                        start = 20.dp,
-                        end = if (query.isBlank()) 48.dp else 20.dp,
-                        top = 4.dp,
-                        bottom = 88.dp
+                        start = 24.dp,
+                        end = if (query.isBlank()) 48.dp else 24.dp,
+                        top = 14.dp,
+                        bottom = 92.dp
                     ),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -306,18 +247,18 @@ fun AppDrawerScreen(
                                 text = bucket.toString(),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = if (isActiveHeader) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontSize = 14.sp
+                                    fontSize = 15.sp
                                 ),
                                 color = if (isActiveHeader) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f)
                                 },
                                 modifier = Modifier
                                     .padding(
                                         start = 6.dp,
-                                        top = if (index == 0) 2.dp else 12.dp,
-                                        bottom = 2.dp
+                                        top = if (index == 0) 4.dp else 14.dp,
+                                        bottom = 4.dp
                                     )
                                     .graphicsLayer {
                                         scaleX = headerScale
@@ -346,10 +287,34 @@ fun AppDrawerScreen(
                 }
             }
 
+            // Subtle top-right Icons/Text quick switch without header chrome
+            if (query.isBlank()) {
+                Surface(
+                    onClick = { settings.setShowDrawerIcons(!showIcons) },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 48.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.size(30.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (showIcons) Icons.Rounded.Apps else Icons.Rounded.TextFields,
+                            contentDescription = if (showIcons) "Switch to text-only" else "Show app icons",
+                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
             // Shared curved wave A-Z scroller (stops cleanly above bottom-right floating button)
             if (query.isBlank() && visibleApps.isNotEmpty()) {
                 AlphabetWave(
-                    letters = AppFilter.ALPHABET,
+                    letters = availableLetters,
                     activeLetter = activeLetter,
                     pointerY = pointerY,
                     minimalIdle = false,
@@ -377,7 +342,7 @@ fun AppDrawerScreen(
                         activeLetter = null
                         pointerY = -1f
                     },
-                    modifier = Modifier.padding(top = 8.dp, bottom = 80.dp)
+                    modifier = Modifier.padding(top = 12.dp, bottom = 80.dp)
                 )
             }
 
@@ -533,7 +498,6 @@ fun AppDrawerScreen(
                     }
                 }
             }
-        }
     }
 }
 
@@ -585,10 +549,10 @@ private fun DrawerAppRow(
                 app = app,
                 iconLoader = iconLoader,
                 packPackage = iconPackPackage,
-                size = 24.dp,
+                size = 28.dp,
                 monochromeTint = monochromeTint
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(14.dp))
         }
         Text(
             text = app.displayLabel,

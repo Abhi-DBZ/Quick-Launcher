@@ -54,6 +54,7 @@ fun BoxScope.AlphabetWave(
     activeLetter: Char?,
     pointerY: Float,
     minimalIdle: Boolean = false,
+    idleAlpha: Float = 0.72f,
     onScrub: (letter: Char, y: Float, isDrag: Boolean) -> Unit,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier
@@ -68,7 +69,7 @@ fun BoxScope.AlphabetWave(
 
     val isScrubbing = pointerY >= 0f && activeLetter != null
     val railAlpha by animateFloatAsState(
-        targetValue = if (isScrubbing) 1f else if (minimalIdle) 0.44f else 0.75f,
+        targetValue = if (isScrubbing) 1f else if (minimalIdle) 0.44f else idleAlpha,
         animationSpec = tween(durationMillis = 140),
         label = "wave_rail_alpha"
     )

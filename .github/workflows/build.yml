@@ -31,12 +31,6 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Cache fallback debug keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: vega-debug-keystore-v1
-
       - name: Android SDK platform 37
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null || true
 
@@ -64,14 +58,16 @@ jobs:
             fi
           fi
 
+          mkdir -p keystore
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEY_PROPS" ]; then
-            mkdir -p keystore
             printf '%s' "$KEYSTORE_B64" | base64 -d > keystore/release.keystore
             printf '%s\n' "$KEY_PROPS" > keystore/key.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
+            cp ci/debug-signing.p12 keystore/release.keystore
+            printf 'storeFile=release.keystore\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n' > keystore/key.properties
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::ANDROID_KEYSTORE_BASE64 and ANDROID_KEY_PROPERTIES secrets are not set — building debug-signed APK."
+            echo "::notice::Using persistent CI fallback debug keystore (configure ANDROID_KEYSTORE_BASE64 & ANDROID_KEY_PROPERTIES for private release signing)."
           fi
           echo "release=$SHOULD_RELEASE" >> "$GITHUB_OUTPUT"
 
