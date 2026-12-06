@@ -18,12 +18,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,8 +32,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
     private var currentScreen by mutableStateOf(LauncherScreen.HOME)
     private var openSearchOnDrawer by mutableStateOf(false)
     private var openWeatherSettings by mutableStateOf(false)
-    private var showAccessibilityPrompt by mutableStateOf(false)
+    private var showSleepOverlay by mutableStateOf(false)
     private var isDefaultHome by mutableStateOf(false)
     private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
 
@@ -186,8 +187,8 @@ class MainActivity : ComponentActivity() {
                     openSearchOnDrawer = openSearchOnDrawer,
                     openWeatherSettings = openWeatherSettings,
                     isDefaultHome = isDefaultHome,
-                    showAccessibilityPrompt = showAccessibilityPrompt,
-                    onDismissAccessibilityPrompt = { showAccessibilityPrompt = false },
+                    showSleepOverlay = showSleepOverlay,
+                    onDismissSleepOverlay = { showSleepOverlay = false },
                     onNavigate = { target, searchFocus, weatherDialog ->
                         openSearchOnDrawer = searchFocus
                         openWeatherSettings = weatherDialog
@@ -213,8 +214,8 @@ class MainActivity : ComponentActivity() {
                     onImportBackup = {
                         importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                     },
-                    onNeedAccessibilityForLock = {
-                        showAccessibilityPrompt = true
+                    onSleepScreen = {
+                        showSleepOverlay = true
                     },
                     onRefreshDefaultStatus = {
                         isDefaultHome = SystemActions.isDefaultHome(this)
@@ -285,8 +286,8 @@ private fun VegaLauncherRoot(
     openSearchOnDrawer: Boolean,
     openWeatherSettings: Boolean,
     isDefaultHome: Boolean,
-    showAccessibilityPrompt: Boolean,
-    onDismissAccessibilityPrompt: () -> Unit,
+    showSleepOverlay: Boolean,
+    onDismissSleepOverlay: () -> Unit,
     onNavigate: (LauncherScreen, Boolean, Boolean) -> Unit,
     onRequestDefaultHome: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -295,7 +296,7 @@ private fun VegaLauncherRoot(
     onRemoveWidget: (Int) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
-    onNeedAccessibilityForLock: () -> Unit,
+    onSleepScreen: () -> Unit,
     onRefreshDefaultStatus: () -> Unit
 ) {
     val settings = app.settings
@@ -347,7 +348,7 @@ private fun VegaLauncherRoot(
             GestureActionType.NOTIFICATIONS -> SystemActions.expandNotifications(app)
             GestureActionType.LOCK_SCREEN -> {
                 if (!SystemActions.lockScreen()) {
-                    onNeedAccessibilityForLock()
+                    onSleepScreen()
                 }
             }
             GestureActionType.LAUNCH_APP -> {
@@ -474,28 +475,23 @@ private fun VegaLauncherRoot(
         )
     }
 
-    if (showAccessibilityPrompt) {
-        AlertDialog(
-            onDismissRequest = onDismissAccessibilityPrompt,
-            title = { Text("Enable double-tap to lock") },
-            text = {
-                Text(
-                    "Android requires an optional Accessibility Service to lock the screen without pressing the power button. Vega Launcher never reads screen content or collects data."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDismissAccessibilityPrompt()
-                    SystemActions.openAccessibilitySettings(app)
-                }) {
-                    Text("Open settings")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissAccessibilityPrompt) {
-                    Text("Not now")
-                }
-            }
-        )
+    if (showSleepOverlay) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { onDismissSleepOverlay() }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Double tap to wake",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.18f)
+            )
+        }
     }
 }

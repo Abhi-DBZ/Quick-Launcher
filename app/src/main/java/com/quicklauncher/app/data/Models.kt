@@ -73,7 +73,7 @@ enum class GestureTrigger(val key: String, val label: String) {
 enum class GestureActionType(val code: String, val label: String) {
     APP_DRAWER("app_drawer", "Open app drawer"),
     NOTIFICATIONS("notifications", "Expand notifications"),
-    LOCK_SCREEN("lock_screen", "Lock screen"),
+    LOCK_SCREEN("lock_screen", "Sleep screen (blackout)"),
     SETTINGS("settings", "Open settings"),
     SEARCH("search", "Open drawer & search"),
     LAUNCH_APP("launch_app", "Launch app"),

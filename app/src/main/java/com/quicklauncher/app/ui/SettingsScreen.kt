@@ -66,7 +66,6 @@ import com.quicklauncher.app.BuildConfig
 import com.quicklauncher.app.core.CalendarRepository
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.IconPackInfo
-import com.quicklauncher.app.core.SystemActions
 import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppFontFamily
@@ -80,7 +79,6 @@ import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
 import com.quicklauncher.app.data.WidgetPosition
-import com.quicklauncher.app.service.LauncherAccessibilityService
 import com.quicklauncher.app.service.NotificationStore
 import com.quicklauncher.app.widget.AppWidgetHelper
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +148,6 @@ fun SettingsScreen(
     var pickingAppForGesture by remember { mutableStateOf<GestureTrigger?>(null) }
 
     val notifAccessGranted = NotificationStore.isAccessGranted(context)
-    val accessibilityEnabled = LauncherAccessibilityService.isEnabled(context)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -363,15 +360,6 @@ fun SettingsScreen(
                             onClick = { editingGesture = trigger }
                         )
                     }
-                    SettingRow(
-                        title = "Double-tap lock service",
-                        subtitle = if (accessibilityEnabled) {
-                            "Enabled — double tap can lock your screen"
-                        } else {
-                            "Optional Accessibility service required for screen lock. Tap to enable."
-                        },
-                        onClick = { SystemActions.openAccessibilitySettings(context) }
-                    )
                 }
 
                 // Weather, Calendar & Music
@@ -434,7 +422,7 @@ fun SettingsScreen(
                     )
                     SwitchSetting(
                         title = "Music controls (now playing)",
-                        subtitle = if (notifAccessGranted) "Shows playback controls when audio is active" else "Requires Notification Access permission below",
+                        subtitle = if (notifAccessGranted) "Shows playback controls when audio is active" else "Disabled in sideload APK (Play Protect restricts Notification Access outside Play Store)",
                         checked = showMusic,
                         onCheckedChange = settings::setShowMusicControls
                     )
@@ -443,13 +431,13 @@ fun SettingsScreen(
                 // Notifications
                 SettingsSection("Notifications") {
                     SettingRow(
-                        title = "Notification access",
+                        title = "Notification dots & previews",
                         subtitle = if (notifAccessGranted) {
-                            "Granted — unread dots & home previews active locally"
+                            "Active locally on-device"
                         } else {
-                            "Needed only on-device for unread dots & home previews. Tap to allow."
+                            "Unavailable in direct-install APK because Google Play Protect blocks sideloaded apps that declare Notification Listener."
                         },
-                        onClick = { SystemActions.openNotificationListenerSettings(context) }
+                        onClick = {}
                     )
                     SwitchSetting(
                         title = "Unread dots beside apps",

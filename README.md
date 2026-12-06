@@ -18,7 +18,7 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
   - Bottom search bar in thumb reach — press Enter on a single match to launch, or fall back to web search
 
 - **Gestures & Long-Press Menu**
-  - Swipe up, swipe down, swipe left, swipe right, double tap, and long press on empty space — all remappable in Settings
+  - Swipe up, swipe down, swipe left, swipe right, double tap (Sleep blackout screen or custom action), and long press on empty space — all remappable in Settings
   - App long-press menu: App Shortcuts, Add/Remove Favorites, Rename, Hide, App Info, Uninstall
 
 - **Customization & Backup**
@@ -29,10 +29,11 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
 
 ## Optional Permissions
 
-- **Notification Access**: Used locally on-device for unread dots, home previews, and now-playing music controls.
-- **Accessibility Service**: Optional, used only for double-tap to lock the screen (`GLOBAL_ACTION_LOCK_SCREEN`).
 - **Coarse Location**: Optional for automatic local weather (you can also pick any city manually).
 - **Read Calendar**: Optional for displaying your next upcoming event under the clock.
+- **Expand Status Bar / Delete Packages**: Used for swipe-down notification shade and uninstalling apps from the long-press menu.
+
+> Note: Direct-install (sideloaded) builds omit `BIND_ACCESSIBILITY_SERVICE` and `BIND_NOTIFICATION_LISTENER_SERVICE` so Google Play Protect does not block installation outside the Play Store.
 
 ## Build & Releases
 
