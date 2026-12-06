@@ -475,7 +475,6 @@ private fun ClockHeader(
         }
         ClockStyle.MINIMAL -> {
             Row(
-                verticalAlignment = Alignment.Baseline,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -485,7 +484,9 @@ private fun ClockHeader(
                         fontWeight = FontWeight.Normal
                     ),
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.clickable(onClick = onClockClick)
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .clickable(onClick = onClockClick)
                 )
                 Text(
                     text = dateText,
@@ -493,7 +494,9 @@ private fun ClockHeader(
                         fontSize = (14f * scale).sp
                     ),
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                    modifier = Modifier.clickable(onClick = onDateClick)
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .clickable(onClick = onDateClick)
                 )
             }
         }
