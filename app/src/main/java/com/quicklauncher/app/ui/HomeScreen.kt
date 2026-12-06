@@ -173,6 +173,7 @@ import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.MediaPlaybackState
 import com.quicklauncher.app.data.NotificationPreview
 import com.quicklauncher.app.data.SettingsStore
+import com.quicklauncher.app.data.StatusIconTheme
 import com.quicklauncher.app.data.StatusItemType
 import com.quicklauncher.app.data.StepsIconPreset
 import com.quicklauncher.app.data.WeatherIconPreset

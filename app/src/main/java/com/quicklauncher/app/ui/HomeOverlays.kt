@@ -1475,7 +1475,7 @@ internal fun IconPackDrawablePickerDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val installedPacks = remember(iconLoader) { iconLoader.getInstalledIconPacks() }
+    val installedPacks = remember(iconLoader) { iconLoader.detectIconPacks() }
     val initialPack = remember(selectedSpec, defaultPackPackage, installedPacks) {
         val specPkg = selectedSpec.substringBefore(':', "").takeIf { selectedSpec.contains(':') }
         specPkg?.takeIf { p -> installedPacks.any { it.packageName == p } }
