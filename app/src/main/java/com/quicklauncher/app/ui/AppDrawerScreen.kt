@@ -345,7 +345,7 @@ fun AppDrawerScreen(
             // Thumb-tracking floating letter pill
             val bubbleSizePx = with(LocalDensity.current) { 56.dp.roundToPx() }
             val bubbleOffsetX = with(LocalDensity.current) { 86.dp.roundToPx() }
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = activeLetter != null && pointerY >= 0f,
                 enter = fadeIn(tween(90)) + scaleIn(tween(110), initialScale = 0.7f),
                 exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.7f),
