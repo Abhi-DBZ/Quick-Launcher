@@ -14,7 +14,7 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
 
 - **App Drawer**
   - Alphabetical list of installed apps (auto-updates on install/uninstall, supports Work Profile)
-  - Right-edge **Niagara-style wave A–Z fast scroller** with thumb-tracking letter pill & per-letter haptic feedback
+  - Right-edge **curved wave A–Z fast scroller** with thumb-tracking letter pill & per-letter haptic feedback
   - Bottom search bar in thumb reach — press Enter on a single match to launch, evaluate math/unit conversions inline, or fall back to web search
 
 - **Gestures & Long-Press Menu**

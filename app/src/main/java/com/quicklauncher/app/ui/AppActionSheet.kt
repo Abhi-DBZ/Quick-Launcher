@@ -68,7 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Niagara-style spring-animated floating app pop-up card.
+ * Spring-animated floating app pop-up card.
  * Triggered by swiping right on a favorite app or long-pressing any app.
  */
 @Composable
@@ -164,7 +164,7 @@ fun AppActionSheet(
                         }
                     }
 
-                    // Active notification inside pop-up (Niagara-style)
+                    // Active notification inside pop-up
                     appNotif?.let { notif ->
                         Spacer(Modifier.height(10.dp))
                         Surface(

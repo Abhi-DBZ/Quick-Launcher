@@ -43,12 +43,12 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /**
- * Shared Niagara-style right-edge Alphabet Wave rail + thumb-tracking letter bubble.
+ * Shared right-edge Alphabet Wave rail + thumb-tracking letter bubble.
  * When [minimalIdle] is true (used on the Home screen), idle letters render subtly
  * and bloom into the full spring-animated bell-curve wave on touch.
  */
 @Composable
-fun BoxScope.NiagaraAlphabetWave(
+fun BoxScope.AlphabetWave(
     letters: List<Char>,
     activeLetter: Char?,
     pointerY: Float,

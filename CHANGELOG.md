@@ -1,15 +1,19 @@
 # Changelog
 
+## v0.4.1
+- Cached CI debug keystore fallback so consecutive unsigned builds keep a consistent certificate when repository signing secrets are not set
+- Cleaned up internal naming and release documentation
+
 ## v0.4.0
-- Updated app icon to **Vega Star** (Option 3: 4-point velocity star + horizontal slipstream streaks on deep midnight indigo)
-- Unified Niagara-style **right-edge Alphabet Wave** directly on the Home screen with spring-physics Gaussian bell-curve distortion and live in-place A–Z browsing
-- Redesigned app action menu into a spring-animated **floating Niagara-style pop-up card** (shows active notifications, dynamic app shortcuts, and quick actions) — triggered by swiping right on a favorite app or long-pressing any app
-- Added **Widget Stack** (`HorizontalPager` with page dots) to swipe horizontally across multiple home widgets
+- Updated app icon to **Vega Star** (4-point velocity star + horizontal slipstream streaks on deep midnight indigo)
+- Unified **right-edge Alphabet Wave** directly on the Home screen with spring-physics Gaussian bell-curve distortion and live in-place A–Z browsing
+- Redesigned app action menu into a spring-animated **floating pop-up card** (shows active notifications, dynamic app shortcuts, and quick actions) — triggered by swiping right on a favorite app or long-pressing any app
+- Added **Widget Stack** pager with page dots to swipe horizontally across multiple home widgets
 - Added floating Search button on Home screen and section letter headers in the alphabetical list
 
 ## v0.3.0
-- Restored full `NotificationListenerService` and `AccessibilityService` support for unread notification badges, inline Niagara-style home notification previews, now-playing music controls, and real double-tap screen lock
-- Added Niagara-style **wave A–Z scroller** with thumb-tracking floating letter pill and haptic ticks in the App Drawer
+- Restored full `NotificationListenerService` and `AccessibilityService` support for unread notification badges, inline home notification previews, now-playing music controls, and double-tap screen lock
+- Added curved **wave A–Z scroller** with thumb-tracking floating letter pill and haptic ticks in the App Drawer
 - Added tactile press-scale animations, interactive home drag physics, smooth category transitions, and weather condition icons
 - Redesigned **Settings** into a compact categorized menu (`Features`, `Look`, `Home & Apps`, `Gestures`, `Permissions`, `Backup & About`)
 - Added independent **Icons vs Text-only** toggles for Home screen and App Drawer (in Look settings and directly in the App Drawer header)
