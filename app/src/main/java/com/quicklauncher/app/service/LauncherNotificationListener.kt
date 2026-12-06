@@ -77,6 +77,9 @@ object NotificationStore {
         _previews.value = latestByKey.sortedByDescending { it.timestampMs }
     }
 
+    @Volatile
+    internal var listenerRef: LauncherNotificationListener? = null
+
     fun openPreview(preview: NotificationPreview): Boolean {
         val pi = contentIntents[preview.key] ?: return false
         return runCatching {
@@ -84,11 +87,25 @@ object NotificationStore {
             true
         }.getOrDefault(false)
     }
+
+    fun dismissNotification(key: String) {
+        contentIntents.remove(key)
+        val removedPkg = _previews.value.firstOrNull { it.key == key }?.packageName
+        _previews.value = _previews.value.filterNot { it.key == key }
+        if (removedPkg != null) {
+            val nextCounts = _unreadPackages.value.toMutableMap()
+            val prev = nextCounts[removedPkg] ?: 0
+            if (prev <= 1) nextCounts.remove(removedPkg) else nextCounts[removedPkg] = prev - 1
+            _unreadPackages.value = nextCounts
+        }
+        runCatching { listenerRef?.cancelNotification(key) }
+    }
 }
 
 class LauncherNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
+        NotificationStore.listenerRef = this
         syncActive()
     }
 
@@ -102,6 +119,7 @@ class LauncherNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        NotificationStore.listenerRef = null
         NotificationStore.updateFromActive(null, applicationContext)
     }
 

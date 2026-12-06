@@ -139,27 +139,36 @@ fun LazyAppIcon(
     packPackage: String,
     size: Dp,
     modifier: Modifier = Modifier,
-    monochromeTint: Boolean = false
+    monochromeTint: Boolean = false,
+    iconShape: com.quicklauncher.app.data.IconShape = com.quicklauncher.app.data.IconShape.DEFAULT
 ) {
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
     val badgeArgb = MaterialTheme.colorScheme.primary.toArgb()
     val glyphArgb = MaterialTheme.colorScheme.onPrimary.toArgb()
+    val surfaceArgb = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
 
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = if (monochromeTint) {
-            iconLoader.peekThemed(app.componentKey, packPackage, badgeArgb, glyphArgb)
+        initialValue = if (monochromeTint || iconShape != com.quicklauncher.app.data.IconShape.DEFAULT) {
+            iconLoader.peekStyled(
+                app.componentKey, packPackage, iconShape, monochromeTint, badgeArgb, glyphArgb, surfaceArgb
+            )
         } else {
             iconLoader.peek(app.componentKey, packPackage)
         },
         key1 = app.componentKey,
         key2 = packPackage,
-        key3 = "$px|$monochromeTint|$badgeArgb|$glyphArgb"
+        key3 = "$px|$monochromeTint|${iconShape.code}|$badgeArgb|$glyphArgb|$surfaceArgb"
     ) {
-        value = if (monochromeTint) {
-            iconLoader.loadThemedIcon(app, packPackage, badgeArgb, glyphArgb, px)
-        } else {
-            iconLoader.loadIcon(app, packPackage, px)
-        }
+        value = iconLoader.loadStyledIcon(
+            entry = app,
+            packPackage = packPackage,
+            shape = iconShape,
+            monochrome = monochromeTint,
+            badgeArgb = badgeArgb,
+            glyphArgb = glyphArgb,
+            surfaceArgb = surfaceArgb,
+            sizePx = px
+        )
     }
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {

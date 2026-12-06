@@ -25,6 +25,7 @@ import android.util.Xml
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.quicklauncher.app.data.AppEntry
+import com.quicklauncher.app.data.IconShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -43,15 +44,15 @@ private data class ParsedIconPack(
 )
 
 /**
- * Lazy, memory-bounded icon loader with optional ADW/Nova/Lawnchair icon pack support.
- * Icons are never decoded unless enabled in settings or requested by an action sheet.
+ * Lazy, memory-bounded icon loader with optional ADW/Nova/Lawnchair icon pack,
+ * configurable icon shape masking, and Material You monochrome badge support.
  */
 class IconLoader(private val context: Context) {
     private val pm = context.packageManager
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager = context.getSystemService(UserManager::class.java)
 
-    private val bitmapCache = LruCache<String, ImageBitmap>(180)
+    private val bitmapCache = LruCache<String, ImageBitmap>(220)
     private val packCache = ConcurrentHashMap<String, ParsedIconPack>()
 
     fun detectIconPacks(): List<IconPackInfo> {
@@ -80,8 +81,17 @@ class IconLoader(private val context: Context) {
     fun peek(componentKey: String, packPackage: String): ImageBitmap? =
         bitmapCache.get("$packPackage|$componentKey")
 
-    fun peekThemed(componentKey: String, packPackage: String, badgeArgb: Int, glyphArgb: Int): ImageBitmap? =
-        bitmapCache.get("themed:$packPackage|$badgeArgb|$glyphArgb|$componentKey")
+    fun peekStyled(
+        componentKey: String,
+        packPackage: String,
+        shape: IconShape,
+        monochrome: Boolean,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        surfaceArgb: Int
+    ): ImageBitmap? = bitmapCache.get(
+        styledCacheKey(componentKey, packPackage, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb)
+    )
 
     suspend fun loadIcon(entry: AppEntry, packPackage: String, sizePx: Int = 96): ImageBitmap? {
         val cacheKey = "$packPackage|${entry.componentKey}"
@@ -97,26 +107,52 @@ class IconLoader(private val context: Context) {
         }
     }
 
-    suspend fun loadThemedIcon(
+    suspend fun loadStyledIcon(
         entry: AppEntry,
         packPackage: String,
+        shape: IconShape,
+        monochrome: Boolean,
         badgeArgb: Int,
         glyphArgb: Int,
+        surfaceArgb: Int,
         sizePx: Int = 96
     ): ImageBitmap? {
-        val cacheKey = "themed:$packPackage|$badgeArgb|$glyphArgb|${entry.componentKey}"
+        if (!monochrome && shape == IconShape.DEFAULT) {
+            return loadIcon(entry, packPackage, sizePx)
+        }
+        val cacheKey = styledCacheKey(
+            entry.componentKey, packPackage, shape, monochrome, badgeArgb, glyphArgb, surfaceArgb
+        )
         bitmapCache.get(cacheKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
             val drawable = resolvePackDrawable(entry, packPackage) ?: resolveSystemDrawable(entry)
             val bmp = drawable?.let {
-                themedDrawableToBitmap(it, badgeArgb, glyphArgb, sizePx).asImageBitmap()
+                if (monochrome) {
+                    themedDrawableToBitmap(it, badgeArgb, glyphArgb, shape, sizePx)
+                } else {
+                    shapedDrawableToBitmap(it, surfaceArgb, shape, sizePx)
+                }.asImageBitmap()
             }
             if (bmp != null) {
                 bitmapCache.put(cacheKey, bmp)
             }
             bmp
         }
+    }
+
+    private fun styledCacheKey(
+        componentKey: String,
+        packPackage: String,
+        shape: IconShape,
+        monochrome: Boolean,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        surfaceArgb: Int
+    ): String = if (monochrome) {
+        "styled:mono:${shape.code}|$packPackage|$badgeArgb|$glyphArgb|$componentKey"
+    } else {
+        "styled:${shape.code}|$packPackage|$surfaceArgb|$componentKey"
     }
 
     fun clearCache() {
@@ -202,22 +238,61 @@ class IconLoader(private val context: Context) {
         return bmp
     }
 
-    private fun themedDrawableToBitmap(
+    private fun buildShapePath(shape: IconShape, target: Int): android.graphics.Path {
+        val f = target.toFloat()
+        val rect = RectF(0f, 0f, f, f)
+        return android.graphics.Path().apply {
+            when (shape) {
+                IconShape.CIRCLE -> addCircle(f / 2f, f / 2f, f / 2f, android.graphics.Path.Direction.CW)
+                IconShape.SQUIRCLE, IconShape.DEFAULT -> addRoundRect(rect, f * 0.28f, f * 0.28f, android.graphics.Path.Direction.CW)
+                IconShape.SQUARE -> addRoundRect(rect, f * 0.10f, f * 0.10f, android.graphics.Path.Direction.CW)
+                IconShape.TEARDROP -> {
+                    val r = f * 0.5f
+                    val sharp = f * 0.14f
+                    addRoundRect(
+                        rect,
+                        floatArrayOf(r, r, r, r, sharp, sharp, r, r),
+                        android.graphics.Path.Direction.CW
+                    )
+                }
+            }
+        }
+    }
+
+    private fun shapedDrawableToBitmap(
         drawable: Drawable,
-        badgeArgb: Int,
-        glyphArgb: Int,
+        surfaceArgb: Int,
+        shape: IconShape,
         sizePx: Int
     ): Bitmap {
         val target = sizePx.coerceIn(32, 192)
         val bmp = Bitmap.createBitmap(target, target, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val corner = target * 0.28f
         val rect = RectF(0f, 0f, target.toFloat(), target.toFloat())
-        val clipPath = android.graphics.Path().apply {
-            addRoundRect(rect, corner, corner, android.graphics.Path.Direction.CW)
-        }
         canvas.save()
-        canvas.clipPath(clipPath)
+        canvas.clipPath(buildShapePath(shape, target))
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = surfaceArgb }
+        canvas.drawRect(rect, bgPaint)
+        val pad = if (drawable is AdaptiveIconDrawable) 0 else (target * 0.12f).toInt()
+        drawable.setBounds(pad, pad, target - pad, target - pad)
+        drawable.draw(canvas)
+        canvas.restore()
+        return bmp
+    }
+
+    private fun themedDrawableToBitmap(
+        drawable: Drawable,
+        badgeArgb: Int,
+        glyphArgb: Int,
+        shape: IconShape,
+        sizePx: Int
+    ): Bitmap {
+        val target = sizePx.coerceIn(32, 192)
+        val bmp = Bitmap.createBitmap(target, target, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, target.toFloat(), target.toFloat())
+        canvas.save()
+        canvas.clipPath(buildShapePath(shape, target))
 
         val monochromeLayer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && drawable is AdaptiveIconDrawable) {
             drawable.monochrome

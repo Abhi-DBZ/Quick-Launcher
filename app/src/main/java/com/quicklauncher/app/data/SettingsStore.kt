@@ -55,13 +55,20 @@ class SettingsStore(context: Context) {
     private val _showNotificationPreview = MutableStateFlow(prefs.getBoolean(KEY_NOTIF_PREVIEW, true))
     private val _notificationPreviewApps = MutableStateFlow(readStringSet(KEY_NOTIF_PREVIEW_APPS))
 
-    private val _widgetPosition = MutableStateFlow(WidgetPosition.fromCode(prefs.getInt(KEY_WIDGET_POS, 1)))
+    private val _widgetPosition = MutableStateFlow(WidgetPosition.fromCode(prefs.getInt(KEY_WIDGET_POS, WidgetPosition.TOP_ABOVE_CLOCK.code)))
     private val _stackWidgets = MutableStateFlow(prefs.getBoolean(KEY_STACK_WIDGETS, true))
     private val _showHomeAlphabetWave = MutableStateFlow(prefs.getBoolean(KEY_HOME_WAVE, true))
     private val _hideStatusBar = MutableStateFlow(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
     private val _homeButtonStyle = MutableStateFlow(HomeButtonStyle.fromCode(prefs.getInt(KEY_HOME_BUTTON_STYLE, HomeButtonStyle.TONAL.code)))
     private val _homeButtonIcon = MutableStateFlow(HomeButtonIcon.fromCode(prefs.getInt(KEY_HOME_BUTTON_ICON, HomeButtonIcon.MATCH_ACTION.code)))
     private val _monochromeAppIcons = MutableStateFlow(prefs.getBoolean(KEY_MONO_APP_ICONS, false))
+    private val _iconShape = MutableStateFlow(IconShape.fromCode(prefs.getInt(KEY_ICON_SHAPE, IconShape.DEFAULT.code)))
+    private val _iconSizeDp = MutableStateFlow(prefs.getInt(KEY_ICON_SIZE_DP, 28).coerceIn(20, 44))
+    private val _headerPosition = MutableStateFlow(HomeHeaderPosition.fromCode(prefs.getInt(KEY_HEADER_POS, HomeHeaderPosition.ABOVE_APPS.code)))
+    private val _weatherColorIcon = MutableStateFlow(prefs.getBoolean(KEY_WEATHER_COLOR_ICON, true))
+    private val _showBatteryInfo = MutableStateFlow(prefs.getBoolean(KEY_SHOW_BATTERY, true))
+    private val _showStepsInfo = MutableStateFlow(prefs.getBoolean(KEY_SHOW_STEPS, false))
+    private val _folders = MutableStateFlow(readFolders())
     private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     private val _widgets = MutableStateFlow(readWidgets())
     private val _gestures = MutableStateFlow(readGestures())
@@ -104,9 +111,43 @@ class SettingsStore(context: Context) {
     val homeButtonStyle: StateFlow<HomeButtonStyle> = _homeButtonStyle
     val homeButtonIcon: StateFlow<HomeButtonIcon> = _homeButtonIcon
     val monochromeAppIcons: StateFlow<Boolean> = _monochromeAppIcons
+    val iconShape: StateFlow<IconShape> = _iconShape
+    val iconSizeDp: StateFlow<Int> = _iconSizeDp
+    val headerPosition: StateFlow<HomeHeaderPosition> = _headerPosition
+    val weatherColorIcon: StateFlow<Boolean> = _weatherColorIcon
+    val showBatteryInfo: StateFlow<Boolean> = _showBatteryInfo
+    val showStepsInfo: StateFlow<Boolean> = _showStepsInfo
+    val folders: StateFlow<List<HomeFolder>> = _folders
     val onboardingDone: StateFlow<Boolean> = _onboardingDone
     val widgets: StateFlow<List<WidgetEntry>> = _widgets
     val gestures: StateFlow<Map<GestureTrigger, GestureBinding>> = _gestures
+
+    init {
+        migrateGestureDefaultsV2()
+    }
+
+    private fun migrateGestureDefaultsV2() {
+        if (prefs.getBoolean(KEY_GESTURES_V2_MIGRATED, false)) return
+        val next = _gestures.value.toMutableMap()
+        var changed = false
+        if (next[GestureTrigger.SWIPE_UP]?.action == GestureActionType.APP_DRAWER) {
+            next[GestureTrigger.SWIPE_UP] = GestureBinding(GestureActionType.SEARCH)
+            changed = true
+        }
+        if (next[GestureTrigger.SWIPE_LEFT]?.action == GestureActionType.NONE) {
+            next[GestureTrigger.SWIPE_LEFT] = GestureBinding(GestureActionType.APP_DRAWER)
+            changed = true
+        }
+        if (next[GestureTrigger.LONG_PRESS]?.action == GestureActionType.SETTINGS) {
+            next[GestureTrigger.LONG_PRESS] = GestureBinding(GestureActionType.HOME_MENU)
+            changed = true
+        }
+        if (changed) {
+            _gestures.value = next
+            writeGestures(next)
+        }
+        prefs.edit().putBoolean(KEY_GESTURES_V2_MIGRATED, true).apply()
+    }
 
     var favoritesInitialized: Boolean
         get() = prefs.getBoolean(KEY_FAVORITES_INIT, false)
@@ -339,6 +380,97 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_MONO_APP_ICONS, enabled).apply()
     }
 
+    fun setIconShape(shape: IconShape) {
+        _iconShape.value = shape
+        prefs.edit().putInt(KEY_ICON_SHAPE, shape.code).apply()
+    }
+
+    fun setIconSizeDp(sizeDp: Int) {
+        val clamped = sizeDp.coerceIn(20, 44)
+        _iconSizeDp.value = clamped
+        prefs.edit().putInt(KEY_ICON_SIZE_DP, clamped).apply()
+    }
+
+    fun setHeaderPosition(position: HomeHeaderPosition) {
+        _headerPosition.value = position
+        prefs.edit().putInt(KEY_HEADER_POS, position.code).apply()
+    }
+
+    fun setWeatherColorIcon(enabled: Boolean) {
+        _weatherColorIcon.value = enabled
+        prefs.edit().putBoolean(KEY_WEATHER_COLOR_ICON, enabled).apply()
+    }
+
+    fun setShowBatteryInfo(enabled: Boolean) {
+        _showBatteryInfo.value = enabled
+        prefs.edit().putBoolean(KEY_SHOW_BATTERY, enabled).apply()
+    }
+
+    fun setShowStepsInfo(enabled: Boolean) {
+        _showStepsInfo.value = enabled
+        prefs.edit().putBoolean(KEY_SHOW_STEPS, enabled).apply()
+    }
+
+    fun getOrUpdateStepBaseline(dateKey: String, sensorTotal: Int): Int {
+        val savedDate = prefs.getString(KEY_STEP_DATE, "") ?: ""
+        val savedBaseline = prefs.getInt(KEY_STEP_BASELINE, -1)
+        if (savedDate == dateKey && savedBaseline in 0..sensorTotal) {
+            return savedBaseline
+        }
+        prefs.edit()
+            .putString(KEY_STEP_DATE, dateKey)
+            .putInt(KEY_STEP_BASELINE, sensorTotal)
+            .apply()
+        return sensorTotal
+    }
+
+    fun createFolder(
+        name: String,
+        initialAppKeys: List<String> = emptyList(),
+        pinToHome: Boolean = true
+    ): HomeFolder {
+        val cleanName = name.trim().ifEmpty { "Folder" }
+        val folder = HomeFolder(
+            id = "f_${System.currentTimeMillis()}_${(_folders.value.size + 1)}",
+            name = cleanName,
+            appKeys = initialAppKeys.distinct()
+        )
+        val next = _folders.value + folder
+        _folders.value = next
+        writeFolders(next)
+        if (pinToHome) {
+            setFavorites(_favorites.value + folder.favoriteToken)
+        }
+        return folder
+    }
+
+    fun updateFolder(updated: HomeFolder) {
+        val clean = updated.copy(
+            name = updated.name.trim().ifEmpty { "Folder" },
+            appKeys = updated.appKeys.distinct(),
+            shortcuts = updated.shortcuts.distinctBy { "${it.packageName}:${it.shortcutId}:${it.userSerialNumber}" }
+        )
+        val next = _folders.value.map { if (it.id == clean.id) clean else it }
+        _folders.value = next
+        writeFolders(next)
+    }
+
+    fun addAppToFolder(folderId: String, componentKey: String) {
+        val existing = _folders.value.firstOrNull { it.id == folderId } ?: return
+        if (existing.appKeys.contains(componentKey)) return
+        updateFolder(existing.copy(appKeys = existing.appKeys + componentKey))
+    }
+
+    fun deleteFolder(folderId: String) {
+        val token = HomeFolder.FOLDER_PREFIX + folderId
+        val nextFolders = _folders.value.filterNot { it.id == folderId }
+        _folders.value = nextFolders
+        writeFolders(nextFolders)
+        if (_favorites.value.contains(token)) {
+            setFavorites(_favorites.value - token)
+        }
+    }
+
     fun setOnboardingDone(done: Boolean) {
         _onboardingDone.value = done
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
@@ -376,6 +508,16 @@ class SettingsStore(context: Context) {
         val prefix = "$packageName/"
         val nextFavs = _favorites.value.filterNot { it.startsWith(prefix) }
         if (nextFavs.size != _favorites.value.size) setFavorites(nextFavs)
+        val nextFolders = _folders.value.map { folder ->
+            folder.copy(
+                appKeys = folder.appKeys.filterNot { it.startsWith(prefix) },
+                shortcuts = folder.shortcuts.filterNot { it.packageName == packageName }
+            )
+        }
+        if (nextFolders != _folders.value) {
+            _folders.value = nextFolders
+            writeFolders(nextFolders)
+        }
     }
 
     fun exportToJson(): String = exportSettingsToJson(
@@ -390,13 +532,17 @@ class SettingsStore(context: Context) {
         textAlign = _textAlign.value,
         clockStyle = _clockStyle.value,
         clockFormatMode = _clockFormatMode.value,
+        headerPosition = _headerPosition.value,
         maxFavorites = _maxFavorites.value,
         favorites = _favorites.value,
+        folders = _folders.value,
         hiddenApps = _hiddenApps.value,
         renamedApps = _renamedApps.value,
         showHomeIcons = _showHomeIcons.value,
         showDrawerIcons = _showDrawerIcons.value,
         monochromeAppIcons = _monochromeAppIcons.value,
+        iconShape = _iconShape.value,
+        iconSizeDp = _iconSizeDp.value,
         iconPackPackage = _iconPackPackage.value,
         homeButtonStyle = _homeButtonStyle.value,
         homeButtonIcon = _homeButtonIcon.value,
@@ -408,6 +554,9 @@ class SettingsStore(context: Context) {
         weatherLat = _weatherLat.value,
         weatherLon = _weatherLon.value,
         weatherRefreshMinutes = _weatherRefreshMinutes.value,
+        weatherColorIcon = _weatherColorIcon.value,
+        showBatteryInfo = _showBatteryInfo.value,
+        showStepsInfo = _showStepsInfo.value,
         showCalendarEvent = _showCalendarEvent.value,
         showMusicControls = _showMusicControls.value,
         showNotificationBadges = _showNotificationBadges.value,
@@ -434,8 +583,11 @@ class SettingsStore(context: Context) {
         setTextAlign(parsed.textAlign)
         setClockStyle(parsed.clockStyle)
         setClockFormatMode(parsed.clockFormatMode)
+        setHeaderPosition(parsed.headerPosition)
         setMaxFavorites(parsed.maxFavorites)
         setFavorites(parsed.favorites)
+        _folders.value = parsed.folders
+        writeFolders(parsed.folders)
         favoritesInitialized = true
         _hiddenApps.value = parsed.hiddenApps
         writeStringSet(KEY_HIDDEN_APPS, parsed.hiddenApps)
@@ -444,6 +596,8 @@ class SettingsStore(context: Context) {
         setShowHomeIcons(parsed.showHomeIcons)
         setShowDrawerIcons(parsed.showDrawerIcons)
         setMonochromeAppIcons(parsed.monochromeAppIcons)
+        setIconShape(parsed.iconShape)
+        setIconSizeDp(parsed.iconSizeDp)
         setIconPackPackage(parsed.iconPackPackage)
         setHomeButtonStyle(parsed.homeButtonStyle)
         setHomeButtonIcon(parsed.homeButtonIcon)
@@ -453,6 +607,9 @@ class SettingsStore(context: Context) {
         setWeatherUseGps(parsed.weatherUseGps)
         setWeatherLocation(parsed.weatherCityName, parsed.weatherLat, parsed.weatherLon)
         setWeatherRefreshMinutes(parsed.weatherRefreshMinutes)
+        setWeatherColorIcon(parsed.weatherColorIcon)
+        setShowBatteryInfo(parsed.showBatteryInfo)
+        setShowStepsInfo(parsed.showStepsInfo)
         setShowCalendarEvent(parsed.showCalendarEvent)
         setShowMusicControls(parsed.showMusicControls)
         setShowNotificationBadges(parsed.showNotificationBadges)
@@ -536,6 +693,15 @@ class SettingsStore(context: Context) {
         return defaults
     }
 
+    private fun readFolders(): List<HomeFolder> {
+        val raw = prefs.getString(KEY_FOLDERS, null) ?: return emptyList()
+        return runCatching { parseFoldersJsonArray(JSONArray(raw)) }.getOrDefault(emptyList())
+    }
+
+    private fun writeFolders(list: List<HomeFolder>) {
+        prefs.edit().putString(KEY_FOLDERS, foldersToJsonArray(list).toString()).apply()
+    }
+
     private fun writeGestures(map: Map<GestureTrigger, GestureBinding>) {
         val obj = JSONObject()
         map.forEach { (trigger, binding) ->
@@ -565,15 +731,19 @@ class SettingsStore(context: Context) {
         private const val KEY_TEXT_ALIGN = "text_align"
         private const val KEY_CLOCK_STYLE = "clock_style"
         private const val KEY_CLOCK_FORMAT = "clock_format"
+        private const val KEY_HEADER_POS = "header_position"
         private const val KEY_MAX_FAVORITES = "max_favorites"
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_FAVORITES_INIT = "favorites_init"
+        private const val KEY_FOLDERS = "home_folders"
         private const val KEY_HIDDEN_APPS = "hidden_apps"
         private const val KEY_RENAMED_APPS = "renamed_apps"
         private const val KEY_SHOW_ICONS = "show_icons"
         private const val KEY_SHOW_HOME_ICONS = "show_home_icons"
         private const val KEY_SHOW_DRAWER_ICONS = "show_drawer_icons"
         private const val KEY_ICON_PACK = "icon_pack"
+        private const val KEY_ICON_SHAPE = "icon_shape"
+        private const val KEY_ICON_SIZE_DP = "icon_size_dp"
         private const val KEY_AUTO_KEYBOARD = "auto_keyboard_drawer"
         private const val KEY_SHOW_WEATHER = "show_weather"
         private const val KEY_WEATHER_FAHRENHEIT = "weather_fahrenheit"
@@ -582,6 +752,11 @@ class SettingsStore(context: Context) {
         private const val KEY_WEATHER_LAT = "weather_lat"
         private const val KEY_WEATHER_LON = "weather_lon"
         private const val KEY_WEATHER_INTERVAL = "weather_interval"
+        private const val KEY_WEATHER_COLOR_ICON = "weather_color_icon"
+        private const val KEY_SHOW_BATTERY = "show_battery_info"
+        private const val KEY_SHOW_STEPS = "show_steps_info"
+        private const val KEY_STEP_DATE = "step_date"
+        private const val KEY_STEP_BASELINE = "step_baseline"
         private const val KEY_SHOW_CALENDAR = "show_calendar"
         private const val KEY_SHOW_MUSIC = "show_music"
         private const val KEY_NOTIF_BADGES = "notif_badges"
@@ -597,14 +772,15 @@ class SettingsStore(context: Context) {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_WIDGETS = "widgets"
         private const val KEY_GESTURES = "gestures"
+        private const val KEY_GESTURES_V2_MIGRATED = "gestures_v2_migrated"
 
         fun defaultGestures(): Map<GestureTrigger, GestureBinding> = mapOf(
-            GestureTrigger.SWIPE_UP to GestureBinding(GestureActionType.APP_DRAWER),
+            GestureTrigger.SWIPE_UP to GestureBinding(GestureActionType.SEARCH),
             GestureTrigger.SWIPE_DOWN to GestureBinding(GestureActionType.NOTIFICATIONS),
-            GestureTrigger.SWIPE_LEFT to GestureBinding(GestureActionType.NONE),
+            GestureTrigger.SWIPE_LEFT to GestureBinding(GestureActionType.APP_DRAWER),
             GestureTrigger.SWIPE_RIGHT to GestureBinding(GestureActionType.NONE),
             GestureTrigger.DOUBLE_TAP to GestureBinding(GestureActionType.LOCK_SCREEN),
-            GestureTrigger.LONG_PRESS to GestureBinding(GestureActionType.SETTINGS),
+            GestureTrigger.LONG_PRESS to GestureBinding(GestureActionType.HOME_MENU),
             GestureTrigger.BUTTON_TAP to GestureBinding(GestureActionType.SEARCH),
             GestureTrigger.BUTTON_DOUBLE_TAP to GestureBinding(GestureActionType.SETTINGS),
             GestureTrigger.BUTTON_SWIPE_UP to GestureBinding(GestureActionType.APP_DRAWER),
@@ -612,6 +788,52 @@ class SettingsStore(context: Context) {
         )
     }
 }
+
+private fun foldersToJsonArray(list: List<HomeFolder>): JSONArray {
+    val arr = JSONArray()
+    list.forEach { folder ->
+        val obj = JSONObject()
+            .put("id", folder.id)
+            .put("name", folder.name)
+            .put("appKeys", JSONArray(folder.appKeys))
+        val scArr = JSONArray()
+        folder.shortcuts.forEach { sc ->
+            scArr.put(
+                JSONObject()
+                    .put("pkg", sc.packageName)
+                    .put("id", sc.shortcutId)
+                    .put("label", sc.label)
+                    .put("user", sc.userSerialNumber)
+            )
+        }
+        obj.put("shortcuts", scArr)
+        arr.put(obj)
+    }
+    return arr
+}
+
+private fun parseFoldersJsonArray(arr: JSONArray): List<HomeFolder> =
+    List(arr.length()) { i ->
+        val o = arr.getJSONObject(i)
+        val keysArr = o.optJSONArray("appKeys") ?: JSONArray()
+        val appKeys = List(keysArr.length()) { keysArr.getString(it) }
+        val scArr = o.optJSONArray("shortcuts") ?: JSONArray()
+        val shortcuts = List(scArr.length()) { j ->
+            val s = scArr.getJSONObject(j)
+            FolderShortcutRef(
+                packageName = s.getString("pkg"),
+                shortcutId = s.getString("id"),
+                label = s.getString("label"),
+                userSerialNumber = s.optLong("user", 0L)
+            )
+        }
+        HomeFolder(
+            id = o.getString("id"),
+            name = o.getString("name"),
+            appKeys = appKeys,
+            shortcuts = shortcuts
+        )
+    }
 
 data class SettingsSnapshot(
     val themeMode: ThemeMode,
@@ -625,13 +847,17 @@ data class SettingsSnapshot(
     val textAlign: HomeTextAlign,
     val clockStyle: ClockStyle,
     val clockFormatMode: Int,
+    val headerPosition: HomeHeaderPosition = HomeHeaderPosition.ABOVE_APPS,
     val maxFavorites: Int,
     val favorites: List<String>,
+    val folders: List<HomeFolder> = emptyList(),
     val hiddenApps: Set<String>,
     val renamedApps: Map<String, String>,
     val showHomeIcons: Boolean,
     val showDrawerIcons: Boolean,
     val monochromeAppIcons: Boolean = false,
+    val iconShape: IconShape = IconShape.DEFAULT,
+    val iconSizeDp: Int = 28,
     val iconPackPackage: String,
     val homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
     val homeButtonIcon: HomeButtonIcon = HomeButtonIcon.MATCH_ACTION,
@@ -643,6 +869,9 @@ data class SettingsSnapshot(
     val weatherLat: Double,
     val weatherLon: Double,
     val weatherRefreshMinutes: Int,
+    val weatherColorIcon: Boolean = true,
+    val showBatteryInfo: Boolean = true,
+    val showStepsInfo: Boolean = false,
     val showCalendarEvent: Boolean,
     val showMusicControls: Boolean,
     val showNotificationBadges: Boolean,
@@ -664,13 +893,17 @@ fun exportSettingsToJson(
     textAlign: HomeTextAlign,
     clockStyle: ClockStyle,
     clockFormatMode: Int,
+    headerPosition: HomeHeaderPosition = HomeHeaderPosition.ABOVE_APPS,
     maxFavorites: Int,
     favorites: List<String>,
+    folders: List<HomeFolder> = emptyList(),
     hiddenApps: Set<String>,
     renamedApps: Map<String, String>,
     showHomeIcons: Boolean,
     showDrawerIcons: Boolean,
     monochromeAppIcons: Boolean = false,
+    iconShape: IconShape = IconShape.DEFAULT,
+    iconSizeDp: Int = 28,
     iconPackPackage: String,
     homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
     homeButtonIcon: HomeButtonIcon = HomeButtonIcon.MATCH_ACTION,
@@ -682,6 +915,9 @@ fun exportSettingsToJson(
     weatherLat: Double,
     weatherLon: Double,
     weatherRefreshMinutes: Int,
+    weatherColorIcon: Boolean = true,
+    showBatteryInfo: Boolean = true,
+    showStepsInfo: Boolean = false,
     showCalendarEvent: Boolean,
     showMusicControls: Boolean,
     showNotificationBadges: Boolean,
@@ -691,7 +927,7 @@ fun exportSettingsToJson(
     gestures: Map<GestureTrigger, GestureBinding>
 ): String {
     val root = JSONObject()
-    root.put("backupVersion", 2)
+    root.put("backupVersion", 3)
     root.put("themeMode", themeMode.code)
     root.put("dynamicColor", dynamicColor)
     root.put("seedColor", seedColor)
@@ -703,13 +939,17 @@ fun exportSettingsToJson(
     root.put("textAlign", textAlign.code)
     root.put("clockStyle", clockStyle.code)
     root.put("clockFormatMode", clockFormatMode)
+    root.put("headerPosition", headerPosition.code)
     root.put("maxFavorites", maxFavorites)
     root.put("favorites", JSONArray(favorites))
+    root.put("folders", foldersToJsonArray(folders))
     root.put("hiddenApps", JSONArray(hiddenApps.toList()))
     root.put("renamedApps", JSONObject(renamedApps))
     root.put("showHomeIcons", showHomeIcons)
     root.put("showDrawerIcons", showDrawerIcons)
     root.put("monochromeAppIcons", monochromeAppIcons)
+    root.put("iconShape", iconShape.code)
+    root.put("iconSizeDp", iconSizeDp)
     root.put("iconPackPackage", iconPackPackage)
     root.put("homeButtonStyle", homeButtonStyle.code)
     root.put("homeButtonIcon", homeButtonIcon.code)
@@ -723,6 +963,9 @@ fun exportSettingsToJson(
         root.put("weatherLon", weatherLon)
     }
     root.put("weatherRefreshMinutes", weatherRefreshMinutes)
+    root.put("weatherColorIcon", weatherColorIcon)
+    root.put("showBatteryInfo", showBatteryInfo)
+    root.put("showStepsInfo", showStepsInfo)
     root.put("showCalendarEvent", showCalendarEvent)
     root.put("showMusicControls", showMusicControls)
     root.put("showNotificationBadges", showNotificationBadges)
@@ -743,6 +986,8 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
     val root = JSONObject(jsonText)
     val favArr = root.optJSONArray("favorites") ?: JSONArray()
     val favorites = List(favArr.length()) { favArr.getString(it) }
+    val foldersArr = root.optJSONArray("folders") ?: JSONArray()
+    val folders = runCatching { parseFoldersJsonArray(foldersArr) }.getOrDefault(emptyList())
     val hiddenArr = root.optJSONArray("hiddenApps") ?: JSONArray()
     val hiddenApps = (0 until hiddenArr.length()).map { hiddenArr.getString(it) }.toSet()
     val renamedObj = root.optJSONObject("renamedApps") ?: JSONObject()
@@ -777,13 +1022,17 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         textAlign = HomeTextAlign.fromCode(root.optInt("textAlign", 0)),
         clockStyle = ClockStyle.fromCode(root.optInt("clockStyle", 0)),
         clockFormatMode = root.optInt("clockFormatMode", SettingsStore.CLOCK_FORMAT_SYSTEM),
+        headerPosition = HomeHeaderPosition.fromCode(root.optInt("headerPosition", HomeHeaderPosition.ABOVE_APPS.code)),
         maxFavorites = root.optInt("maxFavorites", 7).coerceIn(1, 12),
         favorites = favorites,
+        folders = folders,
         hiddenApps = hiddenApps,
         renamedApps = renamedApps,
         showHomeIcons = if (root.has("showHomeIcons")) root.optBoolean("showHomeIcons", false) else legacyIcons,
         showDrawerIcons = if (root.has("showDrawerIcons")) root.optBoolean("showDrawerIcons", false) else legacyIcons,
         monochromeAppIcons = root.optBoolean("monochromeAppIcons", false),
+        iconShape = IconShape.fromCode(root.optInt("iconShape", IconShape.DEFAULT.code)),
+        iconSizeDp = root.optInt("iconSizeDp", 28).coerceIn(20, 44),
         iconPackPackage = root.optString("iconPackPackage", ""),
         homeButtonStyle = HomeButtonStyle.fromCode(root.optInt("homeButtonStyle", HomeButtonStyle.TONAL.code)),
         homeButtonIcon = HomeButtonIcon.fromCode(root.optInt("homeButtonIcon", HomeButtonIcon.MATCH_ACTION.code)),
@@ -795,12 +1044,15 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         weatherLat = if (root.has("weatherLat")) root.getDouble("weatherLat") else Double.NaN,
         weatherLon = if (root.has("weatherLon")) root.getDouble("weatherLon") else Double.NaN,
         weatherRefreshMinutes = if (root.optInt("weatherRefreshMinutes", 30) >= 60) 60 else 30,
+        weatherColorIcon = root.optBoolean("weatherColorIcon", true),
+        showBatteryInfo = root.optBoolean("showBatteryInfo", true),
+        showStepsInfo = root.optBoolean("showStepsInfo", false),
         showCalendarEvent = root.optBoolean("showCalendarEvent", false),
         showMusicControls = root.optBoolean("showMusicControls", false),
         showNotificationBadges = root.optBoolean("showNotificationBadges", true),
         showNotificationPreview = root.optBoolean("showNotificationPreview", true),
         notificationPreviewApps = notifApps,
-        widgetPosition = WidgetPosition.fromCode(root.optInt("widgetPosition", 1)),
+        widgetPosition = WidgetPosition.fromCode(root.optInt("widgetPosition", WidgetPosition.TOP_ABOVE_CLOCK.code)),
         gestures = gesturesMap
     )
 }.getOrNull()

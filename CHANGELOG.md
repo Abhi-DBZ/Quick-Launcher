@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.9.0
+- **Lower Clock & Info Strip + Top Widget Space**: clock & status block now sits cleanly above your favorites (switchable between **Above favorites** and **Top of screen**), leaving the upper canvas open for **Home Widgets** (`Top of screen` placement + quick `+` widget slot)
+- **Battery % & Daily Steps + Weather Icons**: compact Battery % / charging indicator and optional **Daily Steps** counter (`ACTIVITY_RECOGNITION`) below the clock, plus toggleable **Color** vs **Monochrome** weather icons
+- **Home Folders & Dynamic Shortcuts**: group multiple apps and app shortcuts into folders pinned directly on Home with 2×2 preview icons and spring-animated folder popups
+- **Expandable Dismissible Home Notifications**: unread favorite notifications now expand inline beneath the app row with spring animation and an instant **Dismiss (`×`)** button
+- **Icon Packs, Shapes & Sizing (`Settings → Look`)**: apply custom icon packs with selectable **Icon Shapes** (`Original`, `Circle`, `Squircle`, `Rounded Square`, `Teardrop`), resizable icon size (`20–44 dp`), theme-tinted monochrome badges, and a live preview strip
+- **Anchored & Spring-Animated App Pop-Up**: long-pressing or swiping right on an app now springs open anchored right next to that app row with **App Shortcuts collapsed by default** until expanded
+- **Cleaner Controls, Bigger Floating Search & Top Drawer Search**:
+  - Removed the Home screen gear icon; **long-press empty Home space** opens an animated Home Customize Menu (Settings, Look, Features, Add Widget, Create Folder)
+  - Default **Swipe Left** opens the **App Drawer**; **Swipe Up** opens **App Search**
+  - Enlarged & lifted the bottom-right floating circle (`58.dp`), with **long-press on the Home button** opening direct tap/double-tap/swipe-up/swipe-down customization
+  - App Drawer search bar now expands & docks cleanly at the **top** when typing (with calculator results right underneath)
+  - Added a **Search settings…** bar in **Settings** and categorized Look/Icons sections
+- **Seamless In-App Updates**: signed with the persistent repository signing certificate (`ci/debug-signing.p12`, identical to `v0.8.0`), so future updates install directly over `v0.8.0+` without uninstalling
+
 ## v0.8.0
 - Fixed **In-App Updates** signature mismatch permanently by signing CI releases with a persistent fallback keystore (`ci/debug-signing.p12`, overridden if private `ANDROID_KEYSTORE_BASE64` secrets are set)
 - Cleaner **App Drawer**: removed the bulky `"← All apps"` top bar so section letters (`A`, `B`, `C`…) and `28.dp` icons start cleanly from the top, with a discreet top-right `Icons/Text` toggle and the **bottom-right floating circular search button**

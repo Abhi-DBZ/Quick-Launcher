@@ -347,14 +347,14 @@ private fun GesturesGuidePage() {
         Spacer(Modifier.height(10.dp))
         HighlightPill(
             icon = Icons.Rounded.TouchApp,
-            title = "Swipe up / down / left / right",
-            subtitle = "Up: Search & drawer · Down: Notifications · Left/Right: Quick apps"
+            title = "Swipe gestures & floating button",
+            subtitle = "Swipe up: App search · Left: App drawer · Down: Notifications"
         )
         Spacer(Modifier.height(10.dp))
         HighlightPill(
             icon = Icons.Rounded.Bolt,
-            title = "Double tap / Long press empty space",
-            subtitle = "Double tap: Lock screen · Long press: Open Settings"
+            title = "Long-press & customize",
+            subtitle = "Long-press Home for Settings/Widgets/Folders · Long-press search circle for actions"
         )
     }
 }

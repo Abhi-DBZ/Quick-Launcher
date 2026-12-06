@@ -1,9 +1,17 @@
 package com.quicklauncher.app.ui
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.BatteryManager
+import android.os.Build
 import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
@@ -62,9 +70,14 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
@@ -78,6 +91,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +102,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,11 +111,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +135,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.quicklauncher.app.core.AppFilter
 import com.quicklauncher.app.core.CalendarRepository
 import com.quicklauncher.app.core.IconLoader
@@ -132,7 +151,10 @@ import com.quicklauncher.app.data.GestureBinding
 import com.quicklauncher.app.data.GestureTrigger
 import com.quicklauncher.app.data.HomeButtonIcon
 import com.quicklauncher.app.data.HomeButtonStyle
+import com.quicklauncher.app.data.HomeFolder
+import com.quicklauncher.app.data.HomeHeaderPosition
 import com.quicklauncher.app.data.HomeTextAlign
+import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.MediaPlaybackState
 import com.quicklauncher.app.data.NotificationPreview
 import com.quicklauncher.app.data.SettingsStore
@@ -141,11 +163,19 @@ import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.service.NotificationStore
 import com.quicklauncher.app.widget.AppWidgetHelper
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private sealed interface HomeListItem {
+    data class AppItem(val app: AppEntry) : HomeListItem
+    data class FolderItem(val folder: HomeFolder) : HomeListItem
+}
+
+private data class BatteryStatus(val percent: Int, val isCharging: Boolean)
 
 @Composable
 fun HomeScreen(
@@ -162,10 +192,13 @@ fun HomeScreen(
     onBrowsingAlphabetChange: (Boolean) -> Unit,
     onRequestDefaultHome: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
-    onAppPopup: (AppEntry) -> Unit,
+    onAppPopup: (AppEntry, Float?) -> Unit,
+    onOpenFolder: (HomeFolder) -> Unit,
+    onEditFolder: (HomeFolder) -> Unit,
+    onCustomizeFloatingButton: () -> Unit,
+    onManageWidgets: () -> Unit,
     onGesture: (GestureTrigger) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenWeatherSettings: () -> Unit,
     onRefreshWeather: () -> Unit
 ) {
@@ -177,14 +210,20 @@ fun HomeScreen(
 
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
+    val headerPosition by settings.headerPosition.collectAsState()
     val textSize by settings.textSize.collectAsState()
     val textAlign by settings.textAlign.collectAsState()
     val showIcons by settings.showHomeIcons.collectAsState()
     val showDrawerIcons by settings.showDrawerIcons.collectAsState()
     val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
+    val iconShape by settings.iconShape.collectAsState()
+    val iconSizeDp by settings.iconSizeDp.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val showWeather by settings.showWeather.collectAsState()
     val weatherFahrenheit by settings.weatherUseFahrenheit.collectAsState()
+    val weatherColorIcon by settings.weatherColorIcon.collectAsState()
+    val showBatteryInfo by settings.showBatteryInfo.collectAsState()
+    val showStepsInfo by settings.showStepsInfo.collectAsState()
     val showCalendar by settings.showCalendarEvent.collectAsState()
     val showMusic by settings.showMusicControls.collectAsState()
     val showBadges by settings.showNotificationBadges.collectAsState()
@@ -197,6 +236,9 @@ fun HomeScreen(
     val gestures by settings.gestures.collectAsState()
     val homeButtonStyle by settings.homeButtonStyle.collectAsState()
     val homeButtonIcon by settings.homeButtonIcon.collectAsState()
+    val favoriteTokens by settings.favorites.collectAsState()
+    val folders by settings.folders.collectAsState()
+    val maxFavorites by settings.maxFavorites.collectAsState()
 
     val weatherData by weatherRepository.weather.collectAsState()
     val nextEvent by calendarRepository.nextEvent.collectAsState()
@@ -205,6 +247,29 @@ fun HomeScreen(
     val notifPreviews by NotificationStore.previews.collectAsState()
 
     val nowMs = rememberMinuteTicker()
+    val batteryStatus = rememberBatteryStatus(enabled = showBatteryInfo)
+    val todaySteps = rememberTodaySteps(settings = settings, enabled = showStepsInfo)
+
+    // Interleave pinned apps and pinned HomeFolders in exact user-defined order
+    val visibleByKey = remember(visibleApps) { visibleApps.associateBy { it.componentKey } }
+    val foldersById = remember(folders) { folders.associateBy { it.id } }
+    val homeItems = remember(favoriteTokens, visibleByKey, foldersById, maxFavorites) {
+        val result = ArrayList<HomeListItem>()
+        var appCount = 0
+        for (token in favoriteTokens) {
+            if (HomeFolder.isFolderToken(token)) {
+                foldersById[HomeFolder.folderIdFromToken(token)]?.let {
+                    result.add(HomeListItem.FolderItem(it))
+                }
+            } else if (appCount < maxFavorites) {
+                visibleByKey[token]?.let {
+                    result.add(HomeListItem.AppItem(it))
+                    appCount++
+                }
+            }
+        }
+        result
+    }
 
     // In-place alphabet browse mode triggered by scrubbing the right-edge wave on Home
     var waveActiveLetter by remember { mutableStateOf<Char?>(null) }
@@ -461,6 +526,8 @@ fun HomeScreen(
                                 iconLoader = iconLoader,
                                 iconPackPackage = iconPackPackage,
                                 monochromeTint = monochromeAppIcons,
+                                iconShape = iconShape,
+                                iconSizeDp = iconSizeDp,
                                 fontSizeSp = 20f * textSize.multiplier,
                                 horizontalAlignment = Alignment.Start,
                                 textAlign = TextAlign.Start,
@@ -468,8 +535,9 @@ fun HomeScreen(
                                     onLaunchApp(app)
                                     onBrowsingAlphabetChange(false)
                                 },
-                                onPopup = { onAppPopup(app) },
-                                onPreviewClick = {}
+                                onPopup = { anchorY -> onAppPopup(app, anchorY) },
+                                onPreviewClick = {},
+                                onDismissNotification = {}
                             )
                         }
                     }
@@ -487,115 +555,147 @@ fun HomeScreen(
                     modifier = contentModifier,
                     horizontalAlignment = horizontalAlignment
                 ) {
-                    // Top bar: Clock/Date + Weather + Calendar + Settings icon
-                    Row(
+                    if (widgets.isNotEmpty() && widgetPos == WidgetPosition.TOP_ABOVE_CLOCK) {
+                        WidgetArea(
+                            widgets = widgets,
+                            stackWidgets = stackWidgets,
+                            widgetHelper = widgetHelper,
+                            onManageWidgets = onManageWidgets
+                        )
+                        Spacer(Modifier.height(18.dp))
+                    } else if (widgets.isEmpty() && headerPosition == HomeHeaderPosition.ABOVE_APPS) {
+                        Spacer(Modifier.weight(1f))
+                    }
+
+                    // Clean Clock + Battery/Steps + Color/Mono Weather + Calendar (no top gear icon)
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalAlignment = horizontalAlignment
                     ) {
-                        if (textAlign == HomeTextAlign.RIGHT) {
-                            IconButton(
-                                onClick = onOpenSettings,
-                                modifier = Modifier.size(36.dp)
+                        ClockHeader(
+                            nowMs = nowMs,
+                            style = clockStyle,
+                            clockFormatMode = clockFormatMode,
+                            scale = textSize.multiplier,
+                            textAlign = composeTextAlign,
+                            onClockClick = { SystemActions.openClockApp(context) },
+                            onDateClick = { SystemActions.openCalendarApp(context) }
+                        )
+
+                        AnimatedVisibility(
+                            visible = (showBatteryInfo && batteryStatus != null) || (showStepsInfo && todaySteps != null),
+                            enter = fadeIn(tween(150)) + expandVertically(tween(150)),
+                            exit = fadeOut(tween(110)) + shrinkVertically(tween(110))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(top = 5.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                batteryStatus?.let { bat ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = if (bat.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                                            contentDescription = null,
+                                            tint = if (bat.isCharging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = "${bat.percent}%",
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontSize = (13.5f * textSize.multiplier).sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.74f)
+                                        )
+                                    }
+                                }
+                                todaySteps?.let { steps ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DirectionsWalk,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = "${NumberFormat.getIntegerInstance().format(steps)} steps",
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontSize = (13.5f * textSize.multiplier).sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.74f)
+                                        )
+                                    }
+                                }
                             }
-                        } else if (textAlign == HomeTextAlign.CENTER) {
-                            Spacer(Modifier.width(36.dp))
                         }
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = horizontalAlignment
+                        AnimatedVisibility(
+                            visible = showWeather,
+                            enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                            exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
                         ) {
-                            ClockHeader(
-                                nowMs = nowMs,
-                                style = clockStyle,
-                                clockFormatMode = clockFormatMode,
-                                scale = textSize.multiplier,
-                                textAlign = composeTextAlign,
-                                onClockClick = { SystemActions.openClockApp(context) },
-                                onDateClick = { SystemActions.openCalendarApp(context) }
-                            )
-
-                            AnimatedVisibility(
-                                visible = showWeather,
-                                enter = fadeIn(tween(160)) + expandVertically(tween(160)),
-                                exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
-                            ) {
-                                Column(horizontalAlignment = horizontalAlignment) {
-                                    Spacer(Modifier.height(6.dp))
-                                    val weatherLine = weatherData?.let {
-                                        WeatherParser.formatWeatherLine(it, weatherFahrenheit)
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                if (weatherLine != null) onRefreshWeather() else onOpenWeatherSettings()
-                                            }
-                                            .padding(vertical = 2.dp, horizontal = 2.dp)
-                                    ) {
-                                        weatherData?.let { data ->
+                            Column(horizontalAlignment = horizontalAlignment) {
+                                Spacer(Modifier.height(5.dp))
+                                val weatherLine = weatherData?.let {
+                                    WeatherParser.formatWeatherLine(it, weatherFahrenheit)
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (weatherLine != null) onRefreshWeather() else onOpenWeatherSettings()
+                                        }
+                                        .padding(vertical = 2.dp, horizontal = 2.dp)
+                                ) {
+                                    weatherData?.let { data ->
+                                        if (weatherColorIcon) {
+                                            ColorWeatherIcon(
+                                                code = data.weatherCode,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        } else {
                                             Icon(
                                                 imageVector = weatherIconForCode(data.weatherCode),
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
                                                 modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(Modifier.width(6.dp))
                                         }
-                                        Text(
-                                            text = weatherLine ?: "Tap to set weather city",
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = (14.5f * textSize.multiplier).sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.onBackground.copy(
-                                                alpha = if (weatherLine != null) 0.78f else 0.48f
-                                            ),
-                                            textAlign = composeTextAlign
-                                        )
+                                        Spacer(Modifier.width(6.dp))
                                     }
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = showCalendar && nextEvent != null,
-                                enter = fadeIn(tween(160)) + expandVertically(tween(160)),
-                                exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
-                            ) {
-                                nextEvent?.let { ev ->
-                                    Column(horizontalAlignment = horizontalAlignment) {
-                                        Spacer(Modifier.height(4.dp))
-                                        CalendarLine(
-                                            event = ev,
-                                            clockFormatMode = clockFormatMode,
-                                            textAlign = composeTextAlign,
-                                            scale = textSize.multiplier,
-                                            onClick = { SystemActions.openCalendarApp(context) }
-                                        )
-                                    }
+                                    Text(
+                                        text = weatherLine ?: "Tap to set weather city",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = (14.5f * textSize.multiplier).sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onBackground.copy(
+                                            alpha = if (weatherLine != null) 0.78f else 0.48f
+                                        ),
+                                        textAlign = composeTextAlign
+                                    )
                                 }
                             }
                         }
 
-                        if (textAlign != HomeTextAlign.RIGHT) {
-                            IconButton(
-                                onClick = onOpenSettings,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        AnimatedVisibility(
+                            visible = showCalendar && nextEvent != null,
+                            enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                            exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                        ) {
+                            nextEvent?.let { ev ->
+                                Column(horizontalAlignment = horizontalAlignment) {
+                                    Spacer(Modifier.height(4.dp))
+                                    CalendarLine(
+                                        event = ev,
+                                        clockFormatMode = clockFormatMode,
+                                        textAlign = composeTextAlign,
+                                        scale = textSize.multiplier,
+                                        onClick = { SystemActions.openCalendarApp(context) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -620,16 +720,21 @@ fun HomeScreen(
 
                     if (widgets.isNotEmpty() && widgetPos == WidgetPosition.ABOVE_FAVORITES) {
                         Spacer(Modifier.height(16.dp))
-                        WidgetArea(widgets = widgets, stackWidgets = stackWidgets, widgetHelper = widgetHelper)
+                        WidgetArea(
+                            widgets = widgets,
+                            stackWidgets = stackWidgets,
+                            widgetHelper = widgetHelper,
+                            onManageWidgets = onManageWidgets
+                        )
                     }
 
-                    if (widgets.isEmpty()) {
+                    if (widgets.isEmpty() && headerPosition == HomeHeaderPosition.TOP) {
                         Spacer(Modifier.weight(1f))
                     } else {
                         Spacer(Modifier.height(22.dp))
                     }
 
-                    // Favorite apps list (swipe right or long-press for app pop-up)
+                    // Favorite apps & folders list (anchored pop-up on long press or swipe right)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -642,9 +747,9 @@ fun HomeScreen(
                                 }
                             }
                     ) {
-                        if (favoriteApps.isEmpty()) {
+                        if (homeItems.isEmpty()) {
                             Text(
-                                text = "Swipe up to pick your favorite apps",
+                                text = "Swipe up to search or long press screen to customize",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                                 textAlign = composeTextAlign,
@@ -659,28 +764,60 @@ fun HomeScreen(
                                 horizontalAlignment = horizontalAlignment,
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                favoriteApps.forEach { app ->
-                                    val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
-                                    val inlinePreview = previewByPackage[app.packageName]
-                                    VegaAppRow(
-                                        app = app,
-                                        unreadCount = unreadCount,
-                                        inlinePreview = inlinePreview,
-                                        showIcon = showIcons,
-                                        iconLoader = iconLoader,
-                                        iconPackPackage = iconPackPackage,
-                                        monochromeTint = monochromeAppIcons,
-                                        fontSizeSp = 23f * textSize.multiplier,
-                                        horizontalAlignment = horizontalAlignment,
-                                        textAlign = composeTextAlign,
-                                        onClick = { onLaunchApp(app) },
-                                        onPopup = { onAppPopup(app) },
-                                        onPreviewClick = { preview ->
-                                            if (!NotificationStore.openPreview(preview)) {
-                                                onLaunchApp(app)
-                                            }
+                                homeItems.forEach { item ->
+                                    when (item) {
+                                        is HomeListItem.AppItem -> {
+                                            val app = item.app
+                                            val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
+                                            val inlinePreview = previewByPackage[app.packageName]
+                                            VegaAppRow(
+                                                app = app,
+                                                unreadCount = unreadCount,
+                                                inlinePreview = inlinePreview,
+                                                showIcon = showIcons,
+                                                iconLoader = iconLoader,
+                                                iconPackPackage = iconPackPackage,
+                                                monochromeTint = monochromeAppIcons,
+                                                iconShape = iconShape,
+                                                iconSizeDp = iconSizeDp,
+                                                fontSizeSp = 23f * textSize.multiplier,
+                                                horizontalAlignment = horizontalAlignment,
+                                                textAlign = composeTextAlign,
+                                                onClick = { onLaunchApp(app) },
+                                                onPopup = { anchorY -> onAppPopup(app, anchorY) },
+                                                onPreviewClick = { preview ->
+                                                    if (!NotificationStore.openPreview(preview)) {
+                                                        onLaunchApp(app)
+                                                    }
+                                                },
+                                                onDismissNotification = { preview ->
+                                                    NotificationStore.dismissNotification(preview.key)
+                                                }
+                                            )
                                         }
-                                    )
+                                        is HomeListItem.FolderItem -> {
+                                            val folder = item.folder
+                                            val folderApps = folder.appKeys.mapNotNull { visibleByKey[it] }
+                                            val unreadInFolder = if (showBadges) {
+                                                folderApps.sumOf { unreadCounts[it.packageName] ?: 0 }
+                                            } else 0
+                                            HomeFolderRow(
+                                                folder = folder,
+                                                previewApps = folderApps.take(4),
+                                                unreadCount = unreadInFolder,
+                                                showIcon = showIcons,
+                                                iconLoader = iconLoader,
+                                                iconPackPackage = iconPackPackage,
+                                                monochromeTint = monochromeAppIcons,
+                                                iconShape = iconShape,
+                                                iconSizeDp = iconSizeDp,
+                                                fontSizeSp = 23f * textSize.multiplier,
+                                                horizontalAlignment = horizontalAlignment,
+                                                onClick = { onOpenFolder(folder) },
+                                                onLongPress = { onEditFolder(folder) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -688,7 +825,12 @@ fun HomeScreen(
 
                     if (widgets.isNotEmpty() && widgetPos == WidgetPosition.BELOW_FAVORITES) {
                         Spacer(Modifier.height(16.dp))
-                        WidgetArea(widgets = widgets, stackWidgets = stackWidgets, widgetHelper = widgetHelper)
+                        WidgetArea(
+                            widgets = widgets,
+                            stackWidgets = stackWidgets,
+                            widgetHelper = widgetHelper,
+                            onManageWidgets = onManageWidgets
+                        )
                     }
 
                     AnimatedVisibility(
@@ -706,19 +848,22 @@ fun HomeScreen(
                                             favoriteApps.firstOrNull { it.packageName == preview.packageName }
                                                 ?.let(onLaunchApp)
                                         }
+                                    },
+                                    onDismiss = {
+                                        NotificationStore.dismissNotification(preview.key)
                                     }
                                 )
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(18.dp))
 
-                    // Bottom bar clearance + optional Default Home prompt on the left
+                    // Bottom clearance + optional Default Home prompt on the left
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(64.dp),
                         horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -743,10 +888,10 @@ fun HomeScreen(
 
         // Right-edge Alphabet Wave aligned to where the Home app list starts
         if (showHomeWave && visibleApps.isNotEmpty()) {
-            val bottomReservePx = with(density) { 80.dp.toPx() }
+            val bottomReservePx = with(density) { 104.dp.toPx() }
             val minWaveHeightPx = with(density) { 210.dp.toPx() }
             val minTopPx = with(density) { 64.dp.toPx() }
-            val fallbackTopPx = with(density) { 260.dp.toPx() }
+            val fallbackTopPx = with(density) { 280.dp.toPx() }
             val maxTopPx = (outerHeightPx - bottomReservePx - minWaveHeightPx).coerceAtLeast(minTopPx)
             val computedTopPx = (if (measuredFavOffsetPx > 0f) measuredFavOffsetPx else fallbackTopPx)
                 .coerceIn(minTopPx, maxTopPx)
@@ -769,7 +914,7 @@ fun HomeScreen(
                     }
                     if (letter != waveActiveLetter) {
                         waveActiveLetter = letter
-                        val tick = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                        val tick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                             HapticFeedbackConstants.TEXT_HANDLE_MOVE
                         } else {
                             HapticFeedbackConstants.CLOCK_TICK
@@ -790,11 +935,11 @@ fun HomeScreen(
                     wavePointerY = -1f
                     lockedWaveTopPx = -1f
                 },
-                modifier = Modifier.padding(top = waveTopDp, bottom = 80.dp)
+                modifier = Modifier.padding(top = waveTopDp, bottom = 100.dp)
             )
         }
 
-        // Themeable & gesture-customizable floating circle button at bottom-right
+        // Larger, higher themeable & gesture-customizable floating circle button at bottom-right
         HomeFloatingActionButton(
             style = homeButtonStyle,
             iconChoice = homeButtonIcon,
@@ -806,10 +951,12 @@ fun HomeScreen(
             iconLoader = iconLoader,
             iconPackPackage = iconPackPackage,
             monochromeAppIcons = monochromeAppIcons,
+            iconShape = iconShape,
             onGesture = onGesture,
+            onLongPress = onCustomizeFloatingButton,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 22.dp, bottom = 14.dp)
+                .padding(end = 24.dp, bottom = 28.dp)
         )
     }
 }
@@ -1052,15 +1199,19 @@ private fun VegaAppRow(
     iconLoader: IconLoader,
     iconPackPackage: String,
     monochromeTint: Boolean = false,
+    iconShape: IconShape = IconShape.DEFAULT,
+    iconSizeDp: Int = 28,
     fontSizeSp: Float,
     horizontalAlignment: Alignment.Horizontal,
     textAlign: TextAlign,
     onClick: () -> Unit,
-    onPopup: () -> Unit,
-    onPreviewClick: (NotificationPreview) -> Unit
+    onPopup: (Float?) -> Unit,
+    onPreviewClick: (NotificationPreview) -> Unit,
+    onDismissNotification: (NotificationPreview) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    var rowCenterY by remember { mutableFloatStateOf(-1f) }
     val pressScale by animateFloatAsState(
         targetValue = when {
             pressed -> 0.965f
@@ -1087,6 +1238,9 @@ private fun VegaAppRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                rowCenterY = coords.boundsInWindow().center.y
+            }
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -1105,7 +1259,7 @@ private fun VegaAppRow(
                             if (!triggered && swipeOffsetX >= swipeTriggerPx) {
                                 triggered = true
                                 swipeOffsetX = 0f
-                                onPopup()
+                                onPopup(rowCenterY.takeIf { it >= 0f })
                             }
                         }
                     }
@@ -1121,7 +1275,7 @@ private fun VegaAppRow(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                    onLongClick = onPopup
+                    onLongClick = { onPopup(rowCenterY.takeIf { it >= 0f }) }
                 )
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1132,8 +1286,9 @@ private fun VegaAppRow(
                     app = app,
                     iconLoader = iconLoader,
                     packPackage = iconPackPackage,
-                    size = 28.dp,
-                    monochromeTint = monochromeTint
+                    size = iconSizeDp.dp,
+                    monochromeTint = monochromeTint,
+                    iconShape = iconShape
                 )
                 Spacer(Modifier.width(14.dp))
             }
@@ -1168,42 +1323,209 @@ private fun VegaAppRow(
             }
         }
 
+        // Expanded inline notification card directly below favorite app with smooth animation & dismiss button
         AnimatedVisibility(
             visible = inlinePreview != null,
-            enter = fadeIn(tween(150)) + expandVertically(tween(150)),
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+            enter = fadeIn(tween(170)) + expandVertically(
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(tween(130)) + shrinkVertically(tween(150))
         ) {
             inlinePreview?.let { preview ->
-                val summary = listOf(preview.title, preview.text)
-                    .filter { it.isNotBlank() }
-                    .joinToString(": ")
-                Row(
+                Surface(
+                    onClick = { onPreviewClick(preview) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.62f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onPreviewClick(preview) }
+                        .fillMaxWidth()
                         .padding(
-                            start = if (showIcon && horizontalAlignment == Alignment.Start) 42.dp else 6.dp,
-                            end = 6.dp,
-                            bottom = 4.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
+                            start = if (showIcon && horizontalAlignment == Alignment.Start) (iconSizeDp + 16).dp else 4.dp,
+                            end = 4.dp,
+                            top = 2.dp,
+                            bottom = 6.dp
+                        )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Notifications,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, top = 7.dp, bottom = 7.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (preview.title.isNotBlank()) {
+                                Text(
+                                    text = preview.title,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (preview.text.isNotBlank()) {
+                                Text(
+                                    text = preview.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { onDismissNotification(preview) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Dismiss notification",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeFolderRow(
+    folder: HomeFolder,
+    previewApps: List<AppEntry>,
+    unreadCount: Int,
+    showIcon: Boolean,
+    iconLoader: IconLoader,
+    iconPackPackage: String,
+    monochromeTint: Boolean,
+    iconShape: IconShape,
+    iconSizeDp: Int,
+    fontSizeSp: Float,
+    horizontalAlignment: Alignment.Horizontal,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = tween(durationMillis = 100),
+        label = "folder_row_scale"
+    )
+    val arrangement = when (horizontalAlignment) {
+        Alignment.CenterHorizontally -> Arrangement.Center
+        Alignment.End -> Arrangement.End
+        else -> Arrangement.Start
+    }
+    val badgeShape = when (iconShape) {
+        IconShape.CIRCLE -> CircleShape
+        IconShape.SQUARE -> RoundedCornerShape(4.dp)
+        IconShape.TEARDROP -> RoundedCornerShape(topStart = 50f, topEnd = 50f, bottomStart = 50f, bottomEnd = 14f)
+        else -> RoundedCornerShape(9.dp)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(RoundedCornerShape(10.dp))
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongPress
+            )
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = arrangement
+    ) {
+        if (showIcon) {
+            Surface(
+                shape = badgeShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
+                modifier = Modifier.size(iconSizeDp.dp)
+            ) {
+                if (previewApps.isEmpty()) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Folder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size((iconSizeDp * 0.62f).dp)
+                        )
+                    }
+                } else {
+                    val miniSize = (iconSizeDp * 0.36f).dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(3.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            previewApps.getOrNull(0)?.let {
+                                LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
+                            }
+                            previewApps.getOrNull(1)?.let {
+                                LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
+                            }
+                        }
+                        if (previewApps.size > 2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                previewApps.getOrNull(2)?.let {
+                                    LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
+                                }
+                                previewApps.getOrNull(3)?.let {
+                                    LazyAppIcon(it, iconLoader, iconPackPackage, miniSize, monochromeTint = monochromeTint, iconShape = iconShape)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+
+        Text(
+            text = folder.name,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = fontSizeSp.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        val totalItems = folder.appKeys.size + folder.shortcuts.size
+        if (totalItems > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "$totalItems",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+            )
+        }
+        if (unreadCount > 0) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
         }
     }
 }
@@ -1212,15 +1534,16 @@ private fun VegaAppRow(
 private fun WidgetArea(
     widgets: List<WidgetEntry>,
     stackWidgets: Boolean,
-    widgetHelper: AppWidgetHelper
+    widgetHelper: AppWidgetHelper,
+    onManageWidgets: () -> Unit
 ) {
-    if (stackWidgets && widgets.size > 1) {
-        val pagerState = rememberPagerState(pageCount = { widgets.size })
-        val maxHeight = widgets.maxOf { it.heightDp }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (stackWidgets && widgets.size > 1) {
+            val pagerState = rememberPagerState(pageCount = { widgets.size })
+            val maxHeight = widgets.maxOf { it.heightDp }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -1231,7 +1554,10 @@ private fun WidgetArea(
                 SingleWidgetCard(entry = entry, widgetHelper = widgetHelper)
             }
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 repeat(widgets.size) { index ->
                     val selected = pagerState.currentPage == index
                     Box(
@@ -1245,15 +1571,24 @@ private fun WidgetArea(
                             )
                     )
                 }
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Widgets,
+                    contentDescription = "Manage widgets",
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.42f),
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clickable(onClick = onManageWidgets)
+                )
             }
-        }
-    } else {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            widgets.forEach { entry ->
-                SingleWidgetCard(entry = entry, widgetHelper = widgetHelper)
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                widgets.forEach { entry ->
+                    SingleWidgetCard(entry = entry, widgetHelper = widgetHelper)
+                }
             }
         }
     }
@@ -1289,7 +1624,8 @@ private fun SingleWidgetCard(
 @Composable
 private fun NotificationPreviewCard(
     preview: NotificationPreview,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     Surface(
         onClick = onClick,
@@ -1297,34 +1633,210 @@ private fun NotificationPreviewCard(
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(
-                text = preview.appName,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            val headline = preview.title.ifBlank { preview.text }
-            if (headline.isNotBlank()) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = headline,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    text = preview.appName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val headline = preview.title.ifBlank { preview.text }
+                if (headline.isNotBlank()) {
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (preview.title.isNotBlank() && preview.text.isNotBlank()) {
+                    Text(
+                        text = preview.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            if (preview.title.isNotBlank() && preview.text.isNotBlank()) {
-                Text(
-                    text = preview.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Dismiss notification",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
     }
+}
+
+@Composable
+private fun ColorWeatherIcon(
+    code: Int,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sunColor = Color(0xFFFFB300)
+        val cloudColor = Color(0xFFE3F2FD)
+        val cloudDark = Color(0xFF90A4AE)
+        val rainColor = Color(0xFF29B6F6)
+        val boltColor = Color(0xFFFFD54F)
+        val snowColor = Color(0xFF81D4FA)
+
+        when (code) {
+            0, 1 -> {
+                val c = Offset(w * 0.5f, h * 0.5f)
+                drawCircle(color = sunColor, radius = w * 0.27f, center = c)
+                val rayAngles = listOf(0, 45, 90, 135, 180, 225, 270, 315)
+                rayAngles.forEach { deg ->
+                    val rad = Math.toRadians(deg.toDouble())
+                    val r1 = w * 0.35f
+                    val r2 = w * 0.46f
+                    drawLine(
+                        color = sunColor,
+                        start = Offset(c.x + (r1 * kotlin.math.cos(rad)).toFloat(), c.y + (r1 * kotlin.math.sin(rad)).toFloat()),
+                        end = Offset(c.x + (r2 * kotlin.math.cos(rad)).toFloat(), c.y + (r2 * kotlin.math.sin(rad)).toFloat()),
+                        strokeWidth = w * 0.09f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            2 -> {
+                // Partly cloudy: golden sun behind cloud
+                drawCircle(color = sunColor, radius = w * 0.22f, center = Offset(w * 0.65f, h * 0.34f))
+                drawCircle(color = cloudColor, radius = w * 0.22f, center = Offset(w * 0.36f, h * 0.56f))
+                drawCircle(color = cloudColor, radius = w * 0.26f, center = Offset(w * 0.56f, h * 0.50f))
+                drawRect(color = cloudColor, topLeft = Offset(w * 0.30f, h * 0.52f), size = androidx.compose.ui.geometry.Size(w * 0.44f, h * 0.24f))
+            }
+            51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> {
+                drawCircle(color = cloudDark, radius = w * 0.21f, center = Offset(w * 0.34f, h * 0.42f))
+                drawCircle(color = cloudColor, radius = w * 0.25f, center = Offset(w * 0.55f, h * 0.36f))
+                drawRect(color = cloudColor, topLeft = Offset(w * 0.30f, h * 0.40f), size = androidx.compose.ui.geometry.Size(w * 0.45f, h * 0.22f))
+                listOf(0.32f, 0.50f, 0.68f).forEach { rx ->
+                    drawLine(
+                        color = rainColor,
+                        start = Offset(w * rx, h * 0.70f),
+                        end = Offset(w * (rx - 0.06f), h * 0.90f),
+                        strokeWidth = w * 0.10f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            71, 73, 75, 77, 85, 86 -> {
+                drawCircle(color = cloudColor, radius = w * 0.21f, center = Offset(w * 0.34f, h * 0.42f))
+                drawCircle(color = cloudColor, radius = w * 0.25f, center = Offset(w * 0.55f, h * 0.36f))
+                drawRect(color = cloudColor, topLeft = Offset(w * 0.30f, h * 0.40f), size = androidx.compose.ui.geometry.Size(w * 0.45f, h * 0.22f))
+                listOf(0.32f, 0.50f, 0.68f).forEach { rx ->
+                    drawCircle(color = snowColor, radius = w * 0.07f, center = Offset(w * rx, h * 0.78f))
+                }
+            }
+            95, 96, 99 -> {
+                drawCircle(color = cloudDark, radius = w * 0.22f, center = Offset(w * 0.34f, h * 0.38f))
+                drawCircle(color = cloudDark, radius = w * 0.26f, center = Offset(w * 0.56f, h * 0.34f))
+                drawRect(color = cloudDark, topLeft = Offset(w * 0.30f, h * 0.36f), size = androidx.compose.ui.geometry.Size(w * 0.46f, h * 0.22f))
+                val bolt = Path().apply {
+                    moveTo(w * 0.54f, h * 0.50f)
+                    lineTo(w * 0.40f, h * 0.72f)
+                    lineTo(w * 0.52f, h * 0.72f)
+                    lineTo(w * 0.44f, h * 0.94f)
+                    lineTo(w * 0.64f, h * 0.66f)
+                    lineTo(w * 0.51f, h * 0.66f)
+                    close()
+                }
+                drawPath(bolt, color = boltColor)
+            }
+            else -> {
+                drawCircle(color = cloudColor.copy(alpha = 0.9f), radius = w * 0.23f, center = Offset(w * 0.36f, h * 0.54f))
+                drawCircle(color = cloudColor, radius = w * 0.27f, center = Offset(w * 0.57f, h * 0.46f))
+                drawRect(color = cloudColor, topLeft = Offset(w * 0.32f, h * 0.50f), size = androidx.compose.ui.geometry.Size(w * 0.46f, h * 0.24f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberBatteryStatus(enabled: Boolean): BatteryStatus? {
+    val context = LocalContext.current
+    var status by remember(enabled) { mutableStateOf<BatteryStatus?>(null) }
+
+    DisposableEffect(context, enabled) {
+        if (!enabled) {
+            status = null
+            return@DisposableEffect onDispose {}
+        }
+        fun parse(intent: Intent?): BatteryStatus? {
+            if (intent == null) return null
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level < 0 || scale <= 0) return null
+            val st = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val charging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+            return BatteryStatus(((level * 100f) / scale).roundToInt().coerceIn(0, 100), charging)
+        }
+        val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        status = parse(sticky)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                parse(intent)?.let { status = it }
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+    return status
+}
+
+@Composable
+private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): Int? {
+    val context = LocalContext.current
+    var steps by remember(enabled) { mutableStateOf<Int?>(null) }
+
+    DisposableEffect(context, enabled) {
+        if (!enabled) {
+            steps = null
+            return@DisposableEffect onDispose {}
+        }
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            steps = null
+            return@DisposableEffect onDispose {}
+        }
+        val sm = context.getSystemService(SensorManager::class.java)
+        val sensor = sm?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        if (sensor == null) {
+            steps = null
+            return@DisposableEffect onDispose {}
+        }
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                val total = event?.values?.firstOrNull()?.toInt() ?: return
+                val today = dateFormat.format(Date())
+                val baseline = settings.getOrUpdateStepBaseline(today, total)
+                steps = (total - baseline).coerceAtLeast(0)
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        onDispose {
+            runCatching { sm.unregisterListener(listener) }
+        }
+    }
+    return steps
 }
 
 @Composable
@@ -1363,7 +1875,9 @@ private fun HomeFloatingActionButton(
     iconLoader: IconLoader,
     iconPackPackage: String,
     monochromeAppIcons: Boolean,
+    iconShape: IconShape,
     onGesture: (GestureTrigger) -> Unit,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -1384,8 +1898,8 @@ private fun HomeFloatingActionButton(
 
     val containerColor = when (style) {
         HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
-        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
-        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f)
         HomeButtonStyle.OUTLINED -> MaterialTheme.colorScheme.background.copy(alpha = 0.28f)
         HomeButtonStyle.ICON_ONLY -> Color.Transparent
     }
@@ -1468,6 +1982,10 @@ private fun HomeFloatingActionButton(
                             pressed = false
                         }
                     },
+                    onLongPress = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onLongPress()
+                    },
                     onDoubleTap = if (hasDoubleTap) {
                         {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1484,7 +2002,7 @@ private fun HomeFloatingActionButton(
             }
     ) {
         Box(
-            modifier = Modifier.size(50.dp),
+            modifier = Modifier.size(58.dp),
             contentAlignment = Alignment.Center
         ) {
             val matchedLaunchApp = if (
@@ -1500,14 +2018,15 @@ private fun HomeFloatingActionButton(
                         app = matchedLaunchApp,
                         iconLoader = iconLoader,
                         packPackage = iconPackPackage,
-                        size = 24.dp,
-                        monochromeTint = monochromeAppIcons
+                        size = 28.dp,
+                        monochromeTint = monochromeAppIcons,
+                        iconShape = iconShape
                     )
                 }
                 iconChoice == HomeButtonIcon.VEGA_STAR -> {
                     VegaStarGlyph(
                         tint = contentColor,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
                 else -> {
@@ -1533,7 +2052,7 @@ private fun HomeFloatingActionButton(
                         imageVector = vector,
                         contentDescription = "Quick action button",
                         tint = contentColor,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }

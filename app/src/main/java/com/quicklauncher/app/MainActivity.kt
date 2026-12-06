@@ -3,6 +3,7 @@ package com.quicklauncher.app
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -51,8 +52,14 @@ import com.quicklauncher.app.core.SystemActions
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureTrigger
+import com.quicklauncher.app.data.HomeFolder
+import com.quicklauncher.app.service.NotificationStore
 import com.quicklauncher.app.ui.AppActionSheet
 import com.quicklauncher.app.ui.AppDrawerScreen
+import com.quicklauncher.app.ui.FolderEditorDialog
+import com.quicklauncher.app.ui.FolderPopupDialog
+import com.quicklauncher.app.ui.HomeButtonCustomizeSheet
+import com.quicklauncher.app.ui.HomeQuickMenuDialog
 import com.quicklauncher.app.ui.HomeScreen
 import com.quicklauncher.app.ui.OnboardingScreen
 import com.quicklauncher.app.ui.QuickLauncherTheme
@@ -100,6 +107,14 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         MainScope().launch {
             launcherApp.calendarRepository.refresh(granted && launcherApp.settings.showCalendarEvent.value)
+        }
+    }
+
+    private val activityRecognitionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            launcherApp.settings.setShowStepsInfo(false)
         }
     }
 
@@ -224,6 +239,11 @@ class MainActivity : ComponentActivity() {
                     onRequestCalendarPermission = {
                         calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                     },
+                    onRequestActivityPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                        }
+                    },
                     onAddWidget = { startAddWidget() },
                     onRemoveWidget = { id ->
                         settings.removeWidget(id)
@@ -327,6 +347,7 @@ private fun VegaLauncherRoot(
     onRequestDefaultHome: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
+    onRequestActivityPermission: () -> Unit,
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
     onExportBackup: () -> Unit,
@@ -346,6 +367,10 @@ private fun VegaLauncherRoot(
     val favorites by settings.favorites.collectAsState()
     val hiddenApps by settings.hiddenApps.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
+    val iconShape by settings.iconShape.collectAsState()
+    val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
+    val folders by settings.folders.collectAsState()
+    val unreadPackages by NotificationStore.unreadPackages.collectAsState()
     val showWallpaper by settings.showWallpaper.collectAsState()
     val scrimAlpha by settings.wallpaperScrimAlpha.collectAsState()
     val gestures by settings.gestures.collectAsState()
@@ -353,29 +378,63 @@ private fun VegaLauncherRoot(
     val showMusic by settings.showMusicControls.collectAsState()
 
     val isDark = rememberIsDarkTheme(settings)
-    var selectedAppForSheet by remember { mutableStateOf<AppEntry?>(null) }
+    var selectedAppForSheet by remember { mutableStateOf<Pair<AppEntry, Float?>?>(null) }
+    var showHomeQuickMenu by remember { mutableStateOf(false) }
+    var showButtonCustomize by remember { mutableStateOf(false) }
+    var openedFolderId by remember { mutableStateOf<String?>(null) }
+    var editingFolderId by remember { mutableStateOf<String?>(null) }
+    var creatingFolder by remember { mutableStateOf(false) }
+
+    val openedFolder = remember(openedFolderId, folders) {
+        openedFolderId?.let { id -> folders.firstOrNull { it.id == id } }
+    }
+    val editingFolder = remember(editingFolderId, folders) {
+        editingFolderId?.let { id -> folders.firstOrNull { it.id == id } }
+    }
+
+    val hasAnyOverlay = selectedAppForSheet != null ||
+        showHomeQuickMenu ||
+        showButtonCustomize ||
+        openedFolder != null ||
+        editingFolder != null ||
+        creatingFolder
 
     // Proper Compose BackHandler stack for Predictive Back & gesture navigation
+    BackHandler(enabled = onboardingDone && editingFolder != null) {
+        editingFolderId = null
+    }
+    BackHandler(enabled = onboardingDone && creatingFolder) {
+        creatingFolder = false
+    }
+    BackHandler(enabled = onboardingDone && openedFolder != null && editingFolder == null) {
+        openedFolderId = null
+    }
+    BackHandler(enabled = onboardingDone && showButtonCustomize) {
+        showButtonCustomize = false
+    }
+    BackHandler(enabled = onboardingDone && showHomeQuickMenu) {
+        showHomeQuickMenu = false
+    }
     BackHandler(enabled = onboardingDone && selectedAppForSheet != null) {
         selectedAppForSheet = null
     }
     BackHandler(enabled = onboardingDone && showSleepOverlay) {
         onDismissSleepOverlay()
     }
-    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.SETTINGS) {
+    BackHandler(enabled = onboardingDone && !hasAnyOverlay && !showSleepOverlay && screen == LauncherScreen.SETTINGS) {
         if (settingsCategory != SettingsCategory.MENU) {
             onSelectSettingsCategory(SettingsCategory.MENU)
         } else {
             onNavigate(LauncherScreen.HOME, false, false)
         }
     }
-    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.DRAWER) {
+    BackHandler(enabled = onboardingDone && !hasAnyOverlay && !showSleepOverlay && screen == LauncherScreen.DRAWER) {
         onNavigate(LauncherScreen.HOME, false, false)
     }
-    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.HOME && browsingAlphabet) {
+    BackHandler(enabled = onboardingDone && !hasAnyOverlay && !showSleepOverlay && screen == LauncherScreen.HOME && browsingAlphabet) {
         onBrowsingAlphabetChange(false)
     }
-    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.HOME && !browsingAlphabet && isDefaultHome) {
+    BackHandler(enabled = onboardingDone && !hasAnyOverlay && !showSleepOverlay && screen == LauncherScreen.HOME && !browsingAlphabet && isDefaultHome) {
         // Stay on Home screen when set as default launcher
     }
 
@@ -405,6 +464,7 @@ private fun VegaLauncherRoot(
             GestureActionType.APP_DRAWER -> onNavigate(LauncherScreen.DRAWER, false, false)
             GestureActionType.SEARCH -> onNavigate(LauncherScreen.DRAWER, true, false)
             GestureActionType.SETTINGS -> onNavigate(LauncherScreen.SETTINGS, false, false)
+            GestureActionType.HOME_MENU -> showHomeQuickMenu = true
             GestureActionType.NOTIFICATIONS -> SystemActions.expandNotifications(app)
             GestureActionType.LOCK_SCREEN -> {
                 if (!SystemActions.lockScreen()) {
@@ -493,10 +553,16 @@ private fun VegaLauncherRoot(
                     onBrowsingAlphabetChange = onBrowsingAlphabetChange,
                     onRequestDefaultHome = onRequestDefaultHome,
                     onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
-                    onAppPopup = { entry -> selectedAppForSheet = entry },
+                    onAppPopup = { entry, anchorY -> selectedAppForSheet = entry to anchorY },
+                    onOpenFolder = { folder -> openedFolderId = folder.id },
+                    onEditFolder = { folder -> editingFolderId = folder.id },
+                    onCustomizeFloatingButton = { showButtonCustomize = true },
+                    onManageWidgets = {
+                        onNavigate(LauncherScreen.SETTINGS, false, false)
+                        onSelectSettingsCategory(SettingsCategory.FEATURES)
+                    },
                     onGesture = { handleGesture(it) },
                     onOpenSearch = { onNavigate(LauncherScreen.DRAWER, true, false) },
-                    onOpenSettings = { onNavigate(LauncherScreen.SETTINGS, false, false) },
                     onOpenWeatherSettings = { onNavigate(LauncherScreen.SETTINGS, false, true) },
                     onRefreshWeather = { scope.launch { app.weatherRepository.refreshNow() } }
                 )
@@ -510,7 +576,7 @@ private fun VegaLauncherRoot(
                         app.appRepository.launchApp(entry)
                         onNavigate(LauncherScreen.HOME, false, false)
                     },
-                    onAppLongPress = { entry -> selectedAppForSheet = entry },
+                    onAppLongPress = { entry, anchorY -> selectedAppForSheet = entry to anchorY },
                     onWebSearch = { q ->
                         SystemActions.openWebSearch(app, q)
                         onNavigate(LauncherScreen.HOME, false, false)
@@ -534,8 +600,11 @@ private fun VegaLauncherRoot(
                     onRequestDefaultHome = onRequestDefaultHome,
                     onRequestLocationPermission = onRequestLocationPermission,
                     onRequestCalendarPermission = onRequestCalendarPermission,
+                    onRequestActivityPermission = onRequestActivityPermission,
                     onAddWidget = onAddWidget,
                     onRemoveWidget = onRemoveWidget,
+                    onCreateFolder = { creatingFolder = true },
+                    onEditFolder = { folder -> editingFolderId = folder.id },
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
                     onBack = { onNavigate(LauncherScreen.HOME, false, false) }
@@ -544,13 +613,17 @@ private fun VegaLauncherRoot(
         }
     }
 
-    selectedAppForSheet?.let { entry ->
+    selectedAppForSheet?.let { (entry, anchorY) ->
         AppActionSheet(
             app = entry,
             isFavorite = favorites.contains(entry.componentKey),
             isHidden = hiddenApps.contains(entry.componentKey),
+            anchorWindowY = anchorY,
+            folders = folders,
             iconLoader = app.iconLoader,
             iconPackPackage = iconPackPackage,
+            iconShape = iconShape,
+            monochromeTint = monochromeAppIcons,
             appRepository = app.appRepository,
             onDismiss = { selectedAppForSheet = null },
             onToggleFavorite = { settings.toggleFavorite(entry.componentKey) },
@@ -560,8 +633,98 @@ private fun VegaLauncherRoot(
                 app.appRepository.launchShortcut(shortcut)
                 onNavigate(LauncherScreen.HOME, false, false)
             },
+            onAddToFolder = { folder -> settings.addAppToFolder(folder.id, entry.componentKey) },
+            onCreateFolderWithApp = { title ->
+                settings.createFolder(title, listOf(entry.componentKey), pinToHome = true)
+            },
             onAppInfo = { app.appRepository.openAppInfo(entry) },
             onUninstall = { app.appRepository.uninstallApp(entry) }
+        )
+    }
+
+    if (showHomeQuickMenu) {
+        HomeQuickMenuDialog(
+            onDismiss = { showHomeQuickMenu = false },
+            onOpenSettings = {
+                onSelectSettingsCategory(SettingsCategory.MENU)
+                onNavigate(LauncherScreen.SETTINGS, false, false)
+            },
+            onOpenLook = {
+                onNavigate(LauncherScreen.SETTINGS, false, false)
+                onSelectSettingsCategory(SettingsCategory.LOOK)
+            },
+            onOpenFeatures = {
+                onNavigate(LauncherScreen.SETTINGS, false, false)
+                onSelectSettingsCategory(SettingsCategory.FEATURES)
+            },
+            onAddWidget = onAddWidget,
+            onCreateFolder = { creatingFolder = true }
+        )
+    }
+
+    if (showButtonCustomize) {
+        HomeButtonCustomizeSheet(
+            settings = settings,
+            allApps = allApps,
+            onDismiss = { showButtonCustomize = false },
+            onOpenGestureSettings = {
+                onNavigate(LauncherScreen.SETTINGS, false, false)
+                onSelectSettingsCategory(SettingsCategory.GESTURES)
+            }
+        )
+    }
+
+    openedFolder?.let { folder ->
+        FolderPopupDialog(
+            folder = folder,
+            allApps = allApps,
+            iconLoader = app.iconLoader,
+            iconPackPackage = iconPackPackage,
+            iconShape = iconShape,
+            monochromeTint = monochromeAppIcons,
+            unreadPackages = unreadPackages,
+            onDismiss = { openedFolderId = null },
+            onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
+            onLaunchShortcut = { shortcut -> app.appRepository.launchShortcut(shortcut) },
+            onEditFolder = { editingFolderId = folder.id }
+        )
+    }
+
+    if (creatingFolder || editingFolder != null) {
+        val current = editingFolder
+        FolderEditorDialog(
+            initialFolder = current,
+            allApps = allApps,
+            appRepository = app.appRepository,
+            onDismiss = {
+                creatingFolder = false
+                editingFolderId = null
+            },
+            onSave = { name, appKeys, shortcuts ->
+                if (current == null) {
+                    val created = settings.createFolder(name, appKeys, pinToHome = true)
+                    if (shortcuts.isNotEmpty()) {
+                        settings.updateFolder(created.copy(shortcuts = shortcuts))
+                    }
+                } else {
+                    settings.updateFolder(
+                        current.copy(
+                            name = name,
+                            appKeys = appKeys,
+                            shortcuts = shortcuts
+                        )
+                    )
+                }
+                creatingFolder = false
+                editingFolderId = null
+            },
+            onDelete = current?.let { f ->
+                {
+                    settings.deleteFolder(f.id)
+                    if (openedFolderId == f.id) openedFolderId = null
+                    editingFolderId = null
+                }
+            }
         )
     }
 

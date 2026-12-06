@@ -54,11 +54,33 @@ enum class HomeTextAlign(val code: Int, val label: String) {
 }
 
 enum class WidgetPosition(val code: Int, val label: String) {
-    ABOVE_FAVORITES(0, "Above favorites"),
-    BELOW_FAVORITES(1, "Below favorites");
+    ABOVE_FAVORITES(0, "Above apps"),
+    BELOW_FAVORITES(1, "Below apps"),
+    TOP_ABOVE_CLOCK(2, "Top of screen");
 
     companion object {
-        fun fromCode(code: Int): WidgetPosition = entries.firstOrNull { it.code == code } ?: BELOW_FAVORITES
+        fun fromCode(code: Int): WidgetPosition = entries.firstOrNull { it.code == code } ?: TOP_ABOVE_CLOCK
+    }
+}
+
+enum class IconShape(val code: Int, val label: String) {
+    DEFAULT(0, "Original"),
+    CIRCLE(1, "Circle"),
+    SQUIRCLE(2, "Rounded"),
+    SQUARE(3, "Square"),
+    TEARDROP(4, "Teardrop");
+
+    companion object {
+        fun fromCode(code: Int): IconShape = entries.firstOrNull { it.code == code } ?: DEFAULT
+    }
+}
+
+enum class HomeHeaderPosition(val code: Int, val label: String) {
+    ABOVE_APPS(0, "Above apps"),
+    TOP(1, "Top of screen");
+
+    companion object {
+        fun fromCode(code: Int): HomeHeaderPosition = entries.firstOrNull { it.code == code } ?: ABOVE_APPS
     }
 }
 
@@ -111,6 +133,7 @@ enum class GestureActionType(val code: String, val label: String) {
     NOTIFICATIONS("notifications", "Expand notifications"),
     LOCK_SCREEN("lock_screen", "Lock screen"),
     BLACKOUT_SLEEP("blackout_sleep", "Sleep screen (blackout)"),
+    HOME_MENU("home_menu", "Quick customize menu"),
     SETTINGS("settings", "Open settings"),
     SEARCH("search", "Open drawer & search"),
     LAUNCH_APP("launch_app", "Launch app"),
@@ -143,6 +166,28 @@ data class AppShortcutItem(
     val label: String,
     val userSerialNumber: Long
 )
+
+data class FolderShortcutRef(
+    val packageName: String,
+    val shortcutId: String,
+    val label: String,
+    val userSerialNumber: Long = 0L
+)
+
+data class HomeFolder(
+    val id: String,
+    val name: String,
+    val appKeys: List<String> = emptyList(),
+    val shortcuts: List<FolderShortcutRef> = emptyList()
+) {
+    val favoriteToken: String get() = FOLDER_PREFIX + id
+
+    companion object {
+        const val FOLDER_PREFIX = "folder:"
+        fun isFolderToken(key: String): Boolean = key.startsWith(FOLDER_PREFIX)
+        fun folderIdFromToken(key: String): String = key.removePrefix(FOLDER_PREFIX)
+    }
+}
 
 data class WidgetEntry(
     val appWidgetId: Int,

@@ -2,12 +2,16 @@ package com.quicklauncher.app
 
 import com.quicklauncher.app.data.AppFontFamily
 import com.quicklauncher.app.data.ClockStyle
+import com.quicklauncher.app.data.FolderShortcutRef
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureBinding
 import com.quicklauncher.app.data.GestureTrigger
 import com.quicklauncher.app.data.HomeButtonIcon
 import com.quicklauncher.app.data.HomeButtonStyle
+import com.quicklauncher.app.data.HomeFolder
+import com.quicklauncher.app.data.HomeHeaderPosition
 import com.quicklauncher.app.data.HomeTextAlign
+import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
@@ -21,12 +25,28 @@ import org.junit.Test
 
 class SettingsBackupTest {
     @Test
+    fun defaultGesturesMatchSpec() {
+        val defaults = SettingsStore.defaultGestures()
+        assertEquals(GestureActionType.SEARCH, defaults[GestureTrigger.SWIPE_UP]?.action)
+        assertEquals(GestureActionType.APP_DRAWER, defaults[GestureTrigger.SWIPE_LEFT]?.action)
+        assertEquals(GestureActionType.HOME_MENU, defaults[GestureTrigger.LONG_PRESS]?.action)
+    }
+
+    @Test
     fun exportAndParseRoundTripPreservesSettings() {
         val gestures = SettingsStore.defaultGestures().toMutableMap().apply {
             put(GestureTrigger.SWIPE_LEFT, GestureBinding(GestureActionType.LAUNCH_APP, "com.camera/Main"))
             put(GestureTrigger.BUTTON_TAP, GestureBinding(GestureActionType.APP_DRAWER))
             put(GestureTrigger.BUTTON_SWIPE_UP, GestureBinding(GestureActionType.SEARCH))
         }
+        val folders = listOf(
+            HomeFolder(
+                id = "f_work",
+                name = "Work",
+                appKeys = listOf("com.mail/Main", "com.notes/Main"),
+                shortcuts = listOf(FolderShortcutRef("com.mail", "compose", "New email", 0L))
+            )
+        )
 
         val json = exportSettingsToJson(
             themeMode = ThemeMode.DARK,
@@ -40,13 +60,17 @@ class SettingsBackupTest {
             textAlign = HomeTextAlign.CENTER,
             clockStyle = ClockStyle.MINIMAL,
             clockFormatMode = SettingsStore.CLOCK_FORMAT_24H,
+            headerPosition = HomeHeaderPosition.TOP,
             maxFavorites = 8,
-            favorites = listOf("com.phone/Dialer", "com.msg/Chat"),
+            favorites = listOf("com.phone/Dialer", "folder:f_work", "com.msg/Chat"),
+            folders = folders,
             hiddenApps = setOf("com.bloat/App"),
             renamedApps = mapOf("com.msg/Chat" to "Texts"),
             showHomeIcons = false,
             showDrawerIcons = true,
             monochromeAppIcons = true,
+            iconShape = IconShape.SQUIRCLE,
+            iconSizeDp = 34,
             iconPackPackage = "com.pack.icons",
             homeButtonStyle = HomeButtonStyle.ACCENT_FILLED,
             homeButtonIcon = HomeButtonIcon.VEGA_STAR,
@@ -58,12 +82,15 @@ class SettingsBackupTest {
             weatherLat = 35.68,
             weatherLon = 139.76,
             weatherRefreshMinutes = 60,
+            weatherColorIcon = false,
+            showBatteryInfo = false,
+            showStepsInfo = true,
             showCalendarEvent = true,
             showMusicControls = true,
             showNotificationBadges = true,
             showNotificationPreview = false,
             notificationPreviewApps = setOf("com.msg"),
-            widgetPosition = WidgetPosition.ABOVE_FAVORITES,
+            widgetPosition = WidgetPosition.TOP_ABOVE_CLOCK,
             gestures = gestures
         )
 
@@ -76,18 +103,28 @@ class SettingsBackupTest {
         assertEquals(TextSizeScale.LARGE, restored.textSize)
         assertEquals(HomeTextAlign.CENTER, restored.textAlign)
         assertEquals(ClockStyle.MINIMAL, restored.clockStyle)
+        assertEquals(HomeHeaderPosition.TOP, restored.headerPosition)
         assertEquals(8, restored.maxFavorites)
-        assertEquals(listOf("com.phone/Dialer", "com.msg/Chat"), restored.favorites)
+        assertEquals(listOf("com.phone/Dialer", "folder:f_work", "com.msg/Chat"), restored.favorites)
+        assertEquals(1, restored.folders.size)
+        assertEquals("Work", restored.folders.first().name)
+        assertEquals(listOf("com.mail/Main", "com.notes/Main"), restored.folders.first().appKeys)
+        assertEquals("compose", restored.folders.first().shortcuts.first().shortcutId)
         assertEquals(setOf("com.bloat/App"), restored.hiddenApps)
         assertEquals("Texts", restored.renamedApps["com.msg/Chat"])
         assertEquals(false, restored.showHomeIcons)
         assertEquals(true, restored.showDrawerIcons)
         assertEquals(true, restored.monochromeAppIcons)
+        assertEquals(IconShape.SQUIRCLE, restored.iconShape)
+        assertEquals(34, restored.iconSizeDp)
         assertEquals(HomeButtonStyle.ACCENT_FILLED, restored.homeButtonStyle)
         assertEquals(HomeButtonIcon.VEGA_STAR, restored.homeButtonIcon)
         assertEquals("Tokyo", restored.weatherCityName)
         assertEquals(60, restored.weatherRefreshMinutes)
-        assertEquals(WidgetPosition.ABOVE_FAVORITES, restored.widgetPosition)
+        assertEquals(false, restored.weatherColorIcon)
+        assertEquals(false, restored.showBatteryInfo)
+        assertEquals(true, restored.showStepsInfo)
+        assertEquals(WidgetPosition.TOP_ABOVE_CLOCK, restored.widgetPosition)
         assertEquals(
             GestureBinding(GestureActionType.LAUNCH_APP, "com.camera/Main"),
             restored.gestures[GestureTrigger.SWIPE_LEFT]

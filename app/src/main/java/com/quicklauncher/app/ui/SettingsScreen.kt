@@ -40,11 +40,16 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -79,6 +84,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.quicklauncher.app.BuildConfig
 import com.quicklauncher.app.core.AppReleaseInfo
 import com.quicklauncher.app.core.AppUpdater
@@ -97,7 +103,10 @@ import com.quicklauncher.app.data.GestureBinding
 import com.quicklauncher.app.data.GestureTrigger
 import com.quicklauncher.app.data.HomeButtonIcon
 import com.quicklauncher.app.data.HomeButtonStyle
+import com.quicklauncher.app.data.HomeFolder
+import com.quicklauncher.app.data.HomeHeaderPosition
 import com.quicklauncher.app.data.HomeTextAlign
+import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
@@ -120,6 +129,32 @@ enum class SettingsCategory(val title: String) {
     BACKUP("Backup & About")
 }
 
+private data class SettingsSearchEntry(
+    val title: String,
+    val keywords: String,
+    val category: SettingsCategory
+)
+
+private val SETTINGS_SEARCH_INDEX = listOf(
+    SettingsSearchEntry("Clock style & format", "clock time date format", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Clock position (Above apps / Top)", "clock position header bottom top space", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Battery percentage & daily steps", "battery steps counter health clock", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Weather & color weather icons", "weather temperature forecast city gps color monochrome", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Calendar next event & music controls", "calendar agenda music media controls", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Inline notifications & dots", "notifications preview dismiss badges dots", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Home widgets", "widget add pin stack resize top", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Theme & Material You colors", "theme dark light amoled black accent wallpaper", SettingsCategory.LOOK),
+    SettingsSearchEntry("Font, text size & home alignment", "font typography size alignment", SettingsCategory.LOOK),
+    SettingsSearchEntry("Icon pack, shape & size", "icon pack shape circle squircle teardrop size resize tint monochrome", SettingsCategory.LOOK),
+    SettingsSearchEntry("Home floating button theme", "floating button search circle icon style", SettingsCategory.LOOK),
+    SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit", SettingsCategory.HOME_APPS),
+    SettingsSearchEntry("Home folders & shortcuts", "folder group shortcuts apps", SettingsCategory.HOME_APPS),
+    SettingsSearchEntry("Hidden apps & Alphabet Wave", "hidden alphabet wave drawer keyboard", SettingsCategory.HOME_APPS),
+    SettingsSearchEntry("Swipes, double tap lock & button actions", "gestures swipe left up down double tap long press customize", SettingsCategory.GESTURES),
+    SettingsSearchEntry("Default home, notifications & step permissions", "permissions default home notification lock steps activity", SettingsCategory.PERMISSIONS),
+    SettingsSearchEntry("In-app updates & JSON backup", "update release download backup export import restore guide", SettingsCategory.BACKUP)
+)
+
 @Composable
 fun SettingsScreen(
     settings: SettingsStore,
@@ -137,8 +172,11 @@ fun SettingsScreen(
     onRequestDefaultHome: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
+    onRequestActivityPermission: () -> Unit = {},
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
+    onCreateFolder: () -> Unit = {},
+    onEditFolder: (HomeFolder) -> Unit = {},
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onBack: () -> Unit
@@ -157,14 +195,21 @@ fun SettingsScreen(
     val textAlign by settings.textAlign.collectAsState()
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
+    val headerPosition by settings.headerPosition.collectAsState()
+    val showBatteryInfo by settings.showBatteryInfo.collectAsState()
+    val showStepsInfo by settings.showStepsInfo.collectAsState()
     val maxFavorites by settings.maxFavorites.collectAsState()
     val hiddenApps by settings.hiddenApps.collectAsState()
+    val folders by settings.folders.collectAsState()
     val showHomeIcons by settings.showHomeIcons.collectAsState()
     val showDrawerIcons by settings.showDrawerIcons.collectAsState()
     val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
+    val iconShape by settings.iconShape.collectAsState()
+    val iconSizeDp by settings.iconSizeDp.collectAsState()
     val autoKeyboard by settings.autoKeyboardDrawer.collectAsState()
     val showWeather by settings.showWeather.collectAsState()
+    val weatherColorIcon by settings.weatherColorIcon.collectAsState()
     val weatherFahrenheit by settings.weatherUseFahrenheit.collectAsState()
     val weatherUseGps by settings.weatherUseGps.collectAsState()
     val weatherCity by settings.weatherCityName.collectAsState()
@@ -183,6 +228,7 @@ fun SettingsScreen(
     val widgets by settings.widgets.collectAsState()
     val gestures by settings.gestures.collectAsState()
 
+    var settingsSearchQuery by remember { mutableStateOf("") }
     var showReorderFavorites by remember { mutableStateOf(false) }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showIconPackDialog by remember { mutableStateOf(false) }
@@ -196,6 +242,9 @@ fun SettingsScreen(
     val notifAccessGranted = NotificationStore.isAccessGranted(context)
     val accessibilityEnabled = LauncherAccessibilityService.isEnabled(context)
     val calendarGranted = calendarRepository.hasPermission()
+    val activityGranted = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACTIVITY_RECOGNITION) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -253,6 +302,65 @@ fun SettingsScreen(
                 ) {
                     when (activeCat) {
                         SettingsCategory.MENU -> {
+                            OutlinedTextField(
+                                value = settingsSearchQuery,
+                                onValueChange = { settingsSearchQuery = it },
+                                placeholder = { Text("Search settings…") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (settingsSearchQuery.isNotBlank()) {
+                                        IconButton(onClick = { settingsSearchQuery = "" }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            val q = settingsSearchQuery.trim().lowercase()
+                            if (q.isNotEmpty()) {
+                                val matches = remember(q) {
+                                    SETTINGS_SEARCH_INDEX.filter {
+                                        it.title.lowercase().contains(q) ||
+                                            it.keywords.contains(q) ||
+                                            it.category.title.lowercase().contains(q)
+                                    }
+                                }
+                                SettingsSection("Matching Settings") {
+                                    if (matches.isEmpty()) {
+                                        Text(
+                                            text = "No matching setting for \"$settingsSearchQuery\"",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(16.dp)
+                                        )
+                                    } else {
+                                        matches.forEachIndexed { idx, entry ->
+                                            SettingRow(
+                                                title = entry.title,
+                                                subtitle = "Open in ${entry.category.title}",
+                                                onClick = {
+                                                    settingsSearchQuery = ""
+                                                    onSelectCategory(entry.category)
+                                                }
+                                            )
+                                            if (idx < matches.lastIndex) {
+                                                HorizontalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             if (!isDefaultHome) {
                                 Surface(
                                     onClick = onRequestDefaultHome,
@@ -285,25 +393,25 @@ fun SettingsScreen(
                                     CategoryMenuRow(
                                         icon = Icons.Rounded.AutoAwesome,
                                         title = "Features",
-                                        subtitle = "Clock, weather, calendar, music, notifications, widgets",
+                                        subtitle = "Clock position, stats, weather, calendar, music, widgets",
                                         onClick = { onSelectCategory(SettingsCategory.FEATURES) }
                                     )
                                     CategoryMenuRow(
                                         icon = Icons.Rounded.Palette,
                                         title = "Look",
-                                        subtitle = "${themeMode.label} · ${fontFamily.label} · ${textSize.label}",
+                                        subtitle = "${themeMode.label} · ${iconShape.label} icons (${iconSizeDp} dp) · ${fontFamily.label}",
                                         onClick = { onSelectCategory(SettingsCategory.LOOK) }
                                     )
                                     CategoryMenuRow(
                                         icon = Icons.Rounded.Home,
                                         title = "Home & Apps",
-                                        subtitle = "${favoriteApps.size} favorites · ${hiddenApps.size} hidden",
+                                        subtitle = "${favoriteApps.size} favorites · ${folders.size} folders · ${hiddenApps.size} hidden",
                                         onClick = { onSelectCategory(SettingsCategory.HOME_APPS) }
                                     )
                                     CategoryMenuRow(
                                         icon = Icons.Rounded.TouchApp,
                                         title = "Gestures",
-                                        subtitle = "Swipes, double tap lock, long press",
+                                        subtitle = "Swipes, double tap lock, home button actions",
                                         onClick = { onSelectCategory(SettingsCategory.GESTURES) }
                                     )
                                     CategoryMenuRow(
@@ -333,7 +441,7 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.FEATURES -> {
-                            SettingsSection("Clock") {
+                            SettingsSection("Clock & At-a-Glance") {
                                 ChipRowSetting(
                                     title = "Clock style",
                                     options = ClockStyle.entries,
@@ -353,6 +461,34 @@ fun SettingsScreen(
                                     labelOf = { it.second },
                                     onSelect = { settings.setClockFormatMode(it.first) }
                                 )
+                                ChipRowSetting(
+                                    title = "Clock placement",
+                                    options = HomeHeaderPosition.entries,
+                                    selected = headerPosition,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setHeaderPosition
+                                )
+                                SwitchSetting(
+                                    title = "Battery percentage",
+                                    subtitle = "Shows compact battery % & charging pill under the clock",
+                                    checked = showBatteryInfo,
+                                    onCheckedChange = settings::setShowBatteryInfo
+                                )
+                                SwitchSetting(
+                                    title = "Daily steps counter",
+                                    subtitle = if (activityGranted) {
+                                        "Shows today's on-device step count under the clock"
+                                    } else {
+                                        "Requests Physical Activity permission to count daily steps"
+                                    },
+                                    checked = showStepsInfo,
+                                    onCheckedChange = { enabled ->
+                                        settings.setShowStepsInfo(enabled)
+                                        if (enabled && !activityGranted) {
+                                            onRequestActivityPermission()
+                                        }
+                                    }
+                                )
                             }
 
                             SettingsSection("Weather (Open-Meteo)") {
@@ -367,6 +503,12 @@ fun SettingsScreen(
                                     }
                                 )
                                 if (showWeather) {
+                                    SwitchSetting(
+                                        title = "Color weather icons",
+                                        subtitle = "Multi-color weather artwork (monochrome when off)",
+                                        checked = weatherColorIcon,
+                                        onCheckedChange = settings::setWeatherColorIcon
+                                    )
                                     SettingRow(
                                         title = "City",
                                         subtitle = weatherCity.ifBlank { "Tap to search city" },
@@ -591,7 +733,7 @@ fun SettingsScreen(
                                 )
                             }
 
-                            SettingsSection("Typography & Icons") {
+                            SettingsSection("Typography") {
                                 ChipRowSetting(
                                     title = "Font",
                                     options = AppFontFamily.entries,
@@ -613,6 +755,39 @@ fun SettingsScreen(
                                     labelOf = { it.label },
                                     onSelect = settings::setTextAlign
                                 )
+                            }
+
+                            SettingsSection("Icons, Packs & Shapes") {
+                                val previewApps = remember(favoriteApps, allApps) {
+                                    favoriteApps.ifEmpty { allApps }.take(4)
+                                }
+                                if (previewApps.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        previewApps.forEach { previewApp ->
+                                            LazyAppIcon(
+                                                app = previewApp,
+                                                iconLoader = iconLoader,
+                                                packPackage = iconPackPackage,
+                                                size = iconSizeDp.dp,
+                                                monochromeTint = monochromeAppIcons,
+                                                iconShape = iconShape
+                                            )
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            text = "${iconShape.label} · ${iconSizeDp} dp",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                }
                                 SwitchSetting(
                                     title = "Icons on home screen",
                                     subtitle = "Show app icons beside favorites (text-only when off)",
@@ -625,19 +800,37 @@ fun SettingsScreen(
                                     checked = showDrawerIcons,
                                     onCheckedChange = settings::setShowDrawerIcons
                                 )
-                                if (showHomeIcons || showDrawerIcons) {
-                                    SwitchSetting(
-                                        title = "Theme-tinted app icons",
-                                        subtitle = "Tint icons to match your Material You or accent palette",
-                                        checked = monochromeAppIcons,
-                                        onCheckedChange = settings::setMonochromeAppIcons
+                                SettingRow(
+                                    title = "Icon pack",
+                                    subtitle = iconPackPackage.ifBlank { "System default icons" },
+                                    onClick = { showIconPackDialog = true }
+                                )
+                                ChipRowSetting(
+                                    title = "Icon shape",
+                                    options = IconShape.entries,
+                                    selected = iconShape,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setIconShape
+                                )
+                                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                    Text(
+                                        text = "Icon size: $iconSizeDp dp",
+                                        style = MaterialTheme.typography.bodyLarge
                                     )
-                                    SettingRow(
-                                        title = "Icon pack",
-                                        subtitle = iconPackPackage.ifBlank { "System icons" },
-                                        onClick = { showIconPackDialog = true }
+                                    Slider(
+                                        value = iconSizeDp.toFloat(),
+                                        onValueChange = { settings.setIconSizeDp(it.roundToInt()) },
+                                        valueRange = 20f..44f,
+                                        steps = 11
                                     )
                                 }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                SwitchSetting(
+                                    title = "Theme-tinted app icons",
+                                    subtitle = "Adapt icons into accent-colored shaped badges",
+                                    checked = monochromeAppIcons,
+                                    onCheckedChange = settings::setMonochromeAppIcons
+                                )
                             }
 
                             SettingsSection("Home Floating Button") {
@@ -667,7 +860,7 @@ fun SettingsScreen(
                             SettingsSection("Favorites") {
                                 SettingRow(
                                     title = "Reorder or remove favorites",
-                                    subtitle = "${favoriteApps.size} pinned",
+                                    subtitle = "${favoriteApps.size} apps · ${folders.size} folders",
                                     onClick = { showReorderFavorites = true }
                                 )
                                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -680,6 +873,21 @@ fun SettingsScreen(
                                         onValueChange = { settings.setMaxFavorites(it.roundToInt()) },
                                         valueRange = 1f..12f,
                                         steps = 10
+                                    )
+                                }
+                            }
+
+                            SettingsSection("Home Folders") {
+                                SettingRow(
+                                    title = "Create folder",
+                                    subtitle = "Group favorite apps & dynamic shortcuts on Home",
+                                    onClick = onCreateFolder
+                                )
+                                folders.forEach { folder ->
+                                    SettingRow(
+                                        title = folder.name,
+                                        subtitle = "${folder.appKeys.size} apps · ${folder.shortcuts.size} shortcuts — tap to edit",
+                                        onClick = { onEditFolder(folder) }
                                     )
                                 }
                             }
@@ -771,6 +979,12 @@ fun SettingsScreen(
                                     description = "Reads your upcoming event title and time to show under the clock.",
                                     granted = calendarGranted,
                                     onClick = onRequestCalendarPermission
+                                )
+                                PermissionRow(
+                                    title = "Physical activity (daily steps)",
+                                    description = "On-device step counter shown compactly under the clock.",
+                                    granted = activityGranted,
+                                    onClick = onRequestActivityPermission
                                 )
                             }
                         }
@@ -945,6 +1159,7 @@ fun SettingsScreen(
     if (showReorderFavorites) {
         val favKeys by settings.favorites.collectAsState()
         val byKey = remember(allApps) { allApps.associateBy { it.componentKey } }
+        val foldersById = remember(folders) { folders.associateBy { it.id } }
         AlertDialog(
             onDismissRequest = { showReorderFavorites = false },
             title = { Text("Reorder favorites") },
@@ -955,11 +1170,26 @@ fun SettingsScreen(
                     LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         items(favKeys.size) { index ->
                             val key = favKeys[index]
-                            val label = byKey[key]?.displayLabel ?: key
+                            val isFolder = HomeFolder.isFolderToken(key)
+                            val folder = if (isFolder) foldersById[HomeFolder.extractFolderId(key)] else null
+                            val label = if (isFolder) {
+                                folder?.name ?: "Folder"
+                            } else {
+                                byKey[key]?.displayLabel ?: key
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (isFolder) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Folder,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 Text(
                                     text = label,
                                     modifier = Modifier.weight(1f),
