@@ -58,6 +58,8 @@ class SettingsStore(context: Context) {
     private val _widgetPosition = MutableStateFlow(WidgetPosition.fromCode(prefs.getInt(KEY_WIDGET_POS, 1)))
     private val _stackWidgets = MutableStateFlow(prefs.getBoolean(KEY_STACK_WIDGETS, true))
     private val _showHomeAlphabetWave = MutableStateFlow(prefs.getBoolean(KEY_HOME_WAVE, true))
+    private val _hideStatusBar = MutableStateFlow(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
+    private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     private val _widgets = MutableStateFlow(readWidgets())
     private val _gestures = MutableStateFlow(readGestures())
 
@@ -95,6 +97,8 @@ class SettingsStore(context: Context) {
     val widgetPosition: StateFlow<WidgetPosition> = _widgetPosition
     val stackWidgets: StateFlow<Boolean> = _stackWidgets
     val showHomeAlphabetWave: StateFlow<Boolean> = _showHomeAlphabetWave
+    val hideStatusBar: StateFlow<Boolean> = _hideStatusBar
+    val onboardingDone: StateFlow<Boolean> = _onboardingDone
     val widgets: StateFlow<List<WidgetEntry>> = _widgets
     val gestures: StateFlow<Map<GestureTrigger, GestureBinding>> = _gestures
 
@@ -307,6 +311,16 @@ class SettingsStore(context: Context) {
     fun setShowHomeAlphabetWave(enabled: Boolean) {
         _showHomeAlphabetWave.value = enabled
         prefs.edit().putBoolean(KEY_HOME_WAVE, enabled).apply()
+    }
+
+    fun setHideStatusBar(hide: Boolean) {
+        _hideStatusBar.value = hide
+        prefs.edit().putBoolean(KEY_HIDE_STATUS_BAR, hide).apply()
+    }
+
+    fun setOnboardingDone(done: Boolean) {
+        _onboardingDone.value = done
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
     }
 
     fun addWidget(appWidgetId: Int, heightDp: Int = 180) {
@@ -549,6 +563,8 @@ class SettingsStore(context: Context) {
         private const val KEY_WIDGET_POS = "widget_position"
         private const val KEY_STACK_WIDGETS = "stack_widgets"
         private const val KEY_HOME_WAVE = "home_alphabet_wave"
+        private const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_WIDGETS = "widgets"
         private const val KEY_GESTURES = "gestures"
 

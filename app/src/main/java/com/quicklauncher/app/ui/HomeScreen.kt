@@ -135,6 +135,8 @@ fun HomeScreen(
     mediaHelper: MediaControllerHelper,
     widgetHelper: AppWidgetHelper,
     isDefaultHome: Boolean,
+    browsingAlphabet: Boolean,
+    onBrowsingAlphabetChange: (Boolean) -> Unit,
     onRequestDefaultHome: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onAppPopup: (AppEntry) -> Unit,
@@ -177,7 +179,6 @@ fun HomeScreen(
     val nowMs = rememberMinuteTicker()
 
     // In-place alphabet browse mode triggered by scrubbing the right-edge wave on Home
-    var browsingAlphabet by remember { mutableStateOf(false) }
     var waveActiveLetter by remember { mutableStateOf<Char?>(null) }
     var wavePointerY by remember { mutableFloatStateOf(-1f) }
     val alphaListState = rememberLazyListState()
@@ -305,7 +306,7 @@ fun HomeScreen(
             .pointerInput(viewConfig, browsingAlphabet) {
                 detectTapGestures(
                     onTap = {
-                        if (browsingAlphabet) browsingAlphabet = false
+                        if (browsingAlphabet) onBrowsingAlphabetChange(false)
                     },
                     onDoubleTap = {
                         if (!browsingAlphabet) onGesture(GestureTrigger.DOUBLE_TAP)
@@ -329,7 +330,7 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(
                     start = 24.dp,
-                    end = if (showHomeWave) 44.dp else 24.dp,
+                    end = if (showHomeWave) 48.dp else 24.dp,
                     top = 20.dp,
                     bottom = 16.dp
                 )
@@ -348,7 +349,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            onClick = { browsingAlphabet = false },
+                            onClick = { onBrowsingAlphabetChange(false) },
                             shape = RoundedCornerShape(999.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
                         ) {
@@ -382,21 +383,39 @@ fun HomeScreen(
                             val bucket = AppFilter.indexBucketFor(app.displayLabel)
                             val prevBucket = if (index > 0) AppFilter.indexBucketFor(visibleApps[index - 1].displayLabel) else null
                             if (bucket != prevBucket) {
+                                val isActiveHeader = waveActiveLetter == bucket
+                                val headerScale by animateFloatAsState(
+                                    targetValue = if (isActiveHeader) 1.2f else 1f,
+                                    animationSpec = tween(110),
+                                    label = "home_header_scale_$bucket"
+                                )
                                 Text(
                                     text = bucket.toString(),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(
-                                        start = 4.dp,
-                                        top = if (index == 0) 0.dp else 12.dp,
-                                        bottom = 2.dp
-                                    )
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = if (isActiveHeader) FontWeight.Bold else FontWeight.SemiBold
+                                    ),
+                                    color = if (isActiveHeader) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                    },
+                                    modifier = Modifier
+                                        .padding(
+                                            start = 4.dp,
+                                            top = if (index == 0) 0.dp else 12.dp,
+                                            bottom = 2.dp
+                                        )
+                                        .graphicsLayer {
+                                            scaleX = headerScale
+                                            scaleY = headerScale
+                                        }
                                 )
                             }
                             val unread = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
                             VegaAppRow(
                                 app = app,
                                 unreadCount = unread,
+                                isHighlighted = waveActiveLetter == bucket,
                                 inlinePreview = null,
                                 showIcon = showDrawerIcons,
                                 iconLoader = iconLoader,
@@ -406,7 +425,7 @@ fun HomeScreen(
                                 textAlign = TextAlign.Start,
                                 onClick = {
                                     onLaunchApp(app)
-                                    browsingAlphabet = false
+                                    onBrowsingAlphabetChange(false)
                                 },
                                 onPopup = { onAppPopup(app) },
                                 onPreviewClick = {}
@@ -692,10 +711,10 @@ fun HomeScreen(
                 activeLetter = waveActiveLetter,
                 pointerY = wavePointerY,
                 minimalIdle = !browsingAlphabet,
-                onScrub = { letter, y ->
+                onScrub = { letter, y, isDrag ->
                     wavePointerY = y
                     if (!browsingAlphabet) {
-                        browsingAlphabet = true
+                        onBrowsingAlphabetChange(true)
                     }
                     if (letter != waveActiveLetter) {
                         waveActiveLetter = letter
@@ -707,7 +726,11 @@ fun HomeScreen(
                         view.performHapticFeedback(tick)
                         val targetIdx = sectionIndices[letter] ?: 0
                         coroutineScope.launch {
-                            alphaListState.scrollToItem(targetIdx)
+                            if (isDrag) {
+                                alphaListState.scrollToItem(targetIdx)
+                            } else {
+                                alphaListState.animateScrollToItem(targetIdx)
+                            }
                         }
                     }
                 },
@@ -715,7 +738,7 @@ fun HomeScreen(
                     waveActiveLetter = null
                     wavePointerY = -1f
                 },
-                modifier = Modifier.padding(end = 4.dp, top = 76.dp, bottom = 72.dp)
+                modifier = Modifier.padding(top = 72.dp, bottom = 68.dp)
             )
         }
     }
@@ -913,6 +936,7 @@ private fun MusicControlsLine(
 private fun VegaAppRow(
     app: AppEntry,
     unreadCount: Int,
+    isHighlighted: Boolean = false,
     inlinePreview: NotificationPreview?,
     showIcon: Boolean,
     iconLoader: IconLoader,
@@ -927,8 +951,12 @@ private fun VegaAppRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.965f else 1f,
-        animationSpec = tween(durationMillis = 90),
+        targetValue = when {
+            pressed -> 0.965f
+            isHighlighted -> 1.03f
+            else -> 1f
+        },
+        animationSpec = tween(durationMillis = 100),
         label = "row_press_scale"
     )
     var swipeOffsetX by remember { mutableFloatStateOf(0f) }
