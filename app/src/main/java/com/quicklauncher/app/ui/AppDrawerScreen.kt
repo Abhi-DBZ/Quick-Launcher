@@ -218,7 +218,7 @@ fun AppDrawerScreen(
             )
         }
 
-        // Main list + Niagara-style wave A-Z scroller
+        // Main list + curved wave A-Z scroller
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -319,9 +319,9 @@ fun AppDrawerScreen(
                 }
             }
 
-            // Shared Niagara-style wave A-Z scroller
+            // Shared curved wave A-Z scroller
             if (query.isBlank() && visibleApps.isNotEmpty()) {
-                NiagaraAlphabetWave(
+                AlphabetWave(
                     letters = AppFilter.ALPHABET,
                     activeLetter = activeLetter,
                     pointerY = pointerY,

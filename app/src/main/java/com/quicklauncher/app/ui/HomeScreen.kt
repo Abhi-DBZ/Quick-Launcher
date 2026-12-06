@@ -176,7 +176,7 @@ fun HomeScreen(
 
     val nowMs = rememberMinuteTicker()
 
-    // In-place Niagara alphabet browse mode triggered by scrubbing the right-edge wave on Home
+    // In-place alphabet browse mode triggered by scrubbing the right-edge wave on Home
     var browsingAlphabet by remember { mutableStateOf(false) }
     var waveActiveLetter by remember { mutableStateOf<Char?>(null) }
     var wavePointerY by remember { mutableFloatStateOf(-1f) }
@@ -318,7 +318,7 @@ fun HomeScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Main Home content OR in-place Niagara Alphabet Browse view
+        // Main Home content OR in-place Alphabet Browse view
         AnimatedContent(
             targetState = browsingAlphabet,
             transitionSpec = {
@@ -394,7 +394,7 @@ fun HomeScreen(
                                 )
                             }
                             val unread = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
-                            NiagaraAppRow(
+                            VegaAppRow(
                                 app = app,
                                 unreadCount = unread,
                                 inlinePreview = null,
@@ -569,7 +569,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(22.dp))
                     }
 
-                    // Favorite apps list (swipe right or long-press for Niagara pop-up)
+                    // Favorite apps list (swipe right or long-press for app pop-up)
                     if (favoriteApps.isEmpty()) {
                         Text(
                             text = "Swipe up to pick your favorite apps",
@@ -590,7 +590,7 @@ fun HomeScreen(
                             favoriteApps.forEach { app ->
                                 val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
                                 val inlinePreview = previewByPackage[app.packageName]
-                                NiagaraAppRow(
+                                VegaAppRow(
                                     app = app,
                                     unreadCount = unreadCount,
                                     inlinePreview = inlinePreview,
@@ -640,7 +640,7 @@ fun HomeScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    // Bottom bar: Default home pill + Niagara Search pill
+                    // Bottom bar: Default home pill + floating Search pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -685,9 +685,9 @@ fun HomeScreen(
             }
         }
 
-        // Right-edge Niagara Alphabet Wave directly on Home!
+        // Right-edge Alphabet Wave directly on Home
         if (showHomeWave && visibleApps.isNotEmpty()) {
-            NiagaraAlphabetWave(
+            AlphabetWave(
                 letters = AppFilter.ALPHABET,
                 activeLetter = waveActiveLetter,
                 pointerY = wavePointerY,
@@ -910,7 +910,7 @@ private fun MusicControlsLine(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NiagaraAppRow(
+private fun VegaAppRow(
     app: AppEntry,
     unreadCount: Int,
     inlinePreview: NotificationPreview?,
