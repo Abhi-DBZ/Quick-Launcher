@@ -72,7 +72,11 @@ jobs:
       - name: Test and build
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace
+          set -o pipefail
+          if ! ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace 2>&1 | tee gradle-build.log; then
+            echo "::error::$(tail -n 60 gradle-build.log | tr '\n' ' ')"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

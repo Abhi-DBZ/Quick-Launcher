@@ -151,7 +151,7 @@ fun AppDrawerScreen(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = ::closeDrawer) {
+            IconButton(onClick = { closeDrawer() }) {
                 Icon(
                     imageVector = Icons.Rounded.ArrowBack,
                     contentDescription = "Back to home",

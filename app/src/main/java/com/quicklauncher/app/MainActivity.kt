@@ -406,7 +406,7 @@ private fun VegaLauncherRoot(
                     onRequestDefaultHome = onRequestDefaultHome,
                     onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
                     onAppLongPress = { entry -> selectedAppForSheet = entry },
-                    onGesture = ::handleGesture,
+                    onGesture = { handleGesture(it) },
                     onOpenDrawer = { onNavigate(LauncherScreen.DRAWER, false, false) },
                     onOpenSettings = { onNavigate(LauncherScreen.SETTINGS, false, false) },
                     onOpenWeatherSettings = { onNavigate(LauncherScreen.SETTINGS, false, true) },

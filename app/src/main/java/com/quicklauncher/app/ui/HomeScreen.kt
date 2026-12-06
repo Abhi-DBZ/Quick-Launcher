@@ -167,7 +167,7 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(swipeThresholdPx) {
+            .pointerInput(swipeThresholdPx, widgets.isEmpty()) {
                 awaitEachPointer {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var totalDx = 0f
