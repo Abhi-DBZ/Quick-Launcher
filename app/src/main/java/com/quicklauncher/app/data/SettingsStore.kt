@@ -1,0 +1,710 @@
+package com.quicklauncher.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * SharedPreferences-backed reactive settings store with full JSON backup & restore.
+ * Reads synchronously at startup so the home screen renders without async flicker.
+ */
+class SettingsStore(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _themeMode = MutableStateFlow(ThemeMode.fromCode(prefs.getInt(KEY_THEME_MODE, 0)))
+    private val _dynamicColor = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, true))
+    private val _seedColor = MutableStateFlow(prefs.getInt(KEY_SEED_COLOR, DEFAULT_SEED_COLOR))
+    private val _pureBlack = MutableStateFlow(prefs.getBoolean(KEY_PURE_BLACK, false))
+    private val _showWallpaper = MutableStateFlow(prefs.getBoolean(KEY_SHOW_WALLPAPER, true))
+    private val _wallpaperScrimAlpha = MutableStateFlow(prefs.getFloat(KEY_SCRIM_ALPHA, 0.48f))
+
+    private val _fontFamily = MutableStateFlow(AppFontFamily.fromCode(prefs.getInt(KEY_FONT_FAMILY, 0)))
+    private val _textSize = MutableStateFlow(TextSizeScale.fromCode(prefs.getInt(KEY_TEXT_SIZE, 1)))
+    private val _textAlign = MutableStateFlow(HomeTextAlign.fromCode(prefs.getInt(KEY_TEXT_ALIGN, 0)))
+
+    private val _clockStyle = MutableStateFlow(ClockStyle.fromCode(prefs.getInt(KEY_CLOCK_STYLE, 0)))
+    private val _clockFormatMode = MutableStateFlow(prefs.getInt(KEY_CLOCK_FORMAT, CLOCK_FORMAT_SYSTEM))
+    private val _maxFavorites = MutableStateFlow(prefs.getInt(KEY_MAX_FAVORITES, 7).coerceIn(1, 12))
+
+    private val _favorites = MutableStateFlow(readStringList(KEY_FAVORITES))
+    private val _hiddenApps = MutableStateFlow(readStringSet(KEY_HIDDEN_APPS))
+    private val _renamedApps = MutableStateFlow(readStringMap(KEY_RENAMED_APPS))
+
+    private val _showIcons = MutableStateFlow(prefs.getBoolean(KEY_SHOW_ICONS, false))
+    private val _iconPackPackage = MutableStateFlow(prefs.getString(KEY_ICON_PACK, "") ?: "")
+    private val _autoKeyboardDrawer = MutableStateFlow(prefs.getBoolean(KEY_AUTO_KEYBOARD, false))
+
+    private val _showWeather = MutableStateFlow(prefs.getBoolean(KEY_SHOW_WEATHER, true))
+    private val _weatherUseFahrenheit = MutableStateFlow(prefs.getBoolean(KEY_WEATHER_FAHRENHEIT, false))
+    private val _weatherUseGps = MutableStateFlow(prefs.getBoolean(KEY_WEATHER_GPS, false))
+    private val _weatherCityName = MutableStateFlow(prefs.getString(KEY_WEATHER_CITY, "") ?: "")
+    private val _weatherLat = MutableStateFlow(Double.fromBits(prefs.getLong(KEY_WEATHER_LAT, Double.NaN.toBits())))
+    private val _weatherLon = MutableStateFlow(Double.fromBits(prefs.getLong(KEY_WEATHER_LON, Double.NaN.toBits())))
+    private val _weatherRefreshMinutes = MutableStateFlow(prefs.getInt(KEY_WEATHER_INTERVAL, 30))
+
+    private val _showCalendarEvent = MutableStateFlow(prefs.getBoolean(KEY_SHOW_CALENDAR, false))
+    private val _showMusicControls = MutableStateFlow(prefs.getBoolean(KEY_SHOW_MUSIC, false))
+
+    private val _showNotificationBadges = MutableStateFlow(prefs.getBoolean(KEY_NOTIF_BADGES, true))
+    private val _showNotificationPreview = MutableStateFlow(prefs.getBoolean(KEY_NOTIF_PREVIEW, true))
+    private val _notificationPreviewApps = MutableStateFlow(readStringSet(KEY_NOTIF_PREVIEW_APPS))
+
+    private val _widgetPosition = MutableStateFlow(WidgetPosition.fromCode(prefs.getInt(KEY_WIDGET_POS, 1)))
+    private val _widgets = MutableStateFlow(readWidgets())
+    private val _gestures = MutableStateFlow(readGestures())
+
+    val themeMode: StateFlow<ThemeMode> = _themeMode
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor
+    val seedColor: StateFlow<Int> = _seedColor
+    val pureBlack: StateFlow<Boolean> = _pureBlack
+    val showWallpaper: StateFlow<Boolean> = _showWallpaper
+    val wallpaperScrimAlpha: StateFlow<Float> = _wallpaperScrimAlpha
+    val fontFamily: StateFlow<AppFontFamily> = _fontFamily
+    val textSize: StateFlow<TextSizeScale> = _textSize
+    val textAlign: StateFlow<HomeTextAlign> = _textAlign
+    val clockStyle: StateFlow<ClockStyle> = _clockStyle
+    val clockFormatMode: StateFlow<Int> = _clockFormatMode
+    val maxFavorites: StateFlow<Int> = _maxFavorites
+    val favorites: StateFlow<List<String>> = _favorites
+    val hiddenApps: StateFlow<Set<String>> = _hiddenApps
+    val renamedApps: StateFlow<Map<String, String>> = _renamedApps
+    val showIcons: StateFlow<Boolean> = _showIcons
+    val iconPackPackage: StateFlow<String> = _iconPackPackage
+    val autoKeyboardDrawer: StateFlow<Boolean> = _autoKeyboardDrawer
+    val showWeather: StateFlow<Boolean> = _showWeather
+    val weatherUseFahrenheit: StateFlow<Boolean> = _weatherUseFahrenheit
+    val weatherUseGps: StateFlow<Boolean> = _weatherUseGps
+    val weatherCityName: StateFlow<String> = _weatherCityName
+    val weatherLat: StateFlow<Double> = _weatherLat
+    val weatherLon: StateFlow<Double> = _weatherLon
+    val weatherRefreshMinutes: StateFlow<Int> = _weatherRefreshMinutes
+    val showCalendarEvent: StateFlow<Boolean> = _showCalendarEvent
+    val showMusicControls: StateFlow<Boolean> = _showMusicControls
+    val showNotificationBadges: StateFlow<Boolean> = _showNotificationBadges
+    val showNotificationPreview: StateFlow<Boolean> = _showNotificationPreview
+    val notificationPreviewApps: StateFlow<Set<String>> = _notificationPreviewApps
+    val widgetPosition: StateFlow<WidgetPosition> = _widgetPosition
+    val widgets: StateFlow<List<WidgetEntry>> = _widgets
+    val gestures: StateFlow<Map<GestureTrigger, GestureBinding>> = _gestures
+
+    var favoritesInitialized: Boolean
+        get() = prefs.getBoolean(KEY_FAVORITES_INIT, false)
+        set(value) { prefs.edit().putBoolean(KEY_FAVORITES_INIT, value).apply() }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        prefs.edit().putInt(KEY_THEME_MODE, mode.code).apply()
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        _dynamicColor.value = enabled
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+    }
+
+    fun setSeedColor(color: Int) {
+        _seedColor.value = color
+        _dynamicColor.value = false
+        prefs.edit().putInt(KEY_SEED_COLOR, color).putBoolean(KEY_DYNAMIC_COLOR, false).apply()
+    }
+
+    fun setPureBlack(enabled: Boolean) {
+        _pureBlack.value = enabled
+        prefs.edit().putBoolean(KEY_PURE_BLACK, enabled).apply()
+    }
+
+    fun setShowWallpaper(enabled: Boolean) {
+        _showWallpaper.value = enabled
+        prefs.edit().putBoolean(KEY_SHOW_WALLPAPER, enabled).apply()
+    }
+
+    fun setWallpaperScrimAlpha(alpha: Float) {
+        val clamped = alpha.coerceIn(0f, 0.9f)
+        _wallpaperScrimAlpha.value = clamped
+        prefs.edit().putFloat(KEY_SCRIM_ALPHA, clamped).apply()
+    }
+
+    fun setFontFamily(family: AppFontFamily) {
+        _fontFamily.value = family
+        prefs.edit().putInt(KEY_FONT_FAMILY, family.code).apply()
+    }
+
+    fun setTextSize(scale: TextSizeScale) {
+        _textSize.value = scale
+        prefs.edit().putInt(KEY_TEXT_SIZE, scale.code).apply()
+    }
+
+    fun setTextAlign(align: HomeTextAlign) {
+        _textAlign.value = align
+        prefs.edit().putInt(KEY_TEXT_ALIGN, align.code).apply()
+    }
+
+    fun setClockStyle(style: ClockStyle) {
+        _clockStyle.value = style
+        prefs.edit().putInt(KEY_CLOCK_STYLE, style.code).apply()
+    }
+
+    fun setClockFormatMode(mode: Int) {
+        _clockFormatMode.value = mode
+        prefs.edit().putInt(KEY_CLOCK_FORMAT, mode).apply()
+    }
+
+    fun setMaxFavorites(count: Int) {
+        val clamped = count.coerceIn(1, 12)
+        _maxFavorites.value = clamped
+        prefs.edit().putInt(KEY_MAX_FAVORITES, clamped).apply()
+    }
+
+    fun setFavorites(list: List<String>) {
+        val clean = list.distinct()
+        _favorites.value = clean
+        writeStringList(KEY_FAVORITES, clean)
+    }
+
+    fun toggleFavorite(componentKey: String) {
+        val current = _favorites.value.toMutableList()
+        if (current.contains(componentKey)) {
+            current.remove(componentKey)
+        } else {
+            current.add(componentKey)
+        }
+        setFavorites(current)
+    }
+
+    fun moveFavorite(fromIndex: Int, toIndex: Int) {
+        val current = _favorites.value.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices) return
+        val item = current.removeAt(fromIndex)
+        current.add(toIndex, item)
+        setFavorites(current)
+    }
+
+    fun setAppHidden(componentKey: String, hidden: Boolean) {
+        val next = _hiddenApps.value.toMutableSet()
+        if (hidden) {
+            next.add(componentKey)
+            if (_favorites.value.contains(componentKey)) {
+                setFavorites(_favorites.value - componentKey)
+            }
+        } else {
+            next.remove(componentKey)
+        }
+        _hiddenApps.value = next
+        writeStringSet(KEY_HIDDEN_APPS, next)
+    }
+
+    fun renameApp(componentKey: String, customLabel: String?) {
+        val next = _renamedApps.value.toMutableMap()
+        val trimmed = customLabel?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            next.remove(componentKey)
+        } else {
+            next[componentKey] = trimmed
+        }
+        _renamedApps.value = next
+        writeStringMap(KEY_RENAMED_APPS, next)
+    }
+
+    fun setShowIcons(show: Boolean) {
+        _showIcons.value = show
+        prefs.edit().putBoolean(KEY_SHOW_ICONS, show).apply()
+    }
+
+    fun setIconPackPackage(pkg: String) {
+        _iconPackPackage.value = pkg
+        prefs.edit().putString(KEY_ICON_PACK, pkg).apply()
+    }
+
+    fun setAutoKeyboardDrawer(enabled: Boolean) {
+        _autoKeyboardDrawer.value = enabled
+        prefs.edit().putBoolean(KEY_AUTO_KEYBOARD, enabled).apply()
+    }
+
+    fun setShowWeather(enabled: Boolean) {
+        _showWeather.value = enabled
+        prefs.edit().putBoolean(KEY_SHOW_WEATHER, enabled).apply()
+    }
+
+    fun setWeatherUseFahrenheit(useFahrenheit: Boolean) {
+        _weatherUseFahrenheit.value = useFahrenheit
+        prefs.edit().putBoolean(KEY_WEATHER_FAHRENHEIT, useFahrenheit).apply()
+    }
+
+    fun setWeatherUseGps(useGps: Boolean) {
+        _weatherUseGps.value = useGps
+        prefs.edit().putBoolean(KEY_WEATHER_GPS, useGps).apply()
+    }
+
+    fun setWeatherLocation(cityName: String, lat: Double, lon: Double) {
+        _weatherCityName.value = cityName
+        _weatherLat.value = lat
+        _weatherLon.value = lon
+        prefs.edit()
+            .putString(KEY_WEATHER_CITY, cityName)
+            .putLong(KEY_WEATHER_LAT, lat.toBits())
+            .putLong(KEY_WEATHER_LON, lon.toBits())
+            .apply()
+    }
+
+    fun setWeatherRefreshMinutes(minutes: Int) {
+        val valid = if (minutes >= 60) 60 else 30
+        _weatherRefreshMinutes.value = valid
+        prefs.edit().putInt(KEY_WEATHER_INTERVAL, valid).apply()
+    }
+
+    fun setShowCalendarEvent(enabled: Boolean) {
+        _showCalendarEvent.value = enabled
+        prefs.edit().putBoolean(KEY_SHOW_CALENDAR, enabled).apply()
+    }
+
+    fun setShowMusicControls(enabled: Boolean) {
+        _showMusicControls.value = enabled
+        prefs.edit().putBoolean(KEY_SHOW_MUSIC, enabled).apply()
+    }
+
+    fun setShowNotificationBadges(enabled: Boolean) {
+        _showNotificationBadges.value = enabled
+        prefs.edit().putBoolean(KEY_NOTIF_BADGES, enabled).apply()
+    }
+
+    fun setShowNotificationPreview(enabled: Boolean) {
+        _showNotificationPreview.value = enabled
+        prefs.edit().putBoolean(KEY_NOTIF_PREVIEW, enabled).apply()
+    }
+
+    fun toggleNotificationPreviewApp(packageName: String) {
+        val next = _notificationPreviewApps.value.toMutableSet()
+        if (!next.add(packageName)) next.remove(packageName)
+        _notificationPreviewApps.value = next
+        writeStringSet(KEY_NOTIF_PREVIEW_APPS, next)
+    }
+
+    fun setWidgetPosition(pos: WidgetPosition) {
+        _widgetPosition.value = pos
+        prefs.edit().putInt(KEY_WIDGET_POS, pos.code).apply()
+    }
+
+    fun addWidget(appWidgetId: Int, heightDp: Int = 180) {
+        val next = _widgets.value.filterNot { it.appWidgetId == appWidgetId } +
+            WidgetEntry(appWidgetId, heightDp.coerceIn(72, 480))
+        _widgets.value = next
+        writeWidgets(next)
+    }
+
+    fun resizeWidget(appWidgetId: Int, heightDp: Int) {
+        val next = _widgets.value.map {
+            if (it.appWidgetId == appWidgetId) it.copy(heightDp = heightDp.coerceIn(72, 480)) else it
+        }
+        _widgets.value = next
+        writeWidgets(next)
+    }
+
+    fun removeWidget(appWidgetId: Int) {
+        val next = _widgets.value.filterNot { it.appWidgetId == appWidgetId }
+        _widgets.value = next
+        writeWidgets(next)
+    }
+
+    fun setGesture(trigger: GestureTrigger, binding: GestureBinding) {
+        val next = _gestures.value.toMutableMap()
+        next[trigger] = binding
+        _gestures.value = next
+        writeGestures(next)
+    }
+
+    fun removeAppReferences(packageName: String) {
+        val prefix = "$packageName/"
+        val nextFavs = _favorites.value.filterNot { it.startsWith(prefix) }
+        if (nextFavs.size != _favorites.value.size) setFavorites(nextFavs)
+    }
+
+    fun exportToJson(): String = exportSettingsToJson(
+        themeMode = _themeMode.value,
+        dynamicColor = _dynamicColor.value,
+        seedColor = _seedColor.value,
+        pureBlack = _pureBlack.value,
+        showWallpaper = _showWallpaper.value,
+        wallpaperScrimAlpha = _wallpaperScrimAlpha.value,
+        fontFamily = _fontFamily.value,
+        textSize = _textSize.value,
+        textAlign = _textAlign.value,
+        clockStyle = _clockStyle.value,
+        clockFormatMode = _clockFormatMode.value,
+        maxFavorites = _maxFavorites.value,
+        favorites = _favorites.value,
+        hiddenApps = _hiddenApps.value,
+        renamedApps = _renamedApps.value,
+        showIcons = _showIcons.value,
+        iconPackPackage = _iconPackPackage.value,
+        autoKeyboardDrawer = _autoKeyboardDrawer.value,
+        showWeather = _showWeather.value,
+        weatherUseFahrenheit = _weatherUseFahrenheit.value,
+        weatherUseGps = _weatherUseGps.value,
+        weatherCityName = _weatherCityName.value,
+        weatherLat = _weatherLat.value,
+        weatherLon = _weatherLon.value,
+        weatherRefreshMinutes = _weatherRefreshMinutes.value,
+        showCalendarEvent = _showCalendarEvent.value,
+        showMusicControls = _showMusicControls.value,
+        showNotificationBadges = _showNotificationBadges.value,
+        showNotificationPreview = _showNotificationPreview.value,
+        notificationPreviewApps = _notificationPreviewApps.value,
+        widgetPosition = _widgetPosition.value,
+        gestures = _gestures.value
+    )
+
+    fun importFromJson(jsonText: String): Boolean {
+        val parsed = parseSettingsFromJson(jsonText) ?: return false
+        setThemeMode(parsed.themeMode)
+        _dynamicColor.value = parsed.dynamicColor
+        _seedColor.value = parsed.seedColor
+        prefs.edit()
+            .putBoolean(KEY_DYNAMIC_COLOR, parsed.dynamicColor)
+            .putInt(KEY_SEED_COLOR, parsed.seedColor)
+            .apply()
+        setPureBlack(parsed.pureBlack)
+        setShowWallpaper(parsed.showWallpaper)
+        setWallpaperScrimAlpha(parsed.wallpaperScrimAlpha)
+        setFontFamily(parsed.fontFamily)
+        setTextSize(parsed.textSize)
+        setTextAlign(parsed.textAlign)
+        setClockStyle(parsed.clockStyle)
+        setClockFormatMode(parsed.clockFormatMode)
+        setMaxFavorites(parsed.maxFavorites)
+        setFavorites(parsed.favorites)
+        favoritesInitialized = true
+        _hiddenApps.value = parsed.hiddenApps
+        writeStringSet(KEY_HIDDEN_APPS, parsed.hiddenApps)
+        _renamedApps.value = parsed.renamedApps
+        writeStringMap(KEY_RENAMED_APPS, parsed.renamedApps)
+        setShowIcons(parsed.showIcons)
+        setIconPackPackage(parsed.iconPackPackage)
+        setAutoKeyboardDrawer(parsed.autoKeyboardDrawer)
+        setShowWeather(parsed.showWeather)
+        setWeatherUseFahrenheit(parsed.weatherUseFahrenheit)
+        setWeatherUseGps(parsed.weatherUseGps)
+        setWeatherLocation(parsed.weatherCityName, parsed.weatherLat, parsed.weatherLon)
+        setWeatherRefreshMinutes(parsed.weatherRefreshMinutes)
+        setShowCalendarEvent(parsed.showCalendarEvent)
+        setShowMusicControls(parsed.showMusicControls)
+        setShowNotificationBadges(parsed.showNotificationBadges)
+        setShowNotificationPreview(parsed.showNotificationPreview)
+        _notificationPreviewApps.value = parsed.notificationPreviewApps
+        writeStringSet(KEY_NOTIF_PREVIEW_APPS, parsed.notificationPreviewApps)
+        setWidgetPosition(parsed.widgetPosition)
+        _gestures.value = parsed.gestures
+        writeGestures(parsed.gestures)
+        return true
+    }
+
+    private fun readStringList(key: String): List<String> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.getString(it) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeStringList(key: String, list: List<String>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun readStringSet(key: String): Set<String> =
+        prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet()
+
+    private fun writeStringSet(key: String, set: Set<String>) {
+        prefs.edit().putStringSet(key, set.toSet()).apply()
+    }
+
+    private fun readStringMap(key: String): Map<String, String> {
+        val raw = prefs.getString(key, null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                obj.keys().forEach { k -> put(k, obj.getString(k)) }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeStringMap(key: String, map: Map<String, String>) {
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit().putString(key, obj.toString()).apply()
+    }
+
+    private fun readWidgets(): List<WidgetEntry> {
+        val raw = prefs.getString(KEY_WIDGETS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                WidgetEntry(o.getInt("id"), o.optInt("heightDp", 180))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeWidgets(list: List<WidgetEntry>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("id", it.appWidgetId).put("heightDp", it.heightDp))
+        }
+        prefs.edit().putString(KEY_WIDGETS, arr.toString()).apply()
+    }
+
+    private fun readGestures(): Map<GestureTrigger, GestureBinding> {
+        val defaults = defaultGestures().toMutableMap()
+        val raw = prefs.getString(KEY_GESTURES, null) ?: return defaults
+        runCatching {
+            val obj = JSONObject(raw)
+            GestureTrigger.entries.forEach { trigger ->
+                val entry = obj.optJSONObject(trigger.key) ?: return@forEach
+                val action = GestureActionType.fromCode(entry.optString("action"))
+                val appKey = entry.optString("appKey").takeIf { it.isNotBlank() }
+                defaults[trigger] = GestureBinding(action, appKey)
+            }
+        }
+        return defaults
+    }
+
+    private fun writeGestures(map: Map<GestureTrigger, GestureBinding>) {
+        val obj = JSONObject()
+        map.forEach { (trigger, binding) ->
+            val item = JSONObject().put("action", binding.action.code)
+            if (!binding.appKey.isNullOrBlank()) item.put("appKey", binding.appKey)
+            obj.put(trigger.key, item)
+        }
+        prefs.edit().putString(KEY_GESTURES, obj.toString()).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "quick_launcher_prefs"
+        const val DEFAULT_SEED_COLOR = 0xFF3F51B5.toInt()
+
+        const val CLOCK_FORMAT_SYSTEM = 0
+        const val CLOCK_FORMAT_12H = 1
+        const val CLOCK_FORMAT_24H = 2
+
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        private const val KEY_SEED_COLOR = "seed_color"
+        private const val KEY_PURE_BLACK = "pure_black"
+        private const val KEY_SHOW_WALLPAPER = "show_wallpaper"
+        private const val KEY_SCRIM_ALPHA = "scrim_alpha"
+        private const val KEY_FONT_FAMILY = "font_family"
+        private const val KEY_TEXT_SIZE = "text_size"
+        private const val KEY_TEXT_ALIGN = "text_align"
+        private const val KEY_CLOCK_STYLE = "clock_style"
+        private const val KEY_CLOCK_FORMAT = "clock_format"
+        private const val KEY_MAX_FAVORITES = "max_favorites"
+        private const val KEY_FAVORITES = "favorites"
+        private const val KEY_FAVORITES_INIT = "favorites_init"
+        private const val KEY_HIDDEN_APPS = "hidden_apps"
+        private const val KEY_RENAMED_APPS = "renamed_apps"
+        private const val KEY_SHOW_ICONS = "show_icons"
+        private const val KEY_ICON_PACK = "icon_pack"
+        private const val KEY_AUTO_KEYBOARD = "auto_keyboard_drawer"
+        private const val KEY_SHOW_WEATHER = "show_weather"
+        private const val KEY_WEATHER_FAHRENHEIT = "weather_fahrenheit"
+        private const val KEY_WEATHER_GPS = "weather_gps"
+        private const val KEY_WEATHER_CITY = "weather_city"
+        private const val KEY_WEATHER_LAT = "weather_lat"
+        private const val KEY_WEATHER_LON = "weather_lon"
+        private const val KEY_WEATHER_INTERVAL = "weather_interval"
+        private const val KEY_SHOW_CALENDAR = "show_calendar"
+        private const val KEY_SHOW_MUSIC = "show_music"
+        private const val KEY_NOTIF_BADGES = "notif_badges"
+        private const val KEY_NOTIF_PREVIEW = "notif_preview"
+        private const val KEY_NOTIF_PREVIEW_APPS = "notif_preview_apps"
+        private const val KEY_WIDGET_POS = "widget_position"
+        private const val KEY_WIDGETS = "widgets"
+        private const val KEY_GESTURES = "gestures"
+
+        fun defaultGestures(): Map<GestureTrigger, GestureBinding> = mapOf(
+            GestureTrigger.SWIPE_UP to GestureBinding(GestureActionType.APP_DRAWER),
+            GestureTrigger.SWIPE_DOWN to GestureBinding(GestureActionType.NOTIFICATIONS),
+            GestureTrigger.SWIPE_LEFT to GestureBinding(GestureActionType.NONE),
+            GestureTrigger.SWIPE_RIGHT to GestureBinding(GestureActionType.NONE),
+            GestureTrigger.DOUBLE_TAP to GestureBinding(GestureActionType.LOCK_SCREEN),
+            GestureTrigger.LONG_PRESS to GestureBinding(GestureActionType.SETTINGS),
+        )
+    }
+}
+
+data class SettingsSnapshot(
+    val themeMode: ThemeMode,
+    val dynamicColor: Boolean,
+    val seedColor: Int,
+    val pureBlack: Boolean,
+    val showWallpaper: Boolean,
+    val wallpaperScrimAlpha: Float,
+    val fontFamily: AppFontFamily,
+    val textSize: TextSizeScale,
+    val textAlign: HomeTextAlign,
+    val clockStyle: ClockStyle,
+    val clockFormatMode: Int,
+    val maxFavorites: Int,
+    val favorites: List<String>,
+    val hiddenApps: Set<String>,
+    val renamedApps: Map<String, String>,
+    val showIcons: Boolean,
+    val iconPackPackage: String,
+    val autoKeyboardDrawer: Boolean,
+    val showWeather: Boolean,
+    val weatherUseFahrenheit: Boolean,
+    val weatherUseGps: Boolean,
+    val weatherCityName: String,
+    val weatherLat: Double,
+    val weatherLon: Double,
+    val weatherRefreshMinutes: Int,
+    val showCalendarEvent: Boolean,
+    val showMusicControls: Boolean,
+    val showNotificationBadges: Boolean,
+    val showNotificationPreview: Boolean,
+    val notificationPreviewApps: Set<String>,
+    val widgetPosition: WidgetPosition,
+    val gestures: Map<GestureTrigger, GestureBinding>
+)
+
+fun exportSettingsToJson(
+    themeMode: ThemeMode,
+    dynamicColor: Boolean,
+    seedColor: Int,
+    pureBlack: Boolean,
+    showWallpaper: Boolean,
+    wallpaperScrimAlpha: Float,
+    fontFamily: AppFontFamily,
+    textSize: TextSizeScale,
+    textAlign: HomeTextAlign,
+    clockStyle: ClockStyle,
+    clockFormatMode: Int,
+    maxFavorites: Int,
+    favorites: List<String>,
+    hiddenApps: Set<String>,
+    renamedApps: Map<String, String>,
+    showIcons: Boolean,
+    iconPackPackage: String,
+    autoKeyboardDrawer: Boolean,
+    showWeather: Boolean,
+    weatherUseFahrenheit: Boolean,
+    weatherUseGps: Boolean,
+    weatherCityName: String,
+    weatherLat: Double,
+    weatherLon: Double,
+    weatherRefreshMinutes: Int,
+    showCalendarEvent: Boolean,
+    showMusicControls: Boolean,
+    showNotificationBadges: Boolean,
+    showNotificationPreview: Boolean,
+    notificationPreviewApps: Set<String>,
+    widgetPosition: WidgetPosition,
+    gestures: Map<GestureTrigger, GestureBinding>
+): String {
+    val root = JSONObject()
+    root.put("backupVersion", 1)
+    root.put("themeMode", themeMode.code)
+    root.put("dynamicColor", dynamicColor)
+    root.put("seedColor", seedColor)
+    root.put("pureBlack", pureBlack)
+    root.put("showWallpaper", showWallpaper)
+    root.put("wallpaperScrimAlpha", wallpaperScrimAlpha.toDouble())
+    root.put("fontFamily", fontFamily.code)
+    root.put("textSize", textSize.code)
+    root.put("textAlign", textAlign.code)
+    root.put("clockStyle", clockStyle.code)
+    root.put("clockFormatMode", clockFormatMode)
+    root.put("maxFavorites", maxFavorites)
+    root.put("favorites", JSONArray(favorites))
+    root.put("hiddenApps", JSONArray(hiddenApps.toList()))
+    root.put("renamedApps", JSONObject(renamedApps))
+    root.put("showIcons", showIcons)
+    root.put("iconPackPackage", iconPackPackage)
+    root.put("autoKeyboardDrawer", autoKeyboardDrawer)
+    root.put("showWeather", showWeather)
+    root.put("weatherUseFahrenheit", weatherUseFahrenheit)
+    root.put("weatherUseGps", weatherUseGps)
+    root.put("weatherCityName", weatherCityName)
+    if (!weatherLat.isNaN() && !weatherLon.isNaN()) {
+        root.put("weatherLat", weatherLat)
+        root.put("weatherLon", weatherLon)
+    }
+    root.put("weatherRefreshMinutes", weatherRefreshMinutes)
+    root.put("showCalendarEvent", showCalendarEvent)
+    root.put("showMusicControls", showMusicControls)
+    root.put("showNotificationBadges", showNotificationBadges)
+    root.put("showNotificationPreview", showNotificationPreview)
+    root.put("notificationPreviewApps", JSONArray(notificationPreviewApps.toList()))
+    root.put("widgetPosition", widgetPosition.code)
+    val gesturesObj = JSONObject()
+    gestures.forEach { (trigger, binding) ->
+        val g = JSONObject().put("action", binding.action.code)
+        if (!binding.appKey.isNullOrBlank()) g.put("appKey", binding.appKey)
+        gesturesObj.put(trigger.key, g)
+    }
+    root.put("gestures", gesturesObj)
+    return root.toString(2)
+}
+
+fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
+    val root = JSONObject(jsonText)
+    val favArr = root.optJSONArray("favorites") ?: JSONArray()
+    val favorites = List(favArr.length()) { favArr.getString(it) }
+    val hiddenArr = root.optJSONArray("hiddenApps") ?: JSONArray()
+    val hiddenApps = (0 until hiddenArr.length()).map { hiddenArr.getString(it) }.toSet()
+    val renamedObj = root.optJSONObject("renamedApps") ?: JSONObject()
+    val renamedApps = buildMap {
+        renamedObj.keys().forEach { k -> put(k, renamedObj.getString(k)) }
+    }
+    val notifArr = root.optJSONArray("notificationPreviewApps") ?: JSONArray()
+    val notifApps = (0 until notifArr.length()).map { notifArr.getString(it) }.toSet()
+
+    val gesturesMap = SettingsStore.defaultGestures().toMutableMap()
+    val gObj = root.optJSONObject("gestures")
+    if (gObj != null) {
+        GestureTrigger.entries.forEach { trigger ->
+            val item = gObj.optJSONObject(trigger.key) ?: return@forEach
+            val action = GestureActionType.fromCode(item.optString("action"))
+            val appKey = item.optString("appKey").takeIf { it.isNotBlank() }
+            gesturesMap[trigger] = GestureBinding(action, appKey)
+        }
+    }
+
+    SettingsSnapshot(
+        themeMode = ThemeMode.fromCode(root.optInt("themeMode", 0)),
+        dynamicColor = root.optBoolean("dynamicColor", true),
+        seedColor = root.optInt("seedColor", SettingsStore.DEFAULT_SEED_COLOR),
+        pureBlack = root.optBoolean("pureBlack", false),
+        showWallpaper = root.optBoolean("showWallpaper", true),
+        wallpaperScrimAlpha = root.optDouble("wallpaperScrimAlpha", 0.48).toFloat().coerceIn(0f, 0.9f),
+        fontFamily = AppFontFamily.fromCode(root.optInt("fontFamily", 0)),
+        textSize = TextSizeScale.fromCode(root.optInt("textSize", 1)),
+        textAlign = HomeTextAlign.fromCode(root.optInt("textAlign", 0)),
+        clockStyle = ClockStyle.fromCode(root.optInt("clockStyle", 0)),
+        clockFormatMode = root.optInt("clockFormatMode", SettingsStore.CLOCK_FORMAT_SYSTEM),
+        maxFavorites = root.optInt("maxFavorites", 7).coerceIn(1, 12),
+        favorites = favorites,
+        hiddenApps = hiddenApps,
+        renamedApps = renamedApps,
+        showIcons = root.optBoolean("showIcons", false),
+        iconPackPackage = root.optString("iconPackPackage", ""),
+        autoKeyboardDrawer = root.optBoolean("autoKeyboardDrawer", false),
+        showWeather = root.optBoolean("showWeather", true),
+        weatherUseFahrenheit = root.optBoolean("weatherUseFahrenheit", false),
+        weatherUseGps = root.optBoolean("weatherUseGps", false),
+        weatherCityName = root.optString("weatherCityName", ""),
+        weatherLat = if (root.has("weatherLat")) root.getDouble("weatherLat") else Double.NaN,
+        weatherLon = if (root.has("weatherLon")) root.getDouble("weatherLon") else Double.NaN,
+        weatherRefreshMinutes = if (root.optInt("weatherRefreshMinutes", 30) >= 60) 60 else 30,
+        showCalendarEvent = root.optBoolean("showCalendarEvent", false),
+        showMusicControls = root.optBoolean("showMusicControls", false),
+        showNotificationBadges = root.optBoolean("showNotificationBadges", true),
+        showNotificationPreview = root.optBoolean("showNotificationPreview", true),
+        notificationPreviewApps = notifApps,
+        widgetPosition = WidgetPosition.fromCode(root.optInt("widgetPosition", 1)),
+        gestures = gesturesMap
+    )
+}.getOrNull()

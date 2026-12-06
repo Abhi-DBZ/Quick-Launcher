@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vega Launcher</string>
+    <string name="notification_listener_label">Vega Launcher Notifications</string>
+    <string name="accessibility_service_label">Vega Launcher Gestures</string>
+    <string name="accessibility_service_description">Optional service used only for double-tap to lock the screen and expanding the notification panel when gestures are triggered.</string>
+</resources>

@@ -1,0 +1,501 @@
+package com.quicklauncher.app
+
+import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.quicklauncher.app.core.SystemActions
+import com.quicklauncher.app.data.AppEntry
+import com.quicklauncher.app.data.GestureActionType
+import com.quicklauncher.app.data.GestureTrigger
+import com.quicklauncher.app.ui.AppActionSheet
+import com.quicklauncher.app.ui.AppDrawerScreen
+import com.quicklauncher.app.ui.HomeScreen
+import com.quicklauncher.app.ui.QuickLauncherTheme
+import com.quicklauncher.app.ui.SettingsScreen
+import com.quicklauncher.app.ui.rememberIsDarkTheme
+import kotlinx.coroutines.launch
+
+private enum class LauncherScreen {
+    HOME,
+    DRAWER,
+    SETTINGS
+}
+
+class MainActivity : ComponentActivity() {
+    private var currentScreen by mutableStateOf(LauncherScreen.HOME)
+    private var openSearchOnDrawer by mutableStateOf(false)
+    private var openWeatherSettings by mutableStateOf(false)
+    private var showAccessibilityPrompt by mutableStateOf(false)
+    private var isDefaultHome by mutableStateOf(false)
+    private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    private val homeRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        isDefaultHome = SystemActions.isDefaultHome(this)
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            // Refresh weather after permission grant
+            kotlinx.coroutines.MainScope().launch {
+                launcherApp.weatherRepository.refreshNow()
+            }
+        }
+    }
+
+    private val calendarPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        kotlinx.coroutines.MainScope().launch {
+            launcherApp.calendarRepository.refresh(granted && launcherApp.settings.showCalendarEvent.value)
+        }
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(launcherApp.settings.exportToJson().toByteArray(Charsets.UTF_8))
+            }
+            true
+        }.getOrDefault(false)
+        Toast.makeText(
+            this,
+            if (ok) "Backup exported" else "Failed to export backup",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ok = runCatching {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: return@runCatching false
+            launcherApp.settings.importFromJson(text)
+        }.getOrDefault(false)
+        Toast.makeText(
+            this,
+            if (ok) "Backup restored" else "Invalid backup file",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private val widgetPickLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val widgetHelper = launcherApp.widgetHelper
+        val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+            ?: pendingWidgetId
+        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            val info = widgetHelper.getAppWidgetInfo(id)
+            if (info == null) {
+                widgetHelper.deleteWidgetId(id)
+                return@registerForActivityResult
+            }
+            val bindIntent = widgetHelper.createBindIntentIfNeeded(id, info)
+            if (bindIntent != null) {
+                pendingWidgetId = id
+                widgetBindLauncher.launch(bindIntent)
+            } else {
+                finishWidgetSetup(id)
+            }
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetHelper.deleteWidgetId(id)
+        }
+    }
+
+    private val widgetBindLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+            ?: pendingWidgetId
+        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finishWidgetSetup(id)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            launcherApp.widgetHelper.deleteWidgetId(id)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        isDefaultHome = SystemActions.isDefaultHome(this)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when (currentScreen) {
+                    LauncherScreen.SETTINGS -> {
+                        openWeatherSettings = false
+                        currentScreen = LauncherScreen.HOME
+                    }
+                    LauncherScreen.DRAWER -> currentScreen = LauncherScreen.HOME
+                    LauncherScreen.HOME -> Unit // Pressing back on home stays on home
+                }
+            }
+        })
+
+        setContent {
+            val app = launcherApp
+            val settings = app.settings
+            QuickLauncherTheme(settings = settings) {
+                VegaLauncherRoot(
+                    app = app,
+                    screen = currentScreen,
+                    openSearchOnDrawer = openSearchOnDrawer,
+                    openWeatherSettings = openWeatherSettings,
+                    isDefaultHome = isDefaultHome,
+                    showAccessibilityPrompt = showAccessibilityPrompt,
+                    onDismissAccessibilityPrompt = { showAccessibilityPrompt = false },
+                    onNavigate = { target, searchFocus, weatherDialog ->
+                        openSearchOnDrawer = searchFocus
+                        openWeatherSettings = weatherDialog
+                        currentScreen = target
+                    },
+                    onRequestDefaultHome = {
+                        homeRoleLauncher.launch(SystemActions.buildDefaultHomeIntent(this))
+                    },
+                    onRequestLocationPermission = {
+                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    },
+                    onRequestCalendarPermission = {
+                        calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    },
+                    onAddWidget = { startAddWidget() },
+                    onRemoveWidget = { id ->
+                        settings.removeWidget(id)
+                        app.widgetHelper.deleteWidgetId(id)
+                    },
+                    onExportBackup = {
+                        exportBackupLauncher.launch("vega-launcher-backup.json")
+                    },
+                    onImportBackup = {
+                        importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    onNeedAccessibilityForLock = {
+                        showAccessibilityPrompt = true
+                    },
+                    onRefreshDefaultStatus = {
+                        isDefaultHome = SystemActions.isDefaultHome(this)
+                    }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            openSearchOnDrawer = false
+            openWeatherSettings = false
+            currentScreen = LauncherScreen.HOME
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        launcherApp.widgetHelper.startListening()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        launcherApp.widgetHelper.stopListening()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CONFIGURE_WIDGET) {
+            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+                ?: pendingWidgetId
+            if (resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                launcherApp.settings.addWidget(id)
+            } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                launcherApp.widgetHelper.deleteWidgetId(id)
+            }
+        }
+    }
+
+    private fun startAddWidget() {
+        val helper = launcherApp.widgetHelper
+        pendingWidgetId = helper.allocateWidgetId()
+        widgetPickLauncher.launch(helper.createPickIntent(pendingWidgetId))
+    }
+
+    private fun finishWidgetSetup(appWidgetId: Int) {
+        val helper = launcherApp.widgetHelper
+        val info = helper.getAppWidgetInfo(appWidgetId)
+        if (info != null && helper.startConfigureIfNeeded(this, appWidgetId, info, REQ_CONFIGURE_WIDGET)) {
+            pendingWidgetId = appWidgetId
+            return
+        }
+        launcherApp.settings.addWidget(appWidgetId)
+    }
+
+    companion object {
+        private const val REQ_CONFIGURE_WIDGET = 4102
+    }
+}
+
+@Composable
+private fun VegaLauncherRoot(
+    app: QuickLauncherApp,
+    screen: LauncherScreen,
+    openSearchOnDrawer: Boolean,
+    openWeatherSettings: Boolean,
+    isDefaultHome: Boolean,
+    showAccessibilityPrompt: Boolean,
+    onDismissAccessibilityPrompt: () -> Unit,
+    onNavigate: (LauncherScreen, Boolean, Boolean) -> Unit,
+    onRequestDefaultHome: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onAddWidget: () -> Unit,
+    onRemoveWidget: (Int) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onNeedAccessibilityForLock: () -> Unit,
+    onRefreshDefaultStatus: () -> Unit
+) {
+    val settings = app.settings
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val allApps by app.appRepository.allApps.collectAsState()
+    val visibleApps by app.appRepository.visibleApps.collectAsState()
+    val favoriteApps by app.appRepository.favoriteApps.collectAsState()
+    val favorites by settings.favorites.collectAsState()
+    val hiddenApps by settings.hiddenApps.collectAsState()
+    val iconPackPackage by settings.iconPackPackage.collectAsState()
+    val showWallpaper by settings.showWallpaper.collectAsState()
+    val scrimAlpha by settings.wallpaperScrimAlpha.collectAsState()
+    val gestures by settings.gestures.collectAsState()
+    val showCalendar by settings.showCalendarEvent.collectAsState()
+    val showMusic by settings.showMusicControls.collectAsState()
+
+    val isDark = rememberIsDarkTheme(settings)
+
+    var selectedAppForSheet by remember { mutableStateOf<AppEntry?>(null) }
+
+    DisposableEffect(lifecycleOwner, showCalendar, showMusic) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                onRefreshDefaultStatus()
+                scope.launch {
+                    app.calendarRepository.refresh(showCalendar)
+                    app.mediaHelper.refresh(showMusic)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (settings.showWeather.value && app.weatherRepository.weather.value == null) {
+            app.weatherRepository.refreshNow()
+        }
+    }
+
+    fun handleGesture(trigger: GestureTrigger) {
+        val binding = gestures[trigger] ?: return
+        when (binding.action) {
+            GestureActionType.APP_DRAWER -> onNavigate(LauncherScreen.DRAWER, false, false)
+            GestureActionType.SEARCH -> onNavigate(LauncherScreen.DRAWER, true, false)
+            GestureActionType.SETTINGS -> onNavigate(LauncherScreen.SETTINGS, false, false)
+            GestureActionType.NOTIFICATIONS -> SystemActions.expandNotifications(app)
+            GestureActionType.LOCK_SCREEN -> {
+                if (!SystemActions.lockScreen()) {
+                    onNeedAccessibilityForLock()
+                }
+            }
+            GestureActionType.LAUNCH_APP -> {
+                val target = app.appRepository.findByComponentKey(binding.appKey)
+                if (target != null) {
+                    app.appRepository.launchApp(target)
+                }
+            }
+            GestureActionType.NONE -> Unit
+        }
+    }
+
+    val backdropColor = when {
+        screen == LauncherScreen.SETTINGS -> MaterialTheme.colorScheme.background
+        !showWallpaper -> MaterialTheme.colorScheme.background
+        screen == LauncherScreen.DRAWER -> {
+            val base = if (isDark) Color.Black else Color.White
+            base.copy(alpha = (scrimAlpha + 0.34f).coerceIn(0.65f, 0.94f))
+        }
+        else -> {
+            val base = if (isDark) Color.Black else Color.White
+            base.copy(alpha = scrimAlpha)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(backdropColor)
+    ) {
+        AnimatedContent(
+            targetState = screen,
+            transitionSpec = {
+                if (targetState == LauncherScreen.DRAWER && initialState == LauncherScreen.HOME) {
+                    (slideInVertically(tween(150)) { it / 6 } + fadeIn(tween(150))) togetherWith
+                        fadeOut(tween(120))
+                } else if (targetState == LauncherScreen.HOME && initialState == LauncherScreen.DRAWER) {
+                    fadeIn(tween(140)) togetherWith
+                        (slideOutVertically(tween(150)) { it / 6 } + fadeOut(tween(140)))
+                } else {
+                    fadeIn(tween(140)) togetherWith fadeOut(tween(120))
+                }
+            },
+            label = "screen_transition"
+        ) { target ->
+            when (target) {
+                LauncherScreen.HOME -> HomeScreen(
+                    settings = settings,
+                    favoriteApps = favoriteApps,
+                    iconLoader = app.iconLoader,
+                    weatherRepository = app.weatherRepository,
+                    calendarRepository = app.calendarRepository,
+                    mediaHelper = app.mediaHelper,
+                    widgetHelper = app.widgetHelper,
+                    isDefaultHome = isDefaultHome,
+                    onRequestDefaultHome = onRequestDefaultHome,
+                    onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
+                    onAppLongPress = { entry -> selectedAppForSheet = entry },
+                    onGesture = ::handleGesture,
+                    onOpenDrawer = { onNavigate(LauncherScreen.DRAWER, false, false) },
+                    onOpenSettings = { onNavigate(LauncherScreen.SETTINGS, false, false) },
+                    onOpenWeatherSettings = { onNavigate(LauncherScreen.SETTINGS, false, true) },
+                    onRefreshWeather = { scope.launch { app.weatherRepository.refreshNow() } }
+                )
+
+                LauncherScreen.DRAWER -> AppDrawerScreen(
+                    settings = settings,
+                    visibleApps = visibleApps,
+                    iconLoader = app.iconLoader,
+                    focusSearchOnOpen = openSearchOnDrawer,
+                    onLaunchApp = { entry ->
+                        app.appRepository.launchApp(entry)
+                        onNavigate(LauncherScreen.HOME, false, false)
+                    },
+                    onAppLongPress = { entry -> selectedAppForSheet = entry },
+                    onWebSearch = { q ->
+                        SystemActions.openWebSearch(app, q)
+                        onNavigate(LauncherScreen.HOME, false, false)
+                    },
+                    onClose = { onNavigate(LauncherScreen.HOME, false, false) }
+                )
+
+                LauncherScreen.SETTINGS -> SettingsScreen(
+                    settings = settings,
+                    allApps = allApps,
+                    favoriteApps = favoriteApps,
+                    iconLoader = app.iconLoader,
+                    weatherRepository = app.weatherRepository,
+                    calendarRepository = app.calendarRepository,
+                    widgetHelper = app.widgetHelper,
+                    isDefaultHome = isDefaultHome,
+                    openWeatherDialogInitially = openWeatherSettings,
+                    onRequestDefaultHome = onRequestDefaultHome,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    onAddWidget = onAddWidget,
+                    onRemoveWidget = onRemoveWidget,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
+                    onBack = { onNavigate(LauncherScreen.HOME, false, false) }
+                )
+            }
+        }
+    }
+
+    selectedAppForSheet?.let { entry ->
+        AppActionSheet(
+            app = entry,
+            isFavorite = favorites.contains(entry.componentKey),
+            isHidden = hiddenApps.contains(entry.componentKey),
+            iconLoader = app.iconLoader,
+            iconPackPackage = iconPackPackage,
+            appRepository = app.appRepository,
+            onDismiss = { selectedAppForSheet = null },
+            onToggleFavorite = { settings.toggleFavorite(entry.componentKey) },
+            onToggleHidden = { settings.setAppHidden(entry.componentKey, !hiddenApps.contains(entry.componentKey)) },
+            onRename = { custom -> settings.renameApp(entry.componentKey, custom) },
+            onLaunchShortcut = { shortcut ->
+                app.appRepository.launchShortcut(shortcut)
+                onNavigate(LauncherScreen.HOME, false, false)
+            },
+            onAppInfo = { app.appRepository.openAppInfo(entry) },
+            onUninstall = { app.appRepository.uninstallApp(entry) }
+        )
+    }
+
+    if (showAccessibilityPrompt) {
+        AlertDialog(
+            onDismissRequest = onDismissAccessibilityPrompt,
+            title = { Text("Enable double-tap to lock") },
+            text = {
+                Text(
+                    "Android requires an optional Accessibility Service to lock the screen without pressing the power button. Vega Launcher never reads screen content or collects data."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDismissAccessibilityPrompt()
+                    SystemActions.openAccessibilitySettings(app)
+                }) {
+                    Text("Open settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissAccessibilityPrompt) {
+                    Text("Not now")
+                }
+            }
+        )
+    }
+}
