@@ -19,6 +19,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -74,11 +76,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +99,7 @@ import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.service.NotificationStore
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun AppDrawerScreen(
@@ -105,9 +111,12 @@ fun AppDrawerScreen(
     onLaunchApp: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry, Float?) -> Unit,
     onWebSearch: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onSwipeBackHome: () -> Unit = onClose
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val touchSlop = LocalViewConfiguration.current.touchSlop
     val showIcons by settings.showDrawerIcons.collectAsState()
     val monochromeAppIcons by settings.monochromeAppIcons.collectAsState()
     val iconThemeStyle by settings.iconThemeStyle.collectAsState()
@@ -143,6 +152,15 @@ fun AppDrawerScreen(
 
     var activeLetter by remember { mutableStateOf<Char?>(null) }
     var pointerY by remember { mutableFloatStateOf(-1f) }
+
+    val swipeBackThresholdPx = with(density) { 56.dp.toPx() }
+    val rightEdgeReservePx = with(density) { 54.dp.toPx() }
+    var rawSwipeRightPx by remember { mutableFloatStateOf(0f) }
+    val animSwipeRightPx by animateFloatAsState(
+        targetValue = rawSwipeRightPx,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "drawer_swipe_right_x"
+    )
 
     LaunchedEffect(initialSectionLetter) {
         if (initialSectionLetter != null) {
@@ -182,6 +200,61 @@ fun AppDrawerScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
+            .graphicsLayer {
+                translationX = animSwipeRightPx
+                val dragFactor = (animSwipeRightPx / 260f).coerceIn(0f, 0.25f)
+                alpha = 1f - dragFactor
+            }
+            .pointerInput(swipeBackThresholdPx, touchSlop, searchExpanded, query) {
+                if (searchExpanded) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // Do not intercept right-edge alphabet wave scrubbing
+                    if (query.isBlank() && down.position.x > size.width - rightEdgeReservePx) {
+                        return@awaitEachGesture
+                    }
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var lastPos = down.position
+                    var claimingRight = false
+                    var triggered = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            rawSwipeRightPx = 0f
+                            break
+                        }
+                        val delta = change.position - lastPos
+                        lastPos = change.position
+                        totalDx += delta.x
+                        totalDy += delta.y
+
+                        if (!claimingRight) {
+                            if (totalDx < -touchSlop || abs(totalDy) > touchSlop * 1.15f) {
+                                rawSwipeRightPx = 0f
+                                break
+                            }
+                            if (totalDx > touchSlop && totalDx > abs(totalDy) * 1.25f) {
+                                claimingRight = true
+                            }
+                        }
+
+                        if (claimingRight) {
+                            change.consume()
+                            rawSwipeRightPx = (totalDx * 0.45f).coerceAtLeast(0f)
+                            if (!triggered && totalDx >= swipeBackThresholdPx) {
+                                triggered = true
+                                rawSwipeRightPx = 0f
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onSwipeBackHome()
+                                break
+                            }
+                        }
+                    }
+                }
+            }
     ) {
         // Top Search Bar appears cleanly at the top when searching or typing
         AnimatedVisibility(
@@ -541,7 +614,7 @@ fun AppDrawerScreen(
                     border = fabBorder,
                     shadowElevation = 6.dp,
                     tonalElevation = 4.dp,
-                    modifier = Modifier.padding(end = 24.dp, bottom = 48.dp)
+                    modifier = Modifier.padding(end = 24.dp, bottom = 52.dp)
                 ) {
                     Box(
                         modifier = Modifier.size(58.dp),

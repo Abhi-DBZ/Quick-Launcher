@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.11.0
+### ✨ New Features
+- **30 Status Icon Presets (10 Weather + 10 Battery + 10 Steps)**: Choose your favorite icon style for Weather, Battery, and Steps in **Settings → Features** with a live visual picker gallery
+- **Custom Status Bar Order & Battery Display Mode**: Reorder Weather, Battery, and Steps left-to-right in any sequence, and switch Battery between **Icon + %** or **% Only**
+- **Direct Inline Notification Reply & Expand on Home**: Messaging notifications pinned on favorite apps now feature an expand **`>`** arrow to read the full text, **Open**, **Dismiss**, and a **Reply directly…** bar using native `RemoteInput` right from Home
+
+### 🎨 UI & UX Improvements
+- **Integrated Messaging-Style Home Notifications**: Notifications on favorite apps now appear seamlessly inside the app row (`AppName · 2m` + `>` + sender + message) instead of a detached bottom pill
+- **Favorites-Only Home Notifications**: Home screen inline notifications are now shown strictly for your favorite apps (no unwanted non-favorite cards at the bottom)
+- **Tighter Single-Row Status Spacing**: Reduced spacing between Weather, Battery, and Steps for a cohesive, compact iOS/ColorOS-inspired bar
+- **Exact Vega Launcher App Icon & Mode-Aware Action Button**: Home screen's floating button renders the exact Vega Launcher slipstream + 4-point velocity star glyph, while App Drawer and A–Z Browse consistently display the **Search** magnifying glass (`52.dp` height alignment)
+- **Swipe Right to Return Home from App Drawer**: Swiping right anywhere inside the App Drawer smoothly slides horizontally back to Home
+
+### 🐛 Bug Fixes
+- **Fixed Long-Press Customize Menu at Center & Bottom**: Narrowed interactive hitboxes on Home favorite rows and folders to their content width so long-pressing empty wallpaper at top, center, or bottom reliably opens the Home Customize Menu
+- **Fixed Black Notification Text Contrast**: Fixed Compose Material 3 translucent `Surface` content color fallback that caused notification headlines to render in unreadable dark text on dark wallpapers
+
 ## v0.10.0
 ### ✨ New Features
 - **30 Clock Styles with Live Preview Gallery**: Choose from 30 distinct clock styles in **Settings → Features → Clock style** (including *Lockscreen Bold*, *Aqua Split*, *Editorial Serif*, *Dot Matrix*, *Word Clock*, *Analog Dial*, *Dual Tiles*, *Swiss Rail*, and more)

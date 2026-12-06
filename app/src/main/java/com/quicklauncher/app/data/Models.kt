@@ -288,8 +288,88 @@ data class NotificationPreview(
     val appName: String,
     val title: String,
     val text: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val canReply: Boolean = false
 )
+
+enum class StatusItemType(val code: String, val label: String) {
+    WEATHER("weather", "Weather"),
+    BATTERY("battery", "Battery"),
+    STEPS("steps", "Steps");
+
+    companion object {
+        val DEFAULT_ORDER = listOf(WEATHER, BATTERY, STEPS)
+        fun parseOrder(raw: String): List<StatusItemType> {
+            val parsed = raw.split(',').mapNotNull { token ->
+                entries.firstOrNull { it.code == token.trim() }
+            }.distinct()
+            val missing = entries.filterNot { it in parsed }
+            return (parsed + missing).ifEmpty { DEFAULT_ORDER }
+        }
+        fun encodeOrder(list: List<StatusItemType>): String =
+            list.distinct().joinToString(",") { it.code }
+    }
+}
+
+enum class BatteryDisplayMode(val code: Int, val label: String) {
+    ICON_AND_PERCENT(0, "Icon + %"),
+    PERCENT_ONLY(1, "% Only");
+
+    companion object {
+        fun fromCode(code: Int): BatteryDisplayMode = entries.firstOrNull { it.code == code } ?: ICON_AND_PERCENT
+    }
+}
+
+enum class WeatherIconPreset(val code: Int, val label: String) {
+    LAYERED(0, "Layered"),
+    GLOW(1, "Soft Glow"),
+    FLAT(2, "Flat Vivid"),
+    THIN_LINE(3, "Thin Line"),
+    DUOTONE(4, "Duotone"),
+    SOLID(5, "Solid Clean"),
+    ORB(6, "Solar Orb"),
+    BADGE(7, "Sky Badge"),
+    CRISP(8, "Geo Crisp"),
+    MONO_INK(9, "Monochrome");
+
+    companion object {
+        fun fromCode(code: Int): WeatherIconPreset = entries.firstOrNull { it.code == code } ?: LAYERED
+    }
+}
+
+enum class BatteryIconPreset(val code: Int, val label: String) {
+    CAPSULE(0, "iOS Capsule"),
+    VERTICAL(1, "Vertical Cell"),
+    RING(2, "Circle Ring"),
+    BOLT(3, "Bolt Fill"),
+    BARS(4, "4-Bar Meter"),
+    PILL_DOT(5, "Status Dot"),
+    PULSE(6, "Power Pulse"),
+    SHIELD(7, "Shield"),
+    ECO_LEAF(8, "Eco Leaf"),
+    GAUGE_ARC(9, "Speed Arc");
+
+    companion object {
+        fun fromCode(code: Int): BatteryIconPreset = entries.firstOrNull { it.code == code } ?: CAPSULE
+    }
+}
+
+enum class StepsIconPreset(val code: Int, val label: String) {
+    SOLES(0, "Dual Soles"),
+    FOOTPRINT(1, "Footprint"),
+    RUNNER(2, "Sprint"),
+    FLAME(3, "Move Flame"),
+    RING(4, "Move Ring"),
+    PULSE(5, "Cadence"),
+    TRAIL(6, "Trail Boot"),
+    CHEVRON(7, "Forward"),
+    BADGE(8, "Goal Star"),
+    DOTS(9, "Pace Dots");
+
+    companion object {
+        fun fromCode(code: Int): StepsIconPreset = entries.firstOrNull { it.code == code } ?: SOLES
+    }
+}
 
 data class CalendarEventSummary(
     val title: String,

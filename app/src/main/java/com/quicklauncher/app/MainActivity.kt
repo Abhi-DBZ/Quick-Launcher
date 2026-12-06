@@ -616,7 +616,11 @@ private fun VegaLauncherRoot(
                         SystemActions.openWebSearch(app, q)
                         onNavigate(LauncherScreen.HOME, false, false)
                     },
-                    onClose = { onNavigate(LauncherScreen.HOME, false, false) }
+                    onClose = { onNavigate(LauncherScreen.HOME, false, false) },
+                    onSwipeBackHome = {
+                        drawerSlideHorizontal = true
+                        onNavigate(LauncherScreen.HOME, false, false)
+                    }
                 )
 
                 LauncherScreen.SETTINGS -> SettingsScreen(

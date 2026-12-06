@@ -2,6 +2,8 @@ package com.quicklauncher.app
 
 import com.quicklauncher.app.core.WeatherParser
 import com.quicklauncher.app.data.AppFontFamily
+import com.quicklauncher.app.data.BatteryDisplayMode
+import com.quicklauncher.app.data.BatteryIconPreset
 import com.quicklauncher.app.data.ClockStyle
 import com.quicklauncher.app.data.FolderIconGlyph
 import com.quicklauncher.app.data.FolderShortcutRef
@@ -16,8 +18,11 @@ import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
+import com.quicklauncher.app.data.StatusItemType
+import com.quicklauncher.app.data.StepsIconPreset
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
+import com.quicklauncher.app.data.WeatherIconPreset
 import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.data.exportSettingsToJson
 import com.quicklauncher.app.data.parseSettingsFromJson
@@ -30,6 +35,13 @@ class SettingsBackupTest {
     @Test
     fun clockStyleHasThirtyOptionsAndWeatherCompactFormatsDegreeOnly() {
         assertEquals(30, ClockStyle.entries.size)
+        assertEquals(10, WeatherIconPreset.entries.size)
+        assertEquals(10, BatteryIconPreset.entries.size)
+        assertEquals(10, StepsIconPreset.entries.size)
+        assertEquals(
+            listOf(StatusItemType.STEPS, StatusItemType.WEATHER, StatusItemType.BATTERY),
+            StatusItemType.parseOrder("steps,weather,battery")
+        )
         assertEquals("28°", WeatherParser.formatCompactTemperature(28.2, false))
     }
 
@@ -60,6 +72,8 @@ class SettingsBackupTest {
                 iconGlyph = FolderIconGlyph.WORK
             )
         )
+
+        val customOrder = listOf(StatusItemType.BATTERY, StatusItemType.STEPS, StatusItemType.WEATHER)
 
         val json = exportSettingsToJson(
             themeMode = ThemeMode.DARK,
@@ -99,6 +113,11 @@ class SettingsBackupTest {
             weatherColorIcon = false,
             showBatteryInfo = false,
             showStepsInfo = true,
+            statusOrder = customOrder,
+            batteryDisplayMode = BatteryDisplayMode.PERCENT_ONLY,
+            weatherIconPreset = WeatherIconPreset.CRISP,
+            batteryIconPreset = BatteryIconPreset.RING,
+            stepsIconPreset = StepsIconPreset.FLAME,
             showCalendarEvent = true,
             showMusicControls = true,
             showNotificationBadges = true,
@@ -144,6 +163,11 @@ class SettingsBackupTest {
         assertEquals(false, restored.weatherColorIcon)
         assertEquals(false, restored.showBatteryInfo)
         assertEquals(true, restored.showStepsInfo)
+        assertEquals(customOrder, restored.statusOrder)
+        assertEquals(BatteryDisplayMode.PERCENT_ONLY, restored.batteryDisplayMode)
+        assertEquals(WeatherIconPreset.CRISP, restored.weatherIconPreset)
+        assertEquals(BatteryIconPreset.RING, restored.batteryIconPreset)
+        assertEquals(StepsIconPreset.FLAME, restored.stepsIconPreset)
         assertEquals(WidgetPosition.TOP_ABOVE_CLOCK, restored.widgetPosition)
         assertEquals(
             GestureBinding(GestureActionType.LAUNCH_APP, "com.camera/Main"),

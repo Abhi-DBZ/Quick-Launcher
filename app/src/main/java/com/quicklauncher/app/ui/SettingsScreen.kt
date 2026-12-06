@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -102,6 +103,8 @@ import com.quicklauncher.app.core.UpdateState
 import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppFontFamily
+import com.quicklauncher.app.data.BatteryDisplayMode
+import com.quicklauncher.app.data.BatteryIconPreset
 import com.quicklauncher.app.data.CityResult
 import com.quicklauncher.app.data.ClockStyle
 import com.quicklauncher.app.data.FolderIconGlyph
@@ -116,8 +119,11 @@ import com.quicklauncher.app.data.HomeTextAlign
 import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
+import com.quicklauncher.app.data.StatusItemType
+import com.quicklauncher.app.data.StepsIconPreset
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
+import com.quicklauncher.app.data.WeatherIconPreset
 import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.service.LauncherAccessibilityService
 import com.quicklauncher.app.service.NotificationStore
@@ -146,8 +152,8 @@ private data class SettingsSearchEntry(
 private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Clock style & format", "clock time date format", SettingsCategory.FEATURES),
     SettingsSearchEntry("Clock position (Above apps / Top)", "clock position header bottom top space", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Battery percentage & daily steps", "battery steps counter health clock", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Weather & color weather icons", "weather temperature forecast city gps color monochrome", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Status bar order, battery & steps icons", "battery steps counter order presets percent only icon", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Weather, icon presets & color mode", "weather temperature forecast city gps color monochrome preset", SettingsCategory.FEATURES),
     SettingsSearchEntry("Calendar next event & music controls", "calendar agenda music media controls", SettingsCategory.FEATURES),
     SettingsSearchEntry("Inline notifications & dots", "notifications preview dismiss badges dots", SettingsCategory.FEATURES),
     SettingsSearchEntry("Home widgets", "widget add pin stack resize top", SettingsCategory.FEATURES),
@@ -206,6 +212,11 @@ fun SettingsScreen(
     val headerPosition by settings.headerPosition.collectAsState()
     val showBatteryInfo by settings.showBatteryInfo.collectAsState()
     val showStepsInfo by settings.showStepsInfo.collectAsState()
+    val statusOrder by settings.statusOrder.collectAsState()
+    val batteryDisplayMode by settings.batteryDisplayMode.collectAsState()
+    val weatherIconPreset by settings.weatherIconPreset.collectAsState()
+    val batteryIconPreset by settings.batteryIconPreset.collectAsState()
+    val stepsIconPreset by settings.stepsIconPreset.collectAsState()
     val maxFavorites by settings.maxFavorites.collectAsState()
     val hiddenApps by settings.hiddenApps.collectAsState()
     val folders by settings.folders.collectAsState()
@@ -239,6 +250,9 @@ fun SettingsScreen(
 
     var settingsSearchQuery by remember { mutableStateOf("") }
     var showClockStylePicker by remember { mutableStateOf(false) }
+    var showWeatherIconPicker by remember { mutableStateOf(false) }
+    var showBatteryIconPicker by remember { mutableStateOf(false) }
+    var showStepsIconPicker by remember { mutableStateOf(false) }
     var showReorderFavorites by remember { mutableStateOf(false) }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showIconPackDialog by remember { mutableStateOf(false) }
@@ -482,6 +496,31 @@ fun SettingsScreen(
                                     checked = showBatteryInfo,
                                     onCheckedChange = settings::setShowBatteryInfo
                                 )
+                                if (showBatteryInfo) {
+                                    ChipRowSetting(
+                                        title = "Battery display",
+                                        options = BatteryDisplayMode.entries,
+                                        selected = batteryDisplayMode,
+                                        labelOf = { it.label },
+                                        onSelect = settings::setBatteryDisplayMode
+                                    )
+                                    if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
+                                        StatusPresetSettingRow(
+                                            title = "Battery icon style (10 presets)",
+                                            subtitle = batteryIconPreset.label,
+                                            onClick = { showBatteryIconPicker = true },
+                                            preview = {
+                                                BatteryPresetIcon(
+                                                    percent = 78,
+                                                    isCharging = false,
+                                                    preset = batteryIconPreset,
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(width = 22.dp, height = 14.dp)
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
                                 SwitchSetting(
                                     title = "Daily steps counter",
                                     subtitle = if (activityGranted) {
@@ -496,6 +535,24 @@ fun SettingsScreen(
                                             onRequestActivityPermission()
                                         }
                                     }
+                                )
+                                if (showStepsInfo) {
+                                    StatusPresetSettingRow(
+                                        title = "Steps icon style (10 presets)",
+                                        subtitle = stepsIconPreset.label,
+                                        onClick = { showStepsIconPicker = true },
+                                        preview = {
+                                            StepsPresetIcon(
+                                                preset = stepsIconPreset,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    )
+                                }
+                                StatusBarOrderSetting(
+                                    order = statusOrder,
+                                    onMove = settings::moveStatusItem
                                 )
                             }
 
@@ -516,6 +573,20 @@ fun SettingsScreen(
                                         subtitle = "Multi-color weather artwork (monochrome when off)",
                                         checked = weatherColorIcon,
                                         onCheckedChange = settings::setWeatherColorIcon
+                                    )
+                                    StatusPresetSettingRow(
+                                        title = "Weather icon style (10 presets)",
+                                        subtitle = weatherIconPreset.label,
+                                        onClick = { showWeatherIconPicker = true },
+                                        preview = {
+                                            WeatherPresetIcon(
+                                                code = 2,
+                                                preset = weatherIconPreset,
+                                                colorMode = weatherColorIcon && weatherIconPreset != WeatherIconPreset.MONO_INK,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     )
                                     SettingRow(
                                         title = "City",
@@ -1564,6 +1635,73 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showWeatherIconPicker) {
+        StatusIconPresetPickerDialog(
+            title = "Weather icon presets (10)",
+            items = WeatherIconPreset.entries,
+            selected = weatherIconPreset,
+            labelOf = { it.label },
+            onSelect = {
+                settings.setWeatherIconPreset(it)
+                showWeatherIconPicker = false
+            },
+            onDismiss = { showWeatherIconPicker = false },
+            preview = { item ->
+                WeatherPresetIcon(
+                    code = 2,
+                    preset = item,
+                    colorMode = weatherColorIcon && item != WeatherIconPreset.MONO_INK,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        )
+    }
+
+    if (showBatteryIconPicker) {
+        StatusIconPresetPickerDialog(
+            title = "Battery icon presets (10)",
+            items = BatteryIconPreset.entries,
+            selected = batteryIconPreset,
+            labelOf = { it.label },
+            onSelect = {
+                settings.setBatteryIconPreset(it)
+                showBatteryIconPicker = false
+            },
+            onDismiss = { showBatteryIconPicker = false },
+            preview = { item ->
+                BatteryPresetIcon(
+                    percent = 78,
+                    isCharging = false,
+                    preset = item,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(width = 28.dp, height = 18.dp)
+                )
+            }
+        )
+    }
+
+    if (showStepsIconPicker) {
+        StatusIconPresetPickerDialog(
+            title = "Steps icon presets (10)",
+            items = StepsIconPreset.entries,
+            selected = stepsIconPreset,
+            labelOf = { it.label },
+            onSelect = {
+                settings.setStepsIconPreset(it)
+                showStepsIconPicker = false
+            },
+            onDismiss = { showStepsIconPicker = false },
+            preview = { item ->
+                StepsPresetIcon(
+                    preset = item,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        )
+    }
 }
 
 @Composable
@@ -1940,3 +2078,206 @@ private fun ClockStylePickerDialog(
         }
     )
 }
+
+@Composable
+private fun StatusPresetSettingRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    preview: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.size(38.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                preview()
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+        )
+    }
+}
+
+@Composable
+private fun StatusBarOrderSetting(
+    order: List<StatusItemType>,
+    onMove: (Int, Int) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = "Status bar order",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Text(
+            text = "Tap arrows to arrange Weather, Battery, and Steps left-to-right",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            order.forEachIndexed { idx, item ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "${idx + 1}. ${item.label}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { if (idx > 0) onMove(idx, idx - 1) },
+                                enabled = idx > 0,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Move left",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { if (idx < order.lastIndex) onMove(idx, idx + 1) },
+                                enabled = idx < order.lastIndex,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Move right",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> StatusIconPresetPickerDialog(
+    title: String,
+    items: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    preview: @Composable (T) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { item ->
+                            val isSelected = item == selected
+                            Surface(
+                                onClick = { onSelect(item) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = if (isSelected) {
+                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier.height(30.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        preview(item)
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = labelOf(item),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+

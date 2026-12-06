@@ -2,8 +2,11 @@ package com.quicklauncher.app.service
 
 import android.app.Notification
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -12,10 +15,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentHashMap
 
+private data class ReplyTarget(
+    val action: Notification.Action,
+    val remoteInput: RemoteInput
+)
+
 object NotificationStore {
     private val _unreadPackages = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val _previews = MutableStateFlow<List<NotificationPreview>>(emptyList())
     private val contentIntents = ConcurrentHashMap<String, PendingIntent>()
+    private val replyTargets = ConcurrentHashMap<String, ReplyTarget>()
 
     val unreadPackages: StateFlow<Map<String, Int>> = _unreadPackages
     val previews: StateFlow<List<NotificationPreview>> = _previews
@@ -34,6 +43,7 @@ object NotificationStore {
             _unreadPackages.value = emptyMap()
             _previews.value = emptyList()
             contentIntents.clear()
+            replyTargets.clear()
             return
         }
 
@@ -41,6 +51,7 @@ object NotificationStore {
         val counts = HashMap<String, Int>()
         val latestByKey = ArrayList<NotificationPreview>()
         contentIntents.clear()
+        replyTargets.clear()
 
         for (sbn in notifications) {
             if (sbn.packageName == context.packageName) continue
@@ -61,16 +72,23 @@ object NotificationStore {
                 pm.getApplicationLabel(ai).toString()
             }.getOrDefault(sbn.packageName)
 
+            val replyTarget = notif.actions?.firstNotNullOfOrNull { act ->
+                val ri = act.remoteInputs?.firstOrNull()
+                if (ri != null && act.actionIntent != null) ReplyTarget(act, ri) else null
+            }
+
             val preview = NotificationPreview(
                 key = sbn.key,
                 packageName = sbn.packageName,
                 appName = appName,
                 title = title,
                 text = text,
-                timestampMs = sbn.postTime
+                timestampMs = sbn.postTime,
+                canReply = replyTarget != null
             )
             latestByKey.add(preview)
             notif.contentIntent?.let { contentIntents[sbn.key] = it }
+            replyTarget?.let { replyTargets[sbn.key] = it }
         }
 
         _unreadPackages.value = counts
@@ -88,8 +106,24 @@ object NotificationStore {
         }.getOrDefault(false)
     }
 
+    fun sendInlineReply(context: Context, key: String, replyText: String): Boolean {
+        val clean = replyText.trim()
+        if (clean.isEmpty()) return false
+        val target = replyTargets[key] ?: return false
+        return runCatching {
+            val intent = Intent()
+            val results = Bundle().apply {
+                putCharSequence(target.remoteInput.resultKey, clean)
+            }
+            RemoteInput.addResultsToIntent(arrayOf(target.remoteInput), intent, results)
+            target.action.actionIntent.send(context, 0, intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun dismissNotification(key: String) {
         contentIntents.remove(key)
+        replyTargets.remove(key)
         val removedPkg = _previews.value.firstOrNull { it.key == key }?.packageName
         _previews.value = _previews.value.filterNot { it.key == key }
         if (removedPkg != null) {

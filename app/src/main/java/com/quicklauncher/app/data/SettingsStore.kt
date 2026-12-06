@@ -76,6 +76,21 @@ class SettingsStore(context: Context) {
     private val _weatherColorIcon = MutableStateFlow(prefs.getBoolean(KEY_WEATHER_COLOR_ICON, true))
     private val _showBatteryInfo = MutableStateFlow(prefs.getBoolean(KEY_SHOW_BATTERY, true))
     private val _showStepsInfo = MutableStateFlow(prefs.getBoolean(KEY_SHOW_STEPS, false))
+    private val _statusOrder = MutableStateFlow(
+        StatusItemType.parseOrder(prefs.getString(KEY_STATUS_ORDER, "") ?: "")
+    )
+    private val _batteryDisplayMode = MutableStateFlow(
+        BatteryDisplayMode.fromCode(prefs.getInt(KEY_BATTERY_DISPLAY_MODE, BatteryDisplayMode.ICON_AND_PERCENT.code))
+    )
+    private val _weatherIconPreset = MutableStateFlow(
+        WeatherIconPreset.fromCode(prefs.getInt(KEY_WEATHER_ICON_PRESET, WeatherIconPreset.LAYERED.code))
+    )
+    private val _batteryIconPreset = MutableStateFlow(
+        BatteryIconPreset.fromCode(prefs.getInt(KEY_BATTERY_ICON_PRESET, BatteryIconPreset.CAPSULE.code))
+    )
+    private val _stepsIconPreset = MutableStateFlow(
+        StepsIconPreset.fromCode(prefs.getInt(KEY_STEPS_ICON_PRESET, StepsIconPreset.SOLES.code))
+    )
     private val _folders = MutableStateFlow(readFolders())
     private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     private val _widgets = MutableStateFlow(readWidgets())
@@ -126,6 +141,11 @@ class SettingsStore(context: Context) {
     val weatherColorIcon: StateFlow<Boolean> = _weatherColorIcon
     val showBatteryInfo: StateFlow<Boolean> = _showBatteryInfo
     val showStepsInfo: StateFlow<Boolean> = _showStepsInfo
+    val statusOrder: StateFlow<List<StatusItemType>> = _statusOrder
+    val batteryDisplayMode: StateFlow<BatteryDisplayMode> = _batteryDisplayMode
+    val weatherIconPreset: StateFlow<WeatherIconPreset> = _weatherIconPreset
+    val batteryIconPreset: StateFlow<BatteryIconPreset> = _batteryIconPreset
+    val stepsIconPreset: StateFlow<StepsIconPreset> = _stepsIconPreset
     val folders: StateFlow<List<HomeFolder>> = _folders
     val onboardingDone: StateFlow<Boolean> = _onboardingDone
     val widgets: StateFlow<List<WidgetEntry>> = _widgets
@@ -438,6 +458,40 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_SHOW_STEPS, enabled).apply()
     }
 
+    fun setStatusOrder(order: List<StatusItemType>) {
+        val clean = StatusItemType.parseOrder(StatusItemType.encodeOrder(order))
+        _statusOrder.value = clean
+        prefs.edit().putString(KEY_STATUS_ORDER, StatusItemType.encodeOrder(clean)).apply()
+    }
+
+    fun moveStatusItem(fromIndex: Int, toIndex: Int) {
+        val cur = _statusOrder.value.toMutableList()
+        if (fromIndex !in cur.indices || toIndex !in cur.indices || fromIndex == toIndex) return
+        val item = cur.removeAt(fromIndex)
+        cur.add(toIndex, item)
+        setStatusOrder(cur)
+    }
+
+    fun setBatteryDisplayMode(mode: BatteryDisplayMode) {
+        _batteryDisplayMode.value = mode
+        prefs.edit().putInt(KEY_BATTERY_DISPLAY_MODE, mode.code).apply()
+    }
+
+    fun setWeatherIconPreset(preset: WeatherIconPreset) {
+        _weatherIconPreset.value = preset
+        prefs.edit().putInt(KEY_WEATHER_ICON_PRESET, preset.code).apply()
+    }
+
+    fun setBatteryIconPreset(preset: BatteryIconPreset) {
+        _batteryIconPreset.value = preset
+        prefs.edit().putInt(KEY_BATTERY_ICON_PRESET, preset.code).apply()
+    }
+
+    fun setStepsIconPreset(preset: StepsIconPreset) {
+        _stepsIconPreset.value = preset
+        prefs.edit().putInt(KEY_STEPS_ICON_PRESET, preset.code).apply()
+    }
+
     fun getOrUpdateStepBaseline(dateKey: String, sensorTotal: Int): Int {
         val savedDate = prefs.getString(KEY_STEP_DATE, "") ?: ""
         val savedBaseline = prefs.getInt(KEY_STEP_BASELINE, -1)
@@ -586,6 +640,11 @@ class SettingsStore(context: Context) {
         weatherColorIcon = _weatherColorIcon.value,
         showBatteryInfo = _showBatteryInfo.value,
         showStepsInfo = _showStepsInfo.value,
+        statusOrder = _statusOrder.value,
+        batteryDisplayMode = _batteryDisplayMode.value,
+        weatherIconPreset = _weatherIconPreset.value,
+        batteryIconPreset = _batteryIconPreset.value,
+        stepsIconPreset = _stepsIconPreset.value,
         showCalendarEvent = _showCalendarEvent.value,
         showMusicControls = _showMusicControls.value,
         showNotificationBadges = _showNotificationBadges.value,
@@ -639,6 +698,11 @@ class SettingsStore(context: Context) {
         setWeatherColorIcon(parsed.weatherColorIcon)
         setShowBatteryInfo(parsed.showBatteryInfo)
         setShowStepsInfo(parsed.showStepsInfo)
+        setStatusOrder(parsed.statusOrder)
+        setBatteryDisplayMode(parsed.batteryDisplayMode)
+        setWeatherIconPreset(parsed.weatherIconPreset)
+        setBatteryIconPreset(parsed.batteryIconPreset)
+        setStepsIconPreset(parsed.stepsIconPreset)
         setShowCalendarEvent(parsed.showCalendarEvent)
         setShowMusicControls(parsed.showMusicControls)
         setShowNotificationBadges(parsed.showNotificationBadges)
@@ -804,6 +868,11 @@ class SettingsStore(context: Context) {
         private const val KEY_GESTURES = "gestures"
         private const val KEY_GESTURES_V2_MIGRATED = "gestures_v2_migrated"
         private const val KEY_UI_V3_MIGRATED = "ui_v3_migrated"
+        private const val KEY_STATUS_ORDER = "status_order"
+        private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
+        private const val KEY_WEATHER_ICON_PRESET = "weather_icon_preset"
+        private const val KEY_BATTERY_ICON_PRESET = "battery_icon_preset"
+        private const val KEY_STEPS_ICON_PRESET = "steps_icon_preset"
 
         fun defaultGestures(): Map<GestureTrigger, GestureBinding> = mapOf(
             GestureTrigger.SWIPE_UP to GestureBinding(GestureActionType.SEARCH),
@@ -912,6 +981,11 @@ data class SettingsSnapshot(
     val weatherColorIcon: Boolean = true,
     val showBatteryInfo: Boolean = true,
     val showStepsInfo: Boolean = false,
+    val statusOrder: List<StatusItemType> = StatusItemType.DEFAULT_ORDER,
+    val batteryDisplayMode: BatteryDisplayMode = BatteryDisplayMode.ICON_AND_PERCENT,
+    val weatherIconPreset: WeatherIconPreset = WeatherIconPreset.LAYERED,
+    val batteryIconPreset: BatteryIconPreset = BatteryIconPreset.CAPSULE,
+    val stepsIconPreset: StepsIconPreset = StepsIconPreset.SOLES,
     val showCalendarEvent: Boolean,
     val showMusicControls: Boolean,
     val showNotificationBadges: Boolean,
@@ -959,6 +1033,11 @@ fun exportSettingsToJson(
     weatherColorIcon: Boolean = true,
     showBatteryInfo: Boolean = true,
     showStepsInfo: Boolean = false,
+    statusOrder: List<StatusItemType> = StatusItemType.DEFAULT_ORDER,
+    batteryDisplayMode: BatteryDisplayMode = BatteryDisplayMode.ICON_AND_PERCENT,
+    weatherIconPreset: WeatherIconPreset = WeatherIconPreset.LAYERED,
+    batteryIconPreset: BatteryIconPreset = BatteryIconPreset.CAPSULE,
+    stepsIconPreset: StepsIconPreset = StepsIconPreset.SOLES,
     showCalendarEvent: Boolean,
     showMusicControls: Boolean,
     showNotificationBadges: Boolean,
@@ -968,7 +1047,7 @@ fun exportSettingsToJson(
     gestures: Map<GestureTrigger, GestureBinding>
 ): String {
     val root = JSONObject()
-    root.put("backupVersion", 4)
+    root.put("backupVersion", 5)
     root.put("themeMode", themeMode.code)
     root.put("dynamicColor", dynamicColor)
     root.put("seedColor", seedColor)
@@ -1008,6 +1087,11 @@ fun exportSettingsToJson(
     root.put("weatherColorIcon", weatherColorIcon)
     root.put("showBatteryInfo", showBatteryInfo)
     root.put("showStepsInfo", showStepsInfo)
+    root.put("statusOrder", StatusItemType.encodeOrder(statusOrder))
+    root.put("batteryDisplayMode", batteryDisplayMode.code)
+    root.put("weatherIconPreset", weatherIconPreset.code)
+    root.put("batteryIconPreset", batteryIconPreset.code)
+    root.put("stepsIconPreset", stepsIconPreset.code)
     root.put("showCalendarEvent", showCalendarEvent)
     root.put("showMusicControls", showMusicControls)
     root.put("showNotificationBadges", showNotificationBadges)
@@ -1098,6 +1182,11 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         weatherColorIcon = root.optBoolean("weatherColorIcon", true),
         showBatteryInfo = root.optBoolean("showBatteryInfo", true),
         showStepsInfo = root.optBoolean("showStepsInfo", false),
+        statusOrder = StatusItemType.parseOrder(root.optString("statusOrder", "")),
+        batteryDisplayMode = BatteryDisplayMode.fromCode(root.optInt("batteryDisplayMode", BatteryDisplayMode.ICON_AND_PERCENT.code)),
+        weatherIconPreset = WeatherIconPreset.fromCode(root.optInt("weatherIconPreset", WeatherIconPreset.LAYERED.code)),
+        batteryIconPreset = BatteryIconPreset.fromCode(root.optInt("batteryIconPreset", BatteryIconPreset.CAPSULE.code)),
+        stepsIconPreset = StepsIconPreset.fromCode(root.optInt("stepsIconPreset", StepsIconPreset.SOLES.code)),
         showCalendarEvent = root.optBoolean("showCalendarEvent", false),
         showMusicControls = root.optBoolean("showMusicControls", false),
         showNotificationBadges = root.optBoolean("showNotificationBadges", true),

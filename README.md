@@ -6,20 +6,21 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
 
 - **Home Screen**
   - **30 Clock Styles** (Classic Clean, Lockscreen Bold, Aqua Split, Editorial Serif, Dot Matrix, Word Clock, Analog Dial, Dual Tiles, Swiss Rail, and more) with lower **Above apps** or **Top of screen** placement
-  - **Unified Single-Row Status Strip**: compact temperature readout with layered color or monochrome weather icons, sleek capsule **Battery %** indicator, and on-device **Daily Steps** counter
+  - **Unified Single-Row Status Strip**: customizable left-to-right ordering of **Weather**, **Battery** (`Icon + %` or `% Only`), and **Daily Steps**, with compact spacing and **10 visual icon presets each** (`30` total presets) in **Settings → Features**
   - Configurable favorites & **Home Folders** (1–12 favorites, selectable fixed folder icon glyphs, **List or Grid 2×–5×** layout, hide-names option, anchored folder popup, dynamic **App Shortcuts**)
   - Optional Android **AppWidgets** in the open top space (`Top of screen`), `Above favorites`, or `Below favorites`, horizontally stackable, resizable & removable
   - Optional next calendar event line & active media playback controls
-  - Unread notification dots & spring-animated **expandable Home notification previews** with instant **Dismiss (`×`)** support
-  - Raised (`48.dp`), themeable **floating circular Vega Star action button** at bottom-right (long-press button to customize Single tap, Double tap, Swipe up, Swipe down) and list-aligned right-edge **Alphabet Wave** scroller
+  - Unread notification dots & integrated **favorites-only Home notification previews** (`AppName · time`, expand `>` chevron, full message, **Dismiss**, and direct inline **Reply**)
+  - Raised (`52.dp`), themeable **floating circular Vega Star action button** (exact launcher icon on Home; **Search** icon during A–Z browse & App Drawer; long-press to customize gestures) and list-aligned right-edge **Alphabet Wave** scroller
 
 - **App Drawer**
   - Distraction-free alphabetical list of installed apps starting cleanly from the top edge (auto-updates on install/uninstall, supports Work Profile, searchable Hide Apps manager)
   - Right-edge **curved wave A–Z fast scroller** with active section letters, thumb-tracking letter pill & per-letter haptic feedback
-  - Raised bottom-right **floating circular search button** expanding into a **top-docked search bar** — press Enter on a single match to launch, evaluate math/unit conversions inline, or fall back to web search
+  - Raised bottom-right **floating circular Search button** expanding into a **top-docked search bar** — press Enter on a single match to launch, evaluate math/unit conversions inline, or fall back to web search
+  - **Swipe Right** anywhere in the drawer to slide horizontally back to Home
 
 - **Gestures & Anchored Pop-Up Menus**
-  - Full-screen swipe gestures working anywhere across Home: **Swipe Left** slides open App Drawer horizontally, **Swipe Up** opens App Search, **Swipe Down** expands Notifications, **Double Tap** locks screen, **Long Press** empty space opens **Home Customize Menu** — with haptic feedback on all long presses
+  - Full-screen swipe gestures working anywhere across Home: **Swipe Left** slides open App Drawer horizontally (and **Swipe Right** in Drawer slides back), **Swipe Up** opens App Search, **Swipe Down** expands Notifications, **Double Tap** locks screen, **Long Press** any empty wallpaper area (top, center, or bottom) opens **Home Customize Menu** — with haptic feedback on all long presses
   - Anchored spring-animated **App Pop-Up Card** emerging right beside the pressed row with collapsible **App Shortcuts**, Add/Remove Favorites, Add to Folder, Rename, Hide app, App Info, and Uninstall
 
 - **Settings Search, Icon Customization & Backup**
