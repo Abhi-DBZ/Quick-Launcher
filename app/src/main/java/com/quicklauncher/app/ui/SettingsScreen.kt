@@ -1171,7 +1171,7 @@ fun SettingsScreen(
                         items(favKeys.size) { index ->
                             val key = favKeys[index]
                             val isFolder = HomeFolder.isFolderToken(key)
-                            val folder = if (isFolder) foldersById[HomeFolder.extractFolderId(key)] else null
+                            val folder = if (isFolder) foldersById[HomeFolder.folderIdFromToken(key)] else null
                             val label = if (isFolder) {
                                 folder?.name ?: "Folder"
                             } else {

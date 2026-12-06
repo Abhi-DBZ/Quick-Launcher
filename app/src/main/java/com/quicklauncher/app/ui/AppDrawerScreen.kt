@@ -507,7 +507,7 @@ fun AppDrawerScreen(
             }
 
             // Bigger floating circular Search button at bottom-right when collapsed
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = !searchExpanded,
                 enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.8f),
                 exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.8f),
