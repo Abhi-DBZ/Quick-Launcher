@@ -439,6 +439,7 @@ private fun VegaLauncherRoot(
                 LauncherScreen.HOME -> HomeScreen(
                     settings = settings,
                     favoriteApps = favoriteApps,
+                    visibleApps = visibleApps,
                     iconLoader = app.iconLoader,
                     weatherRepository = app.weatherRepository,
                     calendarRepository = app.calendarRepository,
@@ -447,9 +448,9 @@ private fun VegaLauncherRoot(
                     isDefaultHome = isDefaultHome,
                     onRequestDefaultHome = onRequestDefaultHome,
                     onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
-                    onAppLongPress = { entry -> selectedAppForSheet = entry },
+                    onAppPopup = { entry -> selectedAppForSheet = entry },
                     onGesture = { handleGesture(it) },
-                    onOpenDrawer = { onNavigate(LauncherScreen.DRAWER, false, false) },
+                    onOpenSearch = { onNavigate(LauncherScreen.DRAWER, true, false) },
                     onOpenSettings = { onNavigate(LauncherScreen.SETTINGS, false, false) },
                     onOpenWeatherSettings = { onNavigate(LauncherScreen.SETTINGS, false, true) },
                     onRefreshWeather = { scope.launch { app.weatherRepository.refreshNow() } }

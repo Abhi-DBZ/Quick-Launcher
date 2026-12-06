@@ -56,6 +56,8 @@ class SettingsStore(context: Context) {
     private val _notificationPreviewApps = MutableStateFlow(readStringSet(KEY_NOTIF_PREVIEW_APPS))
 
     private val _widgetPosition = MutableStateFlow(WidgetPosition.fromCode(prefs.getInt(KEY_WIDGET_POS, 1)))
+    private val _stackWidgets = MutableStateFlow(prefs.getBoolean(KEY_STACK_WIDGETS, true))
+    private val _showHomeAlphabetWave = MutableStateFlow(prefs.getBoolean(KEY_HOME_WAVE, true))
     private val _widgets = MutableStateFlow(readWidgets())
     private val _gestures = MutableStateFlow(readGestures())
 
@@ -91,6 +93,8 @@ class SettingsStore(context: Context) {
     val showNotificationPreview: StateFlow<Boolean> = _showNotificationPreview
     val notificationPreviewApps: StateFlow<Set<String>> = _notificationPreviewApps
     val widgetPosition: StateFlow<WidgetPosition> = _widgetPosition
+    val stackWidgets: StateFlow<Boolean> = _stackWidgets
+    val showHomeAlphabetWave: StateFlow<Boolean> = _showHomeAlphabetWave
     val widgets: StateFlow<List<WidgetEntry>> = _widgets
     val gestures: StateFlow<Map<GestureTrigger, GestureBinding>> = _gestures
 
@@ -293,6 +297,16 @@ class SettingsStore(context: Context) {
     fun setWidgetPosition(pos: WidgetPosition) {
         _widgetPosition.value = pos
         prefs.edit().putInt(KEY_WIDGET_POS, pos.code).apply()
+    }
+
+    fun setStackWidgets(enabled: Boolean) {
+        _stackWidgets.value = enabled
+        prefs.edit().putBoolean(KEY_STACK_WIDGETS, enabled).apply()
+    }
+
+    fun setShowHomeAlphabetWave(enabled: Boolean) {
+        _showHomeAlphabetWave.value = enabled
+        prefs.edit().putBoolean(KEY_HOME_WAVE, enabled).apply()
     }
 
     fun addWidget(appWidgetId: Int, heightDp: Int = 180) {
@@ -533,6 +547,8 @@ class SettingsStore(context: Context) {
         private const val KEY_NOTIF_PREVIEW = "notif_preview"
         private const val KEY_NOTIF_PREVIEW_APPS = "notif_preview_apps"
         private const val KEY_WIDGET_POS = "widget_position"
+        private const val KEY_STACK_WIDGETS = "stack_widgets"
+        private const val KEY_HOME_WAVE = "home_alphabet_wave"
         private const val KEY_WIDGETS = "widgets"
         private const val KEY_GESTURES = "gestures"
 
