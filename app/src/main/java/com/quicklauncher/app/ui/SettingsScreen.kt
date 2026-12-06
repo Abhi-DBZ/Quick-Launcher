@@ -166,6 +166,8 @@ fun SettingsScreen(
     val showNotifPreview by settings.showNotificationPreview.collectAsState()
     val notifPreviewApps by settings.notificationPreviewApps.collectAsState()
     val widgetPos by settings.widgetPosition.collectAsState()
+    val stackWidgets by settings.stackWidgets.collectAsState()
+    val showHomeWave by settings.showHomeAlphabetWave.collectAsState()
     val widgets by settings.widgets.collectAsState()
     val gestures by settings.gestures.collectAsState()
 
@@ -449,6 +451,12 @@ fun SettingsScreen(
                                     labelOf = { it.label },
                                     onSelect = settings::setWidgetPosition
                                 )
+                                SwitchSetting(
+                                    title = "Stack multiple widgets",
+                                    subtitle = "Swipe horizontally between widgets in one card",
+                                    checked = stackWidgets,
+                                    onCheckedChange = settings::setStackWidgets
+                                )
                                 widgets.forEach { w ->
                                     val label = widgetHelper.getAppWidgetInfo(w.appWidgetId)
                                         ?.loadLabel(context.packageManager)
@@ -623,7 +631,13 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingsSection("App Drawer") {
+                            SettingsSection("App Drawer & Alphabet Wave") {
+                                SwitchSetting(
+                                    title = "Alphabet wave on home screen",
+                                    subtitle = "Scrub right edge on Home to jump into any letter",
+                                    checked = showHomeWave,
+                                    onCheckedChange = settings::setShowHomeAlphabetWave
+                                )
                                 SwitchSetting(
                                     title = "Auto-open keyboard",
                                     subtitle = "Focus the bottom search bar on swipe up",

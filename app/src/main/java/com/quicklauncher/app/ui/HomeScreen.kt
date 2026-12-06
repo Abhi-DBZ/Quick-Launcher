@@ -5,27 +5,34 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
+import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,11 +43,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Grain
@@ -48,6 +61,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -65,7 +79,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +91,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.quicklauncher.app.core.AppFilter
 import com.quicklauncher.app.core.CalendarRepository
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.MediaControllerHelper
@@ -100,6 +118,7 @@ import com.quicklauncher.app.data.WidgetEntry
 import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.service.NotificationStore
 import com.quicklauncher.app.widget.AppWidgetHelper
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -109,6 +128,7 @@ import kotlin.math.abs
 fun HomeScreen(
     settings: SettingsStore,
     favoriteApps: List<AppEntry>,
+    visibleApps: List<AppEntry>,
     iconLoader: IconLoader,
     weatherRepository: WeatherRepository,
     calendarRepository: CalendarRepository,
@@ -117,21 +137,24 @@ fun HomeScreen(
     isDefaultHome: Boolean,
     onRequestDefaultHome: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
-    onAppLongPress: (AppEntry) -> Unit,
+    onAppPopup: (AppEntry) -> Unit,
     onGesture: (GestureTrigger) -> Unit,
-    onOpenDrawer: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenWeatherSettings: () -> Unit,
     onRefreshWeather: () -> Unit
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val viewConfig = LocalViewConfiguration.current
+    val coroutineScope = rememberCoroutineScope()
 
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
     val textSize by settings.textSize.collectAsState()
     val textAlign by settings.textAlign.collectAsState()
     val showIcons by settings.showHomeIcons.collectAsState()
+    val showDrawerIcons by settings.showDrawerIcons.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val showWeather by settings.showWeather.collectAsState()
     val weatherFahrenheit by settings.weatherUseFahrenheit.collectAsState()
@@ -142,6 +165,8 @@ fun HomeScreen(
     val selectedPreviewApps by settings.notificationPreviewApps.collectAsState()
     val widgets by settings.widgets.collectAsState()
     val widgetPos by settings.widgetPosition.collectAsState()
+    val stackWidgets by settings.stackWidgets.collectAsState()
+    val showHomeWave by settings.showHomeAlphabetWave.collectAsState()
 
     val weatherData by weatherRepository.weather.collectAsState()
     val nextEvent by calendarRepository.nextEvent.collectAsState()
@@ -150,6 +175,13 @@ fun HomeScreen(
     val notifPreviews by NotificationStore.previews.collectAsState()
 
     val nowMs = rememberMinuteTicker()
+
+    // In-place Niagara alphabet browse mode triggered by scrubbing the right-edge wave on Home
+    var browsingAlphabet by remember { mutableStateOf(false) }
+    var waveActiveLetter by remember { mutableStateOf<Char?>(null) }
+    var wavePointerY by remember { mutableFloatStateOf(-1f) }
+    val alphaListState = rememberLazyListState()
+    val sectionIndices = remember(visibleApps) { AppFilter.buildSectionIndices(visibleApps) }
 
     val horizontalAlignment = when (textAlign) {
         HomeTextAlign.LEFT -> Alignment.Start
@@ -177,7 +209,6 @@ fun HomeScreen(
         }
     }
 
-    // Fallback card for selected preview apps that aren't currently in the favorites list.
     val standalonePreview = remember(notifPreviews, previewByPackage, favoriteApps, showNotifPreview, selectedPreviewApps) {
         if (!showNotifPreview) null
         else {
@@ -197,27 +228,20 @@ fun HomeScreen(
     var rawDragY by remember { mutableFloatStateOf(0f) }
     val animDragX by animateFloatAsState(
         targetValue = rawDragX,
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "home_drag_x"
     )
     val animDragY by animateFloatAsState(
         targetValue = rawDragY,
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "home_drag_y"
     )
-
-    val contentModifier = if (widgets.isNotEmpty()) {
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-    } else {
-        Modifier.fillMaxSize()
-    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(swipeThresholdPx, widgets.isEmpty()) {
+            .pointerInput(swipeThresholdPx, widgets.isEmpty(), browsingAlphabet) {
+                if (browsingAlphabet) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var totalDx = 0f
@@ -240,7 +264,7 @@ fun HomeScreen(
 
                         val absX = abs(totalDx)
                         val absY = abs(totalDy)
-                        if (absX > 12f || absY > 12f) {
+                        if (absX > 14f || absY > 14f) {
                             if (absX > absY) {
                                 rawDragX = (totalDx * 0.28f).coerceIn(-48f, 48f)
                                 rawDragY = 0f
@@ -278,269 +302,421 @@ fun HomeScreen(
                     }
                 }
             }
-            .pointerInput(viewConfig) {
+            .pointerInput(viewConfig, browsingAlphabet) {
                 detectTapGestures(
-                    onDoubleTap = { onGesture(GestureTrigger.DOUBLE_TAP) },
-                    onLongPress = { onGesture(GestureTrigger.LONG_PRESS) }
+                    onTap = {
+                        if (browsingAlphabet) browsingAlphabet = false
+                    },
+                    onDoubleTap = {
+                        if (!browsingAlphabet) onGesture(GestureTrigger.DOUBLE_TAP)
+                    },
+                    onLongPress = {
+                        if (!browsingAlphabet) onGesture(GestureTrigger.LONG_PRESS)
+                    }
                 )
             }
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp)
-            .graphicsLayer {
-                translationX = animDragX
-                translationY = animDragY
-                val dragFactor = (abs(animDragY) / 140f).coerceIn(0f, 0.25f)
-                alpha = 1f - dragFactor
-            }
     ) {
-        Column(
-            modifier = contentModifier,
-            horizontalAlignment = horizontalAlignment
-        ) {
-            // Top bar: Clock/Date + Weather + Calendar + Settings icon
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (textAlign == HomeTextAlign.RIGHT) {
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                } else if (textAlign == HomeTextAlign.CENTER) {
-                    Spacer(Modifier.width(36.dp))
+        // Main Home content OR in-place Niagara Alphabet Browse view
+        AnimatedContent(
+            targetState = browsingAlphabet,
+            transitionSpec = {
+                fadeIn(tween(150)) togetherWith fadeOut(tween(130))
+            },
+            label = "home_or_alphabet",
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = 24.dp,
+                    end = if (showHomeWave) 44.dp else 24.dp,
+                    top = 20.dp,
+                    bottom = 16.dp
+                )
+                .graphicsLayer {
+                    translationX = animDragX
+                    translationY = animDragY
+                    val dragFactor = (abs(animDragY) / 150f).coerceIn(0f, 0.25f)
+                    alpha = 1f - dragFactor
                 }
+        ) { inAlphabetMode ->
+            if (inAlphabetMode) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = { browsingAlphabet = false },
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+                        ) {
+                            Text(
+                                text = "← Favorites",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                        IconButton(onClick = onOpenSearch, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search apps",
+                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    LazyColumn(
+                        state = alphaListState,
+                        contentPadding = PaddingValues(vertical = 8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(
+                            items = visibleApps,
+                            key = { _, app -> app.componentKey }
+                        ) { index, app ->
+                            val bucket = AppFilter.indexBucketFor(app.displayLabel)
+                            val prevBucket = if (index > 0) AppFilter.indexBucketFor(visibleApps[index - 1].displayLabel) else null
+                            if (bucket != prevBucket) {
+                                Text(
+                                    text = bucket.toString(),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(
+                                        start = 4.dp,
+                                        top = if (index == 0) 0.dp else 12.dp,
+                                        bottom = 2.dp
+                                    )
+                                )
+                            }
+                            val unread = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
+                            NiagaraAppRow(
+                                app = app,
+                                unreadCount = unread,
+                                inlinePreview = null,
+                                showIcon = showDrawerIcons,
+                                iconLoader = iconLoader,
+                                iconPackPackage = iconPackPackage,
+                                fontSizeSp = 20f * textSize.multiplier,
+                                horizontalAlignment = Alignment.Start,
+                                textAlign = TextAlign.Start,
+                                onClick = {
+                                    onLaunchApp(app)
+                                    browsingAlphabet = false
+                                },
+                                onPopup = { onAppPopup(app) },
+                                onPreviewClick = {}
+                            )
+                        }
+                    }
+                }
+            } else {
+                val contentModifier = if (widgets.isNotEmpty()) {
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = contentModifier,
                     horizontalAlignment = horizontalAlignment
                 ) {
-                    ClockHeader(
-                        nowMs = nowMs,
-                        style = clockStyle,
-                        clockFormatMode = clockFormatMode,
-                        scale = textSize.multiplier,
-                        textAlign = composeTextAlign,
-                        onClockClick = { SystemActions.openClockApp(context) },
-                        onDateClick = { SystemActions.openCalendarApp(context) }
-                    )
-
-                    AnimatedVisibility(
-                        visible = showWeather,
-                        enter = fadeIn(tween(160)) + expandVertically(tween(160)),
-                        exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                    // Top bar: Clock/Date + Weather + Calendar + Settings icon
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(horizontalAlignment = horizontalAlignment) {
-                            Spacer(Modifier.height(6.dp))
-                            val weatherLine = weatherData?.let {
-                                WeatherParser.formatWeatherLine(it, weatherFahrenheit)
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        if (weatherLine != null) onRefreshWeather() else onOpenWeatherSettings()
-                                    }
-                                    .padding(vertical = 2.dp, horizontal = 2.dp)
+                        if (textAlign == HomeTextAlign.RIGHT) {
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.size(36.dp)
                             ) {
-                                weatherData?.let { data ->
-                                    Icon(
-                                        imageVector = weatherIconForCode(data.weatherCode),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        } else if (textAlign == HomeTextAlign.CENTER) {
+                            Spacer(Modifier.width(36.dp))
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = horizontalAlignment
+                        ) {
+                            ClockHeader(
+                                nowMs = nowMs,
+                                style = clockStyle,
+                                clockFormatMode = clockFormatMode,
+                                scale = textSize.multiplier,
+                                textAlign = composeTextAlign,
+                                onClockClick = { SystemActions.openClockApp(context) },
+                                onDateClick = { SystemActions.openCalendarApp(context) }
+                            )
+
+                            AnimatedVisibility(
+                                visible = showWeather,
+                                enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                                exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                            ) {
+                                Column(horizontalAlignment = horizontalAlignment) {
+                                    Spacer(Modifier.height(6.dp))
+                                    val weatherLine = weatherData?.let {
+                                        WeatherParser.formatWeatherLine(it, weatherFahrenheit)
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                if (weatherLine != null) onRefreshWeather() else onOpenWeatherSettings()
+                                            }
+                                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                                    ) {
+                                        weatherData?.let { data ->
+                                            Icon(
+                                                imageVector = weatherIconForCode(data.weatherCode),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                        Text(
+                                            text = weatherLine ?: "Tap to set weather city",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = (14.5f * textSize.multiplier).sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onBackground.copy(
+                                                alpha = if (weatherLine != null) 0.78f else 0.48f
+                                            ),
+                                            textAlign = composeTextAlign
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = weatherLine ?: "Tap to set weather city",
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = (14.5f * textSize.multiplier).sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.onBackground.copy(
-                                        alpha = if (weatherLine != null) 0.78f else 0.48f
-                                    ),
-                                    textAlign = composeTextAlign
+                            }
+
+                            AnimatedVisibility(
+                                visible = showCalendar && nextEvent != null,
+                                enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                                exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                            ) {
+                                nextEvent?.let { ev ->
+                                    Column(horizontalAlignment = horizontalAlignment) {
+                                        Spacer(Modifier.height(4.dp))
+                                        CalendarLine(
+                                            event = ev,
+                                            clockFormatMode = clockFormatMode,
+                                            textAlign = composeTextAlign,
+                                            scale = textSize.multiplier,
+                                            onClick = { SystemActions.openCalendarApp(context) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (textAlign != HomeTextAlign.RIGHT) {
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
 
                     AnimatedVisibility(
-                        visible = showCalendar && nextEvent != null,
-                        enter = fadeIn(tween(160)) + expandVertically(tween(160)),
-                        exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                        visible = showMusic && playback != null,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
                     ) {
-                        nextEvent?.let { ev ->
-                            Column(horizontalAlignment = horizontalAlignment) {
-                                Spacer(Modifier.height(4.dp))
-                                CalendarLine(
-                                    event = ev,
-                                    clockFormatMode = clockFormatMode,
+                        playback?.let { pb ->
+                            Column {
+                                Spacer(Modifier.height(14.dp))
+                                MusicControlsLine(
+                                    playback = pb,
+                                    onPrevious = { mediaHelper.previous() },
+                                    onPlayPause = { mediaHelper.playPause() },
+                                    onNext = { mediaHelper.next() }
+                                )
+                            }
+                        }
+                    }
+
+                    if (widgets.isNotEmpty() && widgetPos == WidgetPosition.ABOVE_FAVORITES) {
+                        Spacer(Modifier.height(16.dp))
+                        WidgetArea(widgets = widgets, stackWidgets = stackWidgets, widgetHelper = widgetHelper)
+                    }
+
+                    if (widgets.isEmpty()) {
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        Spacer(Modifier.height(22.dp))
+                    }
+
+                    // Favorite apps list (swipe right or long-press for Niagara pop-up)
+                    if (favoriteApps.isEmpty()) {
+                        Text(
+                            text = "Swipe up to pick your favorite apps",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                            textAlign = composeTextAlign,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenSearch() }
+                                .padding(vertical = 12.dp)
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = horizontalAlignment,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            favoriteApps.forEach { app ->
+                                val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
+                                val inlinePreview = previewByPackage[app.packageName]
+                                NiagaraAppRow(
+                                    app = app,
+                                    unreadCount = unreadCount,
+                                    inlinePreview = inlinePreview,
+                                    showIcon = showIcons,
+                                    iconLoader = iconLoader,
+                                    iconPackPackage = iconPackPackage,
+                                    fontSizeSp = 23f * textSize.multiplier,
+                                    horizontalAlignment = horizontalAlignment,
                                     textAlign = composeTextAlign,
-                                    scale = textSize.multiplier,
-                                    onClick = { SystemActions.openCalendarApp(context) }
+                                    onClick = { onLaunchApp(app) },
+                                    onPopup = { onAppPopup(app) },
+                                    onPreviewClick = { preview ->
+                                        if (!NotificationStore.openPreview(preview)) {
+                                            onLaunchApp(app)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (widgets.isNotEmpty() && widgetPos == WidgetPosition.BELOW_FAVORITES) {
+                        Spacer(Modifier.height(16.dp))
+                        WidgetArea(widgets = widgets, stackWidgets = stackWidgets, widgetHelper = widgetHelper)
+                    }
+
+                    AnimatedVisibility(
+                        visible = standalonePreview != null,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
+                    ) {
+                        standalonePreview?.let { preview ->
+                            Column {
+                                Spacer(Modifier.height(14.dp))
+                                NotificationPreviewCard(
+                                    preview = preview,
+                                    onClick = {
+                                        if (!NotificationStore.openPreview(preview)) {
+                                            favoriteApps.firstOrNull { it.packageName == preview.packageName }
+                                                ?.let(onLaunchApp)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    // Bottom bar: Default home pill + Niagara Search pill
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!isDefaultHome) {
+                            Surface(
+                                onClick = onRequestDefaultHome,
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                            ) {
+                                Text(
+                                    text = "Set as default home",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.width(1.dp))
+                        }
+
+                        Surface(
+                            onClick = onOpenSearch,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(42.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = "Search apps",
+                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
                 }
-                if (textAlign != HomeTextAlign.RIGHT) {
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
-                            modifier = Modifier.size(20.dp)
-                        )
+            }
+        }
+
+        // Right-edge Niagara Alphabet Wave directly on Home!
+        if (showHomeWave && visibleApps.isNotEmpty()) {
+            NiagaraAlphabetWave(
+                letters = AppFilter.ALPHABET,
+                activeLetter = waveActiveLetter,
+                pointerY = wavePointerY,
+                minimalIdle = !browsingAlphabet,
+                onScrub = { letter, y ->
+                    wavePointerY = y
+                    if (!browsingAlphabet) {
+                        browsingAlphabet = true
                     }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = showMusic && playback != null,
-                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
-            ) {
-                playback?.let { pb ->
-                    Column {
-                        Spacer(Modifier.height(14.dp))
-                        MusicControlsLine(
-                            playback = pb,
-                            onPrevious = { mediaHelper.previous() },
-                            onPlayPause = { mediaHelper.playPause() },
-                            onNext = { mediaHelper.next() }
-                        )
+                    if (letter != waveActiveLetter) {
+                        waveActiveLetter = letter
+                        val tick = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                            HapticFeedbackConstants.TEXT_HANDLE_MOVE
+                        } else {
+                            HapticFeedbackConstants.CLOCK_TICK
+                        }
+                        view.performHapticFeedback(tick)
+                        val targetIdx = sectionIndices[letter] ?: 0
+                        coroutineScope.launch {
+                            alphaListState.scrollToItem(targetIdx)
+                        }
                     }
-                }
-            }
-
-            if (widgets.isNotEmpty() && widgetPos == WidgetPosition.ABOVE_FAVORITES) {
-                Spacer(Modifier.height(16.dp))
-                WidgetArea(widgets = widgets, widgetHelper = widgetHelper)
-            }
-
-            if (widgets.isEmpty()) {
-                Spacer(Modifier.weight(1f))
-            } else {
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // Favorite apps list
-            if (favoriteApps.isEmpty()) {
-                Text(
-                    text = "Swipe up to pick your favorite apps",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                    textAlign = composeTextAlign,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenDrawer() }
-                        .padding(vertical = 12.dp)
-                )
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = horizontalAlignment,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    favoriteApps.forEach { app ->
-                        val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
-                        val inlinePreview = previewByPackage[app.packageName]
-                        FavoriteAppRow(
-                            app = app,
-                            unreadCount = unreadCount,
-                            inlinePreview = inlinePreview,
-                            showIcon = showIcons,
-                            iconLoader = iconLoader,
-                            iconPackPackage = iconPackPackage,
-                            fontSizeSp = 24f * textSize.multiplier,
-                            horizontalAlignment = horizontalAlignment,
-                            textAlign = composeTextAlign,
-                            onClick = { onLaunchApp(app) },
-                            onLongPress = { onAppLongPress(app) },
-                            onPreviewClick = { preview ->
-                                if (!NotificationStore.openPreview(preview)) {
-                                    onLaunchApp(app)
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
-            if (widgets.isNotEmpty() && widgetPos == WidgetPosition.BELOW_FAVORITES) {
-                Spacer(Modifier.height(16.dp))
-                WidgetArea(widgets = widgets, widgetHelper = widgetHelper)
-            }
-
-            AnimatedVisibility(
-                visible = standalonePreview != null,
-                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
-            ) {
-                standalonePreview?.let { preview ->
-                    Column {
-                        Spacer(Modifier.height(16.dp))
-                        NotificationPreviewCard(
-                            preview = preview,
-                            onClick = {
-                                if (!NotificationStore.openPreview(preview)) {
-                                    favoriteApps.firstOrNull { it.packageName == preview.packageName }
-                                        ?.let(onLaunchApp)
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (!isDefaultHome) {
-                    Surface(
-                        onClick = onRequestDefaultHome,
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                    ) {
-                        Text(
-                            text = "Set as default home",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                } else {
-                    Spacer(Modifier.width(1.dp))
-                }
-
-                Text(
-                    text = "All apps ↑",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { onOpenDrawer() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
+                },
+                onRelease = {
+                    waveActiveLetter = null
+                    wavePointerY = -1f
+                },
+                modifier = Modifier.padding(end = 4.dp, top = 76.dp, bottom = 72.dp)
+            )
         }
     }
 }
@@ -585,7 +761,7 @@ private fun ClockHeader(
             Text(
                 text = timeText,
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = (48f * scale).sp,
+                    fontSize = (46f * scale).sp,
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-1).sp
                 ),
@@ -734,7 +910,7 @@ private fun MusicControlsLine(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FavoriteAppRow(
+private fun NiagaraAppRow(
     app: AppEntry,
     unreadCount: Int,
     inlinePreview: NotificationPreview?,
@@ -745,7 +921,7 @@ private fun FavoriteAppRow(
     horizontalAlignment: Alignment.Horizontal,
     textAlign: TextAlign,
     onClick: () -> Unit,
-    onLongPress: () -> Unit,
+    onPopup: () -> Unit,
     onPreviewClick: (NotificationPreview) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -753,8 +929,15 @@ private fun FavoriteAppRow(
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.965f else 1f,
         animationSpec = tween(durationMillis = 90),
-        label = "fav_press_scale"
+        label = "row_press_scale"
     )
+    var swipeOffsetX by remember { mutableFloatStateOf(0f) }
+    val animOffsetX by animateFloatAsState(
+        targetValue = swipeOffsetX,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "row_swipe_x"
+    )
+    val swipeTriggerPx = with(LocalDensity.current) { 38.dp.toPx() }
 
     val arrangement = when (horizontalAlignment) {
         Alignment.CenterHorizontally -> Arrangement.Center
@@ -768,6 +951,25 @@ private fun FavoriteAppRow(
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
+                translationX = animOffsetX
+            }
+            .pointerInput(app.componentKey) {
+                var triggered = false
+                detectHorizontalDragGestures(
+                    onDragStart = { triggered = false },
+                    onDragEnd = { swipeOffsetX = 0f },
+                    onDragCancel = { swipeOffsetX = 0f },
+                    onHorizontalDrag = { _, dragAmount ->
+                        if (dragAmount > 0f || swipeOffsetX > 0f) {
+                            swipeOffsetX = (swipeOffsetX + dragAmount * 0.6f).coerceIn(0f, swipeTriggerPx * 1.4f)
+                            if (!triggered && swipeOffsetX >= swipeTriggerPx) {
+                                triggered = true
+                                swipeOffsetX = 0f
+                                onPopup()
+                            }
+                        }
+                    }
+                )
             },
         horizontalAlignment = horizontalAlignment
     ) {
@@ -779,7 +981,7 @@ private fun FavoriteAppRow(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                    onLongClick = onLongPress
+                    onLongClick = onPopup
                 )
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -812,6 +1014,15 @@ private fun FavoriteAppRow(
                         .size(7.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            if (animOffsetX > 6f) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -859,35 +1070,79 @@ private fun FavoriteAppRow(
 @Composable
 private fun WidgetArea(
     widgets: List<WidgetEntry>,
+    stackWidgets: Boolean,
     widgetHelper: AppWidgetHelper
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        widgets.forEach { entry ->
-            AndroidView(
-                factory = { ctx ->
-                    widgetHelper.createView(entry.appWidgetId)?.apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                    } ?: android.widget.FrameLayout(ctx)
-                },
-                update = { view ->
-                    if (view is android.appwidget.AppWidgetHostView) {
-                        val widthDp = view.resources.configuration.screenWidthDp - 48
-                        widgetHelper.updateWidgetSize(view, widthDp.coerceAtLeast(200), entry.heightDp)
-                    }
-                },
+    if (stackWidgets && widgets.size > 1) {
+        val pagerState = rememberPagerState(pageCount = { widgets.size })
+        val maxHeight = widgets.maxOf { it.heightDp }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(entry.heightDp.dp)
-                    .clip(RoundedCornerShape(16.dp))
-            )
+                    .height(maxHeight.dp)
+            ) { page ->
+                val entry = widgets[page]
+                SingleWidgetCard(entry = entry, widgetHelper = widgetHelper)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(widgets.size) { index ->
+                    val selected = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .size(if (selected) 7.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.onBackground.copy(
+                                    alpha = if (selected) 0.78f else 0.28f
+                                )
+                            )
+                    )
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            widgets.forEach { entry ->
+                SingleWidgetCard(entry = entry, widgetHelper = widgetHelper)
+            }
         }
     }
+}
+
+@Composable
+private fun SingleWidgetCard(
+    entry: WidgetEntry,
+    widgetHelper: AppWidgetHelper
+) {
+    AndroidView(
+        factory = { ctx ->
+            widgetHelper.createView(entry.appWidgetId)?.apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            } ?: android.widget.FrameLayout(ctx)
+        },
+        update = { view ->
+            if (view is android.appwidget.AppWidgetHostView) {
+                val widthDp = view.resources.configuration.screenWidthDp - 72
+                widgetHelper.updateWidgetSize(view, widthDp.coerceAtLeast(200), entry.heightDp)
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(entry.heightDp.dp)
+            .clip(RoundedCornerShape(16.dp))
+    )
 }
 
 @Composable
