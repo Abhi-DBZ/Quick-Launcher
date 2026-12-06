@@ -48,11 +48,13 @@ import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -78,10 +80,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quicklauncher.app.BuildConfig
+import com.quicklauncher.app.core.AppReleaseInfo
+import com.quicklauncher.app.core.AppUpdater
 import com.quicklauncher.app.core.CalendarRepository
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.IconPackInfo
 import com.quicklauncher.app.core.SystemActions
+import com.quicklauncher.app.core.UpdateState
 import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppFontFamily
@@ -124,6 +129,7 @@ fun SettingsScreen(
     weatherRepository: WeatherRepository,
     calendarRepository: CalendarRepository,
     widgetHelper: AppWidgetHelper,
+    appUpdater: AppUpdater,
     isDefaultHome: Boolean,
     openWeatherDialogInitially: Boolean,
     onRequestDefaultHome: () -> Unit,
@@ -177,9 +183,11 @@ fun SettingsScreen(
     var showIconPackDialog by remember { mutableStateOf(false) }
     var showCitySearchDialog by remember { mutableStateOf(openWeatherDialogInitially) }
     var showNotifAppsDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureTrigger?>(null) }
     var pickingAppForGesture by remember { mutableStateOf<GestureTrigger?>(null) }
 
+    val updateState by appUpdater.state.collectAsState()
     val notifAccessGranted = NotificationStore.isAccessGranted(context)
     val accessibilityEnabled = LauncherAccessibilityService.isEnabled(context)
     val calendarGranted = calendarRepository.hasPermission()
@@ -303,10 +311,15 @@ fun SettingsScreen(
                                         },
                                         onClick = { onSelectCategory(SettingsCategory.PERMISSIONS) }
                                     )
+                                    val backupSubtitle = when (val u = updateState) {
+                                        is UpdateState.Available -> "Update available: v${u.release.version}"
+                                        is UpdateState.Downloading -> "Downloading update…"
+                                        else -> "In-app updates · JSON backup · v${BuildConfig.VERSION_NAME}"
+                                    }
                                     CategoryMenuRow(
                                         icon = Icons.Rounded.SaveAlt,
                                         title = "Backup & About",
-                                        subtitle = "Export/restore JSON · v${BuildConfig.VERSION_NAME}",
+                                        subtitle = backupSubtitle,
                                         showDivider = false,
                                         onClick = { onSelectCategory(SettingsCategory.BACKUP) }
                                     )
@@ -716,6 +729,27 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.BACKUP -> {
+                            SettingsSection("App Updates") {
+                                val updateSubtitle = when (val u = updateState) {
+                                    is UpdateState.Idle -> "Tap to check GitHub Releases for a newer version"
+                                    is UpdateState.Checking -> "Checking for updates…"
+                                    is UpdateState.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
+                                    is UpdateState.Available -> "v${u.release.version} ready to download — tap to install"
+                                    is UpdateState.Downloading -> "Downloading v${u.release.version} (${(u.progress * 100).roundToInt()}%)…"
+                                    is UpdateState.Error -> u.message
+                                }
+                                SettingRow(
+                                    title = "Check for updates",
+                                    subtitle = updateSubtitle,
+                                    onClick = {
+                                        showUpdateDialog = true
+                                        val cur = updateState
+                                        if (cur !is UpdateState.Available && cur !is UpdateState.Downloading) {
+                                            appUpdater.checkForUpdate()
+                                        }
+                                    }
+                                )
+                            }
                             SettingsSection("Backup & Restore") {
                                 SettingRow(
                                     title = "Export settings backup (JSON)",
@@ -749,6 +783,115 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    // In-app update dialog
+    if (showUpdateDialog) {
+        val release: AppReleaseInfo? = when (val u = updateState) {
+            is UpdateState.Available -> u.release
+            is UpdateState.Downloading -> u.release
+            is UpdateState.Error -> u.release
+            else -> null
+        }
+        val isDownloading = updateState is UpdateState.Downloading
+        val progress = (updateState as? UpdateState.Downloading)?.progress ?: 0f
+
+        AlertDialog(
+            onDismissRequest = { if (!isDownloading) showUpdateDialog = false },
+            title = {
+                Text(
+                    when (updateState) {
+                        is UpdateState.Checking -> "Checking for updates…"
+                        is UpdateState.UpToDate -> "You're up to date"
+                        is UpdateState.Available -> "Update available: v${release?.version}"
+                        is UpdateState.Downloading -> "Downloading v${release?.version}"
+                        is UpdateState.Error -> if (release != null) "Update v${release.version}" else "Update check"
+                        UpdateState.Idle -> "Check for updates"
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (val u = updateState) {
+                        is UpdateState.Checking -> {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text("Contacting GitHub Releases…", style = MaterialTheme.typography.bodySmall)
+                        }
+                        is UpdateState.UpToDate -> {
+                            Text("Vega Launcher v${BuildConfig.VERSION_NAME} is the latest release.")
+                        }
+                        is UpdateState.Available -> {
+                            val sizeMb = if (u.release.apkSizeBytes > 0) {
+                                String.format(java.util.Locale.US, "%.2f MB", u.release.apkSizeBytes / (1024f * 1024f))
+                            } else ""
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME} → v${u.release.version}" +
+                                    if (sizeMb.isNotEmpty()) " ($sizeMb)" else "",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (u.release.notes.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                                ) {
+                                    Text(
+                                        text = u.release.notes.trim(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                        is UpdateState.Downloading -> {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "${(progress * 100).roundToInt()}% downloaded — Android will prompt to install once ready.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        is UpdateState.Error -> {
+                            Text(
+                                text = u.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        UpdateState.Idle -> {
+                            Text("Current version: v${BuildConfig.VERSION_NAME}")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    isDownloading -> Unit
+                    release != null -> {
+                        Button(onClick = { appUpdater.downloadAndInstall(release) }) {
+                            Text("Download & install")
+                        }
+                    }
+                    updateState is UpdateState.UpToDate || updateState is UpdateState.Error -> {
+                        TextButton(onClick = { appUpdater.checkForUpdate() }) {
+                            Text("Check again")
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                if (!isDownloading) {
+                    TextButton(onClick = { showUpdateDialog = false }) {
+                        Text("Close")
+                    }
+                }
+            }
+        )
     }
 
     // Reorder favorites dialog

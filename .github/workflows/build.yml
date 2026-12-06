@@ -119,3 +119,9 @@ jobs:
           else
             gh release create "$TAG" "VegaLauncher-${TAG}.apk" --target "${{ github.sha }}" --title "$TAG" --notes-file release-notes.md
           fi
+          for OLD_TAG in v0.3.0 v0.4.0; do
+            awk -v tag="$OLD_TAG" '$0 == "## " tag { found=1; next } found && /^## / { exit } found { print }' CHANGELOG.md > old-notes.md || true
+            if [ -s old-notes.md ] && gh release view "$OLD_TAG" >/dev/null 2>&1; then
+              gh release edit "$OLD_TAG" --notes-file old-notes.md || true
+            fi
+          done

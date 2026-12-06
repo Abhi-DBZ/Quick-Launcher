@@ -27,6 +27,7 @@ A fast, minimal, text-first Android home screen launcher built with Kotlin and J
   - System wallpaper with adjustable tint opacity or solid background
   - Font family, text size, optional lazy icons & ADW/Nova/Lawnchair icon pack support
   - Full JSON backup & restore via Storage Access Framework
+  - Built-in **In-App Updates** from GitHub Releases under Settings → Backup & About
 
 ## Optional Permissions
 

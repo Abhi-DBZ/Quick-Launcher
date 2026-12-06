@@ -3,6 +3,7 @@ package com.quicklauncher.app
 import android.app.Application
 import android.content.Context
 import com.quicklauncher.app.core.AppRepository
+import com.quicklauncher.app.core.AppUpdater
 import com.quicklauncher.app.core.CalendarRepository
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.MediaControllerHelper
@@ -25,6 +26,8 @@ class QuickLauncherApp : Application() {
         private set
     lateinit var widgetHelper: AppWidgetHelper
         private set
+    lateinit var appUpdater: AppUpdater
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -35,6 +38,7 @@ class QuickLauncherApp : Application() {
         calendarRepository = CalendarRepository(this)
         mediaHelper = MediaControllerHelper(this)
         widgetHelper = AppWidgetHelper(this)
+        appUpdater = AppUpdater(this)
 
         weatherRepository.schedulePeriodicUpdates()
     }

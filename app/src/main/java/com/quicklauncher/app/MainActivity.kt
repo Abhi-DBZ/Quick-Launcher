@@ -263,12 +263,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.quicklauncher.app.core.AppUpdater.isForeground = true
         launcherApp.widgetHelper.startListening()
     }
 
     override fun onStop() {
-        super.onStop()
+        com.quicklauncher.app.core.AppUpdater.isForeground = false
         launcherApp.widgetHelper.stopListening()
+        super.onStop()
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -526,6 +528,7 @@ private fun VegaLauncherRoot(
                     weatherRepository = app.weatherRepository,
                     calendarRepository = app.calendarRepository,
                     widgetHelper = app.widgetHelper,
+                    appUpdater = app.appUpdater,
                     isDefaultHome = isDefaultHome,
                     openWeatherDialogInitially = openWeatherSettings,
                     onRequestDefaultHome = onRequestDefaultHome,

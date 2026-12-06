@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.0
+- Added **In-App Updates** under **Settings → Backup & About → Check for updates** with release notes preview, download progress bar, and one-tap APK install
+- Cleaned up older release notes and commit history
+
 ## v0.5.0
 - Added a 4-page interactive **Onboarding Guide** on first install (Welcome, Favorite Apps Picker, Gesture Guide, and Quick Permissions Setup — also replayable from Settings)
 - Fixed **Back gesture** navigation from App Drawer, Home Alphabet Browse, Pop-up Cards, and Settings sub-screens using Compose `BackHandler`
