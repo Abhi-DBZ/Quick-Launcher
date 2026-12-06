@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -51,6 +54,7 @@ import com.quicklauncher.app.data.GestureTrigger
 import com.quicklauncher.app.ui.AppActionSheet
 import com.quicklauncher.app.ui.AppDrawerScreen
 import com.quicklauncher.app.ui.HomeScreen
+import com.quicklauncher.app.ui.OnboardingScreen
 import com.quicklauncher.app.ui.QuickLauncherTheme
 import com.quicklauncher.app.ui.SettingsCategory
 import com.quicklauncher.app.ui.SettingsScreen
@@ -67,6 +71,7 @@ private enum class LauncherScreen {
 class MainActivity : ComponentActivity() {
     private var currentScreen by mutableStateOf(LauncherScreen.HOME)
     private var settingsCategory by mutableStateOf(SettingsCategory.MENU)
+    private var browsingAlphabet by mutableStateOf(false)
     private var openSearchOnDrawer by mutableStateOf(false)
     private var openWeatherSettings by mutableStateOf(false)
     private var showAccessibilityPrompt by mutableStateOf(false)
@@ -172,33 +177,30 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         isDefaultHome = SystemActions.isDefaultHome(this)
 
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                when {
-                    showSleepOverlay -> showSleepOverlay = false
-                    currentScreen == LauncherScreen.SETTINGS && settingsCategory != SettingsCategory.MENU -> {
-                        openWeatherSettings = false
-                        settingsCategory = SettingsCategory.MENU
-                    }
-                    currentScreen == LauncherScreen.SETTINGS -> {
-                        openWeatherSettings = false
-                        currentScreen = LauncherScreen.HOME
-                    }
-                    currentScreen == LauncherScreen.DRAWER -> currentScreen = LauncherScreen.HOME
-                    else -> Unit
-                }
-            }
-        })
-
         setContent {
             val app = launcherApp
             val settings = app.settings
+            val hideStatusBar by settings.hideStatusBar.collectAsState()
+
+            LaunchedEffect(hideStatusBar, currentScreen) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (hideStatusBar && currentScreen == LauncherScreen.HOME) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
+            }
+
             QuickLauncherTheme(settings = settings) {
                 VegaLauncherRoot(
                     app = app,
                     screen = currentScreen,
                     settingsCategory = settingsCategory,
                     onSelectSettingsCategory = { settingsCategory = it },
+                    browsingAlphabet = browsingAlphabet,
+                    onBrowsingAlphabetChange = { browsingAlphabet = it },
                     openSearchOnDrawer = openSearchOnDrawer,
                     openWeatherSettings = openWeatherSettings,
                     isDefaultHome = isDefaultHome,
@@ -210,6 +212,7 @@ class MainActivity : ComponentActivity() {
                         openSearchOnDrawer = searchFocus
                         openWeatherSettings = weatherDialog
                         settingsCategory = if (weatherDialog) SettingsCategory.FEATURES else SettingsCategory.MENU
+                        if (target != LauncherScreen.HOME) browsingAlphabet = false
                         currentScreen = target
                     },
                     onRequestDefaultHome = {
@@ -252,6 +255,7 @@ class MainActivity : ComponentActivity() {
             openSearchOnDrawer = false
             openWeatherSettings = false
             settingsCategory = SettingsCategory.MENU
+            browsingAlphabet = false
             showSleepOverlay = false
             currentScreen = LauncherScreen.HOME
         }
@@ -308,6 +312,8 @@ private fun VegaLauncherRoot(
     screen: LauncherScreen,
     settingsCategory: SettingsCategory,
     onSelectSettingsCategory: (SettingsCategory) -> Unit,
+    browsingAlphabet: Boolean,
+    onBrowsingAlphabetChange: (Boolean) -> Unit,
     openSearchOnDrawer: Boolean,
     openWeatherSettings: Boolean,
     isDefaultHome: Boolean,
@@ -331,6 +337,7 @@ private fun VegaLauncherRoot(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    val onboardingDone by settings.onboardingDone.collectAsState()
     val allApps by app.appRepository.allApps.collectAsState()
     val visibleApps by app.appRepository.visibleApps.collectAsState()
     val favoriteApps by app.appRepository.favoriteApps.collectAsState()
@@ -344,8 +351,31 @@ private fun VegaLauncherRoot(
     val showMusic by settings.showMusicControls.collectAsState()
 
     val isDark = rememberIsDarkTheme(settings)
-
     var selectedAppForSheet by remember { mutableStateOf<AppEntry?>(null) }
+
+    // Proper Compose BackHandler stack for Predictive Back & gesture navigation
+    BackHandler(enabled = onboardingDone && selectedAppForSheet != null) {
+        selectedAppForSheet = null
+    }
+    BackHandler(enabled = onboardingDone && showSleepOverlay) {
+        onDismissSleepOverlay()
+    }
+    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.SETTINGS) {
+        if (settingsCategory != SettingsCategory.MENU) {
+            onSelectSettingsCategory(SettingsCategory.MENU)
+        } else {
+            onNavigate(LauncherScreen.HOME, false, false)
+        }
+    }
+    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.DRAWER) {
+        onNavigate(LauncherScreen.HOME, false, false)
+    }
+    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.HOME && browsingAlphabet) {
+        onBrowsingAlphabetChange(false)
+    }
+    BackHandler(enabled = onboardingDone && selectedAppForSheet == null && !showSleepOverlay && screen == LauncherScreen.HOME && !browsingAlphabet && isDefaultHome) {
+        // Stay on Home screen when set as default launcher
+    }
 
     DisposableEffect(lifecycleOwner, showCalendar, showMusic) {
         val observer = LifecycleEventObserver { _, event ->
@@ -388,6 +418,17 @@ private fun VegaLauncherRoot(
             }
             GestureActionType.NONE -> Unit
         }
+    }
+
+    if (!onboardingDone) {
+        OnboardingScreen(
+            settings = settings,
+            allApps = allApps,
+            isDefaultHome = isDefaultHome,
+            onRequestDefaultHome = onRequestDefaultHome,
+            onFinish = { settings.setOnboardingDone(true) }
+        )
+        return
     }
 
     val backdropColor = when {
@@ -446,6 +487,8 @@ private fun VegaLauncherRoot(
                     mediaHelper = app.mediaHelper,
                     widgetHelper = app.widgetHelper,
                     isDefaultHome = isDefaultHome,
+                    browsingAlphabet = browsingAlphabet,
+                    onBrowsingAlphabetChange = onBrowsingAlphabetChange,
                     onRequestDefaultHome = onRequestDefaultHome,
                     onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
                     onAppPopup = { entry -> selectedAppForSheet = entry },

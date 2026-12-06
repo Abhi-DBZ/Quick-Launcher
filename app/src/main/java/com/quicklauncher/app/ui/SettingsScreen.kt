@@ -168,6 +168,7 @@ fun SettingsScreen(
     val widgetPos by settings.widgetPosition.collectAsState()
     val stackWidgets by settings.stackWidgets.collectAsState()
     val showHomeWave by settings.showHomeAlphabetWave.collectAsState()
+    val hideStatusBar by settings.hideStatusBar.collectAsState()
     val widgets by settings.widgets.collectAsState()
     val gestures by settings.gestures.collectAsState()
 
@@ -564,6 +565,12 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
+                                SwitchSetting(
+                                    title = "Hide status bar",
+                                    subtitle = "Ultra-clean fullscreen look on Home",
+                                    checked = hideStatusBar,
+                                    onCheckedChange = settings::setHideStatusBar
+                                )
                             }
 
                             SettingsSection("Typography & Icons") {
@@ -722,6 +729,14 @@ fun SettingsScreen(
                                 )
                             }
                             SettingsSection("About") {
+                                SettingRow(
+                                    title = "Welcome guide",
+                                    subtitle = "Replay onboarding tour & quick setup",
+                                    onClick = {
+                                        settings.setOnboardingDone(false)
+                                        onBack()
+                                    }
+                                )
                                 SettingRow(
                                     title = "Vega Launcher",
                                     subtitle = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",

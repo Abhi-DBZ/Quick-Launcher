@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -44,8 +45,8 @@ import kotlin.math.roundToInt
 
 /**
  * Shared right-edge Alphabet Wave rail + thumb-tracking letter bubble.
- * When [minimalIdle] is true (used on the Home screen), idle letters render subtly
- * and bloom into the full spring-animated bell-curve wave on touch.
+ * Touching anywhere along the right strip maps directly to a letter, distorts neighboring
+ * letters along a spring-animated Gaussian bell curve, and surfaces a thumb-offset HUD badge.
  */
 @Composable
 fun BoxScope.AlphabetWave(
@@ -53,21 +54,21 @@ fun BoxScope.AlphabetWave(
     activeLetter: Char?,
     pointerY: Float,
     minimalIdle: Boolean = false,
-    onScrub: (Char, Float) -> Unit,
+    onScrub: (letter: Char, y: Float, isDrag: Boolean) -> Unit,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var railHeightPx by remember { mutableIntStateOf(1) }
     val density = LocalDensity.current
-    val waveSigmaPx = with(density) { 46.dp.toPx() }
-    val waveCutoffPx = with(density) { 128.dp.toPx() }
-    val maxBulgePx = with(density) { 54.dp.toPx() }
-    val bubbleSizePx = with(density) { 58.dp.toPx() }
-    val bubbleOffsetX = with(density) { 104.dp.toPx() }
+    val waveSigmaPx = with(density) { 44.dp.toPx() }
+    val waveCutoffPx = with(density) { 130.dp.toPx() }
+    val maxBulgePx = with(density) { 56.dp.toPx() }
+    val bubbleSizePx = with(density) { 62.dp.toPx() }
+    val bubbleOffsetX = with(density) { 112.dp.toPx() }
 
     val isScrubbing = pointerY >= 0f && activeLetter != null
     val railAlpha by animateFloatAsState(
-        targetValue = if (isScrubbing) 1f else if (minimalIdle) 0.42f else 0.72f,
+        targetValue = if (isScrubbing) 1f else if (minimalIdle) 0.44f else 0.75f,
         animationSpec = tween(durationMillis = 140),
         label = "wave_rail_alpha"
     )
@@ -76,19 +77,21 @@ fun BoxScope.AlphabetWave(
         modifier = modifier
             .align(Alignment.CenterEnd)
             .fillMaxHeight()
-            .width(36.dp)
+            .width(46.dp)
+            .padding(end = 4.dp)
             .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
             .pointerInput(letters, railHeightPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    fun pickAt(y: Float) {
+                    var moved = false
+                    fun pickAt(y: Float, isDrag: Boolean) {
                         val clampedY = y.coerceIn(0f, railHeightPx.toFloat())
                         val fraction = (clampedY / railHeightPx.toFloat()).coerceIn(0f, 0.9999f)
                         val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
-                        onScrub(letters[idx], clampedY)
+                        onScrub(letters[idx], clampedY, isDrag)
                     }
                     down.consume()
-                    pickAt(down.position.y)
+                    pickAt(down.position.y, isDrag = false)
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -96,13 +99,16 @@ fun BoxScope.AlphabetWave(
                             onRelease()
                             break
                         }
+                        if (abs(change.position.y - down.position.y) > 6f) {
+                            moved = true
+                        }
                         change.consume()
-                        pickAt(change.position.y)
+                        pickAt(change.position.y, isDrag = moved)
                     }
                 }
             },
         verticalArrangement = Arrangement.SpaceEvenly,
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.End
     ) {
         val step = railHeightPx.toFloat() / letters.size.coerceAtLeast(1)
         letters.forEachIndexed { index, letter ->
@@ -123,7 +129,7 @@ fun BoxScope.AlphabetWave(
             val smoothInfluence by animateFloatAsState(
                 targetValue = targetInfluence,
                 animationSpec = spring(
-                    dampingRatio = 0.72f,
+                    dampingRatio = 0.68f,
                     stiffness = Spring.StiffnessMedium
                 ),
                 label = "wave_letter_$letter"
@@ -134,30 +140,32 @@ fun BoxScope.AlphabetWave(
                 text = if (showLetterText) letter.toString() else "·",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 10.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
                 ),
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onBackground.copy(
-                        alpha = (railAlpha * (0.65f + smoothInfluence * 0.5f)).coerceIn(0.22f, 1f)
+                        alpha = (railAlpha * (0.65f + smoothInfluence * 0.5f)).coerceIn(0.24f, 1f)
                     )
                 },
-                modifier = Modifier.graphicsLayer {
-                    translationX = -maxBulgePx * smoothInfluence
-                    val s = 1f + smoothInfluence * 0.75f
-                    scaleX = s
-                    scaleY = s
-                }
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .graphicsLayer {
+                        translationX = -maxBulgePx * smoothInfluence
+                        val s = 1f + smoothInfluence * 0.95f
+                        scaleX = s
+                        scaleY = s
+                    }
             )
         }
     }
 
-    // Floating thumb-tracking letter badge at the peak of the wave
-    androidx.compose.animation.AnimatedVisibility(
+    // Floating thumb-offset letter badge so finger never hides selected letter
+    AnimatedVisibility(
         visible = isScrubbing,
-        enter = fadeIn(tween(80)) + scaleIn(
-            spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        enter = fadeIn(tween(75)) + scaleIn(
+            spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMedium),
             initialScale = 0.65f
         ),
         exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.65f),
@@ -173,14 +181,14 @@ fun BoxScope.AlphabetWave(
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primary,
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
-            modifier = Modifier.size(58.dp)
+            tonalElevation = 8.dp,
+            shadowElevation = 10.dp,
+            modifier = Modifier.size(62.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = activeLetter?.toString().orEmpty(),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onPrimary
                 )
             }

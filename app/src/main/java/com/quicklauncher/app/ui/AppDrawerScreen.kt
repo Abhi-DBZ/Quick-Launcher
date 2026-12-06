@@ -286,18 +286,33 @@ fun AppDrawerScreen(
                         val showSectionHeader = query.isBlank() && bucket != prevBucket
 
                         if (showSectionHeader) {
+                            val isActiveHeader = activeLetter == bucket
+                            val headerScale by animateFloatAsState(
+                                targetValue = if (isActiveHeader) 1.18f else 1f,
+                                animationSpec = tween(110),
+                                label = "drawer_header_scale_$bucket"
+                            )
                             Text(
                                 text = bucket.toString(),
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
+                                    fontWeight = if (isActiveHeader) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontSize = 14.sp
                                 ),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(
-                                    start = 6.dp,
-                                    top = if (index == 0) 2.dp else 12.dp,
-                                    bottom = 2.dp
-                                )
+                                color = if (isActiveHeader) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                },
+                                modifier = Modifier
+                                    .padding(
+                                        start = 6.dp,
+                                        top = if (index == 0) 2.dp else 12.dp,
+                                        bottom = 2.dp
+                                    )
+                                    .graphicsLayer {
+                                        scaleX = headerScale
+                                        scaleY = headerScale
+                                    }
                             )
                         }
 
@@ -305,6 +320,7 @@ fun AppDrawerScreen(
                         DrawerAppRow(
                             app = app,
                             unreadCount = unread,
+                            isHighlighted = activeLetter == bucket,
                             showIcon = showIcons,
                             iconLoader = iconLoader,
                             iconPackPackage = iconPackPackage,
@@ -326,7 +342,7 @@ fun AppDrawerScreen(
                     activeLetter = activeLetter,
                     pointerY = pointerY,
                     minimalIdle = false,
-                    onScrub = { letter, y ->
+                    onScrub = { letter, y, isDrag ->
                         pointerY = y
                         if (letter != activeLetter) {
                             activeLetter = letter
@@ -338,7 +354,11 @@ fun AppDrawerScreen(
                             view.performHapticFeedback(tick)
                             val targetIdx = sectionIndices[letter] ?: 0
                             coroutineScope.launch {
-                                listState.scrollToItem(targetIdx)
+                                if (isDrag) {
+                                    listState.scrollToItem(targetIdx)
+                                } else {
+                                    listState.animateScrollToItem(targetIdx)
+                                }
                             }
                         }
                     },
@@ -346,7 +366,7 @@ fun AppDrawerScreen(
                         activeLetter = null
                         pointerY = -1f
                     },
-                    modifier = Modifier.padding(end = 4.dp, top = 8.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
                 )
             }
         }
@@ -447,6 +467,7 @@ fun AppDrawerScreen(
 private fun DrawerAppRow(
     app: AppEntry,
     unreadCount: Int,
+    isHighlighted: Boolean,
     showIcon: Boolean,
     iconLoader: IconLoader,
     iconPackPackage: String,
@@ -457,8 +478,12 @@ private fun DrawerAppRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = tween(durationMillis = 90),
+        targetValue = when {
+            pressed -> 0.965f
+            isHighlighted -> 1.03f
+            else -> 1f
+        },
+        animationSpec = tween(durationMillis = 100),
         label = "drawer_row_press"
     )
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.0
+- Added a 4-page interactive **Onboarding Guide** on first install (Welcome, Favorite Apps Picker, Gesture Guide, and Quick Permissions Setup — also replayable from Settings)
+- Fixed **Back gesture** navigation from App Drawer, Home Alphabet Browse, Pop-up Cards, and Settings sub-screens using Compose `BackHandler`
+- Enhanced **Alphabet Wave** scroller with wider touch target, stronger bell-curve magnification, tap smooth-scroll vs drag instant-scroll, and active section row highlights
+- Added **Hide status bar** toggle under Settings → Look
+
 ## v0.4.1
 - Cached CI debug keystore fallback so consecutive unsigned builds keep a consistent certificate when repository signing secrets are not set
 - Cleaned up internal naming and release documentation
