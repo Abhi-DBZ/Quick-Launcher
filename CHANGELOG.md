@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0
+- Restored full `NotificationListenerService` and `AccessibilityService` support for unread notification badges, inline Niagara-style home notification previews, now-playing music controls, and real double-tap screen lock
+- Added Niagara-style **wave A–Z scroller** with thumb-tracking floating letter pill and haptic ticks in the App Drawer
+- Added tactile press-scale animations, interactive home drag physics, smooth category transitions, and weather condition icons
+- Redesigned **Settings** into a compact categorized menu (`Features`, `Look`, `Home & Apps`, `Gestures`, `Permissions`, `Backup & About`)
+- Added independent **Icons vs Text-only** toggles for Home screen and App Drawer (in Look settings and directly in the App Drawer header)
+- Added inline **calculator & unit converter** right in the drawer search bar
+
 ## v0.2.0
 - Fix Google Play Protect sideload block by removing restricted `BIND_ACCESSIBILITY_SERVICE` and `BIND_NOTIFICATION_LISTENER_SERVICE` declarations from the direct-install APK
 - Replace double-tap Accessibility lock prompt with a permission-free pure black Sleep screen overlay (double-tap to wake)

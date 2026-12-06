@@ -11,18 +11,23 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,8 +52,10 @@ import com.quicklauncher.app.ui.AppActionSheet
 import com.quicklauncher.app.ui.AppDrawerScreen
 import com.quicklauncher.app.ui.HomeScreen
 import com.quicklauncher.app.ui.QuickLauncherTheme
+import com.quicklauncher.app.ui.SettingsCategory
 import com.quicklauncher.app.ui.SettingsScreen
 import com.quicklauncher.app.ui.rememberIsDarkTheme
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 private enum class LauncherScreen {
@@ -59,8 +66,10 @@ private enum class LauncherScreen {
 
 class MainActivity : ComponentActivity() {
     private var currentScreen by mutableStateOf(LauncherScreen.HOME)
+    private var settingsCategory by mutableStateOf(SettingsCategory.MENU)
     private var openSearchOnDrawer by mutableStateOf(false)
     private var openWeatherSettings by mutableStateOf(false)
+    private var showAccessibilityPrompt by mutableStateOf(false)
     private var showSleepOverlay by mutableStateOf(false)
     private var isDefaultHome by mutableStateOf(false)
     private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -75,8 +84,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            // Refresh weather after permission grant
-            kotlinx.coroutines.MainScope().launch {
+            MainScope().launch {
                 launcherApp.weatherRepository.refreshNow()
             }
         }
@@ -85,7 +93,7 @@ class MainActivity : ComponentActivity() {
     private val calendarPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        kotlinx.coroutines.MainScope().launch {
+        MainScope().launch {
             launcherApp.calendarRepository.refresh(granted && launcherApp.settings.showCalendarEvent.value)
         }
     }
@@ -166,13 +174,18 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                when (currentScreen) {
-                    LauncherScreen.SETTINGS -> {
+                when {
+                    showSleepOverlay -> showSleepOverlay = false
+                    currentScreen == LauncherScreen.SETTINGS && settingsCategory != SettingsCategory.MENU -> {
+                        openWeatherSettings = false
+                        settingsCategory = SettingsCategory.MENU
+                    }
+                    currentScreen == LauncherScreen.SETTINGS -> {
                         openWeatherSettings = false
                         currentScreen = LauncherScreen.HOME
                     }
-                    LauncherScreen.DRAWER -> currentScreen = LauncherScreen.HOME
-                    LauncherScreen.HOME -> Unit // Pressing back on home stays on home
+                    currentScreen == LauncherScreen.DRAWER -> currentScreen = LauncherScreen.HOME
+                    else -> Unit
                 }
             }
         })
@@ -184,14 +197,19 @@ class MainActivity : ComponentActivity() {
                 VegaLauncherRoot(
                     app = app,
                     screen = currentScreen,
+                    settingsCategory = settingsCategory,
+                    onSelectSettingsCategory = { settingsCategory = it },
                     openSearchOnDrawer = openSearchOnDrawer,
                     openWeatherSettings = openWeatherSettings,
                     isDefaultHome = isDefaultHome,
+                    showAccessibilityPrompt = showAccessibilityPrompt,
+                    onDismissAccessibilityPrompt = { showAccessibilityPrompt = false },
                     showSleepOverlay = showSleepOverlay,
                     onDismissSleepOverlay = { showSleepOverlay = false },
                     onNavigate = { target, searchFocus, weatherDialog ->
                         openSearchOnDrawer = searchFocus
                         openWeatherSettings = weatherDialog
+                        settingsCategory = if (weatherDialog) SettingsCategory.FEATURES else SettingsCategory.MENU
                         currentScreen = target
                     },
                     onRequestDefaultHome = {
@@ -214,6 +232,9 @@ class MainActivity : ComponentActivity() {
                     onImportBackup = {
                         importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                     },
+                    onNeedAccessibilityForLock = {
+                        showAccessibilityPrompt = true
+                    },
                     onSleepScreen = {
                         showSleepOverlay = true
                     },
@@ -230,6 +251,8 @@ class MainActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             openSearchOnDrawer = false
             openWeatherSettings = false
+            settingsCategory = SettingsCategory.MENU
+            showSleepOverlay = false
             currentScreen = LauncherScreen.HOME
         }
     }
@@ -283,9 +306,13 @@ class MainActivity : ComponentActivity() {
 private fun VegaLauncherRoot(
     app: QuickLauncherApp,
     screen: LauncherScreen,
+    settingsCategory: SettingsCategory,
+    onSelectSettingsCategory: (SettingsCategory) -> Unit,
     openSearchOnDrawer: Boolean,
     openWeatherSettings: Boolean,
     isDefaultHome: Boolean,
+    showAccessibilityPrompt: Boolean,
+    onDismissAccessibilityPrompt: () -> Unit,
     showSleepOverlay: Boolean,
     onDismissSleepOverlay: () -> Unit,
     onNavigate: (LauncherScreen, Boolean, Boolean) -> Unit,
@@ -296,6 +323,7 @@ private fun VegaLauncherRoot(
     onRemoveWidget: (Int) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onNeedAccessibilityForLock: () -> Unit,
     onSleepScreen: () -> Unit,
     onRefreshDefaultStatus: () -> Unit
 ) {
@@ -348,9 +376,10 @@ private fun VegaLauncherRoot(
             GestureActionType.NOTIFICATIONS -> SystemActions.expandNotifications(app)
             GestureActionType.LOCK_SCREEN -> {
                 if (!SystemActions.lockScreen()) {
-                    onSleepScreen()
+                    onNeedAccessibilityForLock()
                 }
             }
+            GestureActionType.BLACKOUT_SLEEP -> onSleepScreen()
             GestureActionType.LAUNCH_APP -> {
                 val target = app.appRepository.findByComponentKey(binding.appKey)
                 if (target != null) {
@@ -382,14 +411,26 @@ private fun VegaLauncherRoot(
         AnimatedContent(
             targetState = screen,
             transitionSpec = {
-                if (targetState == LauncherScreen.DRAWER && initialState == LauncherScreen.HOME) {
-                    (slideInVertically(tween(150)) { it / 6 } + fadeIn(tween(150))) togetherWith
-                        fadeOut(tween(120))
-                } else if (targetState == LauncherScreen.HOME && initialState == LauncherScreen.DRAWER) {
-                    fadeIn(tween(140)) togetherWith
-                        (slideOutVertically(tween(150)) { it / 6 } + fadeOut(tween(140)))
-                } else {
-                    fadeIn(tween(140)) togetherWith fadeOut(tween(120))
+                when {
+                    targetState == LauncherScreen.DRAWER && initialState == LauncherScreen.HOME -> {
+                        (slideInVertically(tween(170, easing = FastOutSlowInEasing)) { it / 5 } +
+                            fadeIn(tween(160))) togetherWith fadeOut(tween(120))
+                    }
+                    targetState == LauncherScreen.HOME && initialState == LauncherScreen.DRAWER -> {
+                        fadeIn(tween(150)) togetherWith
+                            (slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 5 } +
+                                fadeOut(tween(140)))
+                    }
+                    targetState == LauncherScreen.SETTINGS -> {
+                        (slideInHorizontally(tween(170, easing = FastOutSlowInEasing)) { it / 5 } +
+                            fadeIn(tween(160))) togetherWith fadeOut(tween(110))
+                    }
+                    initialState == LauncherScreen.SETTINGS -> {
+                        fadeIn(tween(150)) togetherWith
+                            (slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { it / 5 } +
+                                fadeOut(tween(130)))
+                    }
+                    else -> fadeIn(tween(140)) togetherWith fadeOut(tween(120))
                 }
             },
             label = "screen_transition"
@@ -433,6 +474,8 @@ private fun VegaLauncherRoot(
 
                 LauncherScreen.SETTINGS -> SettingsScreen(
                     settings = settings,
+                    category = settingsCategory,
+                    onSelectCategory = onSelectSettingsCategory,
                     allApps = allApps,
                     favoriteApps = favoriteApps,
                     iconLoader = app.iconLoader,
@@ -472,6 +515,34 @@ private fun VegaLauncherRoot(
             },
             onAppInfo = { app.appRepository.openAppInfo(entry) },
             onUninstall = { app.appRepository.uninstallApp(entry) }
+        )
+    }
+
+    if (showAccessibilityPrompt) {
+        AlertDialog(
+            onDismissRequest = onDismissAccessibilityPrompt,
+            title = { Text("Enable double-tap to lock") },
+            text = {
+                Text(
+                    "Android uses an optional Accessibility Service to lock the screen without pressing the power button. Vega Launcher never reads screen content or collects data."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDismissAccessibilityPrompt()
+                    SystemActions.openAccessibilitySettings(app)
+                }) {
+                    Text("Open settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    onDismissAccessibilityPrompt()
+                    onSleepScreen()
+                }) {
+                    Text("Use blackout")
+                }
+            }
         )
     }
 
