@@ -34,7 +34,9 @@ class SettingsStore(context: Context) {
     private val _hiddenApps = MutableStateFlow(readStringSet(KEY_HIDDEN_APPS))
     private val _renamedApps = MutableStateFlow(readStringMap(KEY_RENAMED_APPS))
 
-    private val _showIcons = MutableStateFlow(prefs.getBoolean(KEY_SHOW_ICONS, false))
+    private val legacyShowIcons = prefs.getBoolean(KEY_SHOW_ICONS, false)
+    private val _showHomeIcons = MutableStateFlow(prefs.getBoolean(KEY_SHOW_HOME_ICONS, legacyShowIcons))
+    private val _showDrawerIcons = MutableStateFlow(prefs.getBoolean(KEY_SHOW_DRAWER_ICONS, legacyShowIcons))
     private val _iconPackPackage = MutableStateFlow(prefs.getString(KEY_ICON_PACK, "") ?: "")
     private val _autoKeyboardDrawer = MutableStateFlow(prefs.getBoolean(KEY_AUTO_KEYBOARD, false))
 
@@ -72,7 +74,8 @@ class SettingsStore(context: Context) {
     val favorites: StateFlow<List<String>> = _favorites
     val hiddenApps: StateFlow<Set<String>> = _hiddenApps
     val renamedApps: StateFlow<Map<String, String>> = _renamedApps
-    val showIcons: StateFlow<Boolean> = _showIcons
+    val showHomeIcons: StateFlow<Boolean> = _showHomeIcons
+    val showDrawerIcons: StateFlow<Boolean> = _showDrawerIcons
     val iconPackPackage: StateFlow<String> = _iconPackPackage
     val autoKeyboardDrawer: StateFlow<Boolean> = _autoKeyboardDrawer
     val showWeather: StateFlow<Boolean> = _showWeather
@@ -208,9 +211,14 @@ class SettingsStore(context: Context) {
         writeStringMap(KEY_RENAMED_APPS, next)
     }
 
-    fun setShowIcons(show: Boolean) {
-        _showIcons.value = show
-        prefs.edit().putBoolean(KEY_SHOW_ICONS, show).apply()
+    fun setShowHomeIcons(show: Boolean) {
+        _showHomeIcons.value = show
+        prefs.edit().putBoolean(KEY_SHOW_HOME_ICONS, show).apply()
+    }
+
+    fun setShowDrawerIcons(show: Boolean) {
+        _showDrawerIcons.value = show
+        prefs.edit().putBoolean(KEY_SHOW_DRAWER_ICONS, show).apply()
     }
 
     fun setIconPackPackage(pkg: String) {
@@ -337,7 +345,8 @@ class SettingsStore(context: Context) {
         favorites = _favorites.value,
         hiddenApps = _hiddenApps.value,
         renamedApps = _renamedApps.value,
-        showIcons = _showIcons.value,
+        showHomeIcons = _showHomeIcons.value,
+        showDrawerIcons = _showDrawerIcons.value,
         iconPackPackage = _iconPackPackage.value,
         autoKeyboardDrawer = _autoKeyboardDrawer.value,
         showWeather = _showWeather.value,
@@ -380,7 +389,8 @@ class SettingsStore(context: Context) {
         writeStringSet(KEY_HIDDEN_APPS, parsed.hiddenApps)
         _renamedApps.value = parsed.renamedApps
         writeStringMap(KEY_RENAMED_APPS, parsed.renamedApps)
-        setShowIcons(parsed.showIcons)
+        setShowHomeIcons(parsed.showHomeIcons)
+        setShowDrawerIcons(parsed.showDrawerIcons)
         setIconPackPackage(parsed.iconPackPackage)
         setAutoKeyboardDrawer(parsed.autoKeyboardDrawer)
         setShowWeather(parsed.showWeather)
@@ -506,6 +516,8 @@ class SettingsStore(context: Context) {
         private const val KEY_HIDDEN_APPS = "hidden_apps"
         private const val KEY_RENAMED_APPS = "renamed_apps"
         private const val KEY_SHOW_ICONS = "show_icons"
+        private const val KEY_SHOW_HOME_ICONS = "show_home_icons"
+        private const val KEY_SHOW_DRAWER_ICONS = "show_drawer_icons"
         private const val KEY_ICON_PACK = "icon_pack"
         private const val KEY_AUTO_KEYBOARD = "auto_keyboard_drawer"
         private const val KEY_SHOW_WEATHER = "show_weather"
@@ -551,7 +563,8 @@ data class SettingsSnapshot(
     val favorites: List<String>,
     val hiddenApps: Set<String>,
     val renamedApps: Map<String, String>,
-    val showIcons: Boolean,
+    val showHomeIcons: Boolean,
+    val showDrawerIcons: Boolean,
     val iconPackPackage: String,
     val autoKeyboardDrawer: Boolean,
     val showWeather: Boolean,
@@ -586,7 +599,8 @@ fun exportSettingsToJson(
     favorites: List<String>,
     hiddenApps: Set<String>,
     renamedApps: Map<String, String>,
-    showIcons: Boolean,
+    showHomeIcons: Boolean,
+    showDrawerIcons: Boolean,
     iconPackPackage: String,
     autoKeyboardDrawer: Boolean,
     showWeather: Boolean,
@@ -605,7 +619,7 @@ fun exportSettingsToJson(
     gestures: Map<GestureTrigger, GestureBinding>
 ): String {
     val root = JSONObject()
-    root.put("backupVersion", 1)
+    root.put("backupVersion", 2)
     root.put("themeMode", themeMode.code)
     root.put("dynamicColor", dynamicColor)
     root.put("seedColor", seedColor)
@@ -621,7 +635,8 @@ fun exportSettingsToJson(
     root.put("favorites", JSONArray(favorites))
     root.put("hiddenApps", JSONArray(hiddenApps.toList()))
     root.put("renamedApps", JSONObject(renamedApps))
-    root.put("showIcons", showIcons)
+    root.put("showHomeIcons", showHomeIcons)
+    root.put("showDrawerIcons", showDrawerIcons)
     root.put("iconPackPackage", iconPackPackage)
     root.put("autoKeyboardDrawer", autoKeyboardDrawer)
     root.put("showWeather", showWeather)
@@ -673,6 +688,8 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         }
     }
 
+    val legacyIcons = root.optBoolean("showIcons", false)
+
     SettingsSnapshot(
         themeMode = ThemeMode.fromCode(root.optInt("themeMode", 0)),
         dynamicColor = root.optBoolean("dynamicColor", true),
@@ -689,7 +706,8 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         favorites = favorites,
         hiddenApps = hiddenApps,
         renamedApps = renamedApps,
-        showIcons = root.optBoolean("showIcons", false),
+        showHomeIcons = if (root.has("showHomeIcons")) root.optBoolean("showHomeIcons", false) else legacyIcons,
+        showDrawerIcons = if (root.has("showDrawerIcons")) root.optBoolean("showDrawerIcons", false) else legacyIcons,
         iconPackPackage = root.optString("iconPackPackage", ""),
         autoKeyboardDrawer = root.optBoolean("autoKeyboardDrawer", false),
         showWeather = root.optBoolean("showWeather", true),

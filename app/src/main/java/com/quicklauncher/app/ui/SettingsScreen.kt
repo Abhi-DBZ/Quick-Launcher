@@ -1,5 +1,12 @@
 package com.quicklauncher.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,13 +33,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -58,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +81,7 @@ import com.quicklauncher.app.BuildConfig
 import com.quicklauncher.app.core.CalendarRepository
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.IconPackInfo
+import com.quicklauncher.app.core.SystemActions
 import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.AppFontFamily
@@ -79,6 +95,7 @@ import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.TextSizeScale
 import com.quicklauncher.app.data.ThemeMode
 import com.quicklauncher.app.data.WidgetPosition
+import com.quicklauncher.app.service.LauncherAccessibilityService
 import com.quicklauncher.app.service.NotificationStore
 import com.quicklauncher.app.widget.AppWidgetHelper
 import kotlinx.coroutines.Dispatchers
@@ -86,9 +103,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+enum class SettingsCategory(val title: String) {
+    MENU("Settings"),
+    FEATURES("Features"),
+    LOOK("Look"),
+    HOME_APPS("Home & Apps"),
+    GESTURES("Gestures"),
+    PERMISSIONS("Permissions"),
+    BACKUP("Backup & About")
+}
+
 @Composable
 fun SettingsScreen(
     settings: SettingsStore,
+    category: SettingsCategory,
+    onSelectCategory: (SettingsCategory) -> Unit,
     allApps: List<AppEntry>,
     favoriteApps: List<AppEntry>,
     iconLoader: IconLoader,
@@ -122,7 +151,8 @@ fun SettingsScreen(
     val clockFormatMode by settings.clockFormatMode.collectAsState()
     val maxFavorites by settings.maxFavorites.collectAsState()
     val hiddenApps by settings.hiddenApps.collectAsState()
-    val showIcons by settings.showIcons.collectAsState()
+    val showHomeIcons by settings.showHomeIcons.collectAsState()
+    val showDrawerIcons by settings.showDrawerIcons.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val autoKeyboard by settings.autoKeyboardDrawer.collectAsState()
     val showWeather by settings.showWeather.collectAsState()
@@ -148,6 +178,8 @@ fun SettingsScreen(
     var pickingAppForGesture by remember { mutableStateOf<GestureTrigger?>(null) }
 
     val notifAccessGranted = NotificationStore.isAccessGranted(context)
+    val accessibilityEnabled = LauncherAccessibilityService.isEnabled(context)
+    val calendarGranted = calendarRepository.hasPermission()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -159,379 +191,533 @@ fun SettingsScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            // Top Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
+                IconButton(onClick = {
+                    if (category != SettingsCategory.MENU) {
+                        onSelectCategory(SettingsCategory.MENU)
+                    } else {
+                        onBack()
+                    }
+                }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Text(
-                    text = "Vega Launcher Settings",
+                    text = category.title,
                     style = MaterialTheme.typography.titleLarge
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Default Launcher
-                SettingsSection("Home") {
-                    SettingRow(
-                        title = "Default home app",
-                        subtitle = if (isDefaultHome) "Vega Launcher is your default home" else "Tap to set as default home",
-                        onClick = onRequestDefaultHome
-                    )
-                    SettingRow(
-                        title = "Reorder favorites",
-                        subtitle = "${favoriteApps.size} pinned (showing up to $maxFavorites)",
-                        onClick = { showReorderFavorites = true }
-                    )
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text(
-                            text = "Favorites shown on home: $maxFavorites",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Slider(
-                            value = maxFavorites.toFloat(),
-                            onValueChange = { settings.setMaxFavorites(it.roundToInt()) },
-                            valueRange = 1f..12f,
-                            steps = 10
-                        )
+            AnimatedContent(
+                targetState = category,
+                transitionSpec = {
+                    if (targetState != SettingsCategory.MENU && initialState == SettingsCategory.MENU) {
+                        (slideInHorizontally(tween(160)) { it / 5 } + fadeIn(tween(150))) togetherWith
+                            fadeOut(tween(100))
+                    } else if (targetState == SettingsCategory.MENU && initialState != SettingsCategory.MENU) {
+                        fadeIn(tween(150)) togetherWith
+                            (slideOutHorizontally(tween(150)) { it / 5 } + fadeOut(tween(130)))
+                    } else {
+                        fadeIn(tween(140)) togetherWith fadeOut(tween(120))
                     }
-                }
+                },
+                label = "settings_category_nav"
+            ) { activeCat ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    when (activeCat) {
+                        SettingsCategory.MENU -> {
+                            if (!isDefaultHome) {
+                                Surface(
+                                    onClick = onRequestDefaultHome,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = "Set Vega Launcher as default home",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = "Tap to switch your home screen",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                            }
 
-                // Appearance
-                SettingsSection("Appearance") {
-                    ChipRowSetting(
-                        title = "Theme",
-                        options = ThemeMode.entries,
-                        selected = themeMode,
-                        labelOf = { it.label },
-                        onSelect = settings::setThemeMode
-                    )
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                        SwitchSetting(
-                            title = "Material You dynamic color",
-                            subtitle = "Match colors from your wallpaper",
-                            checked = dynamicColor,
-                            onCheckedChange = settings::setDynamicColor
-                        )
-                    }
-                    if (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Text("Accent color", style = MaterialTheme.typography.bodyLarge)
-                            Spacer(Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                PRESET_COLORS.forEach { (name, argb) ->
-                                    val isSelected = seedColor == argb && !dynamicColor
-                                    Box(
+                                Column {
+                                    CategoryMenuRow(
+                                        icon = Icons.Rounded.AutoAwesome,
+                                        title = "Features",
+                                        subtitle = "Clock, weather, calendar, music, notifications, widgets",
+                                        onClick = { onSelectCategory(SettingsCategory.FEATURES) }
+                                    )
+                                    CategoryMenuRow(
+                                        icon = Icons.Rounded.Palette,
+                                        title = "Look",
+                                        subtitle = "${themeMode.label} · ${fontFamily.label} · ${textSize.label}",
+                                        onClick = { onSelectCategory(SettingsCategory.LOOK) }
+                                    )
+                                    CategoryMenuRow(
+                                        icon = Icons.Rounded.Home,
+                                        title = "Home & Apps",
+                                        subtitle = "${favoriteApps.size} favorites · ${hiddenApps.size} hidden",
+                                        onClick = { onSelectCategory(SettingsCategory.HOME_APPS) }
+                                    )
+                                    CategoryMenuRow(
+                                        icon = Icons.Rounded.TouchApp,
+                                        title = "Gestures",
+                                        subtitle = "Swipes, double tap lock, long press",
+                                        onClick = { onSelectCategory(SettingsCategory.GESTURES) }
+                                    )
+                                    CategoryMenuRow(
+                                        icon = Icons.Rounded.VerifiedUser,
+                                        title = "Permissions",
+                                        subtitle = buildString {
+                                            append(if (notifAccessGranted) "Notifications on" else "Notifications off")
+                                            append(" · ")
+                                            append(if (accessibilityEnabled) "Lock on" else "Lock off")
+                                        },
+                                        onClick = { onSelectCategory(SettingsCategory.PERMISSIONS) }
+                                    )
+                                    CategoryMenuRow(
+                                        icon = Icons.Rounded.SaveAlt,
+                                        title = "Backup & About",
+                                        subtitle = "Export/restore JSON · v${BuildConfig.VERSION_NAME}",
+                                        showDivider = false,
+                                        onClick = { onSelectCategory(SettingsCategory.BACKUP) }
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsCategory.FEATURES -> {
+                            SettingsSection("Clock") {
+                                ChipRowSetting(
+                                    title = "Clock style",
+                                    options = ClockStyle.entries,
+                                    selected = clockStyle,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setClockStyle
+                                )
+                                val formats = listOf(
+                                    SettingsStore.CLOCK_FORMAT_SYSTEM to "System",
+                                    SettingsStore.CLOCK_FORMAT_12H to "12h",
+                                    SettingsStore.CLOCK_FORMAT_24H to "24h"
+                                )
+                                ChipRowSetting(
+                                    title = "Time format",
+                                    options = formats,
+                                    selected = formats.first { it.first == clockFormatMode },
+                                    labelOf = { it.second },
+                                    onSelect = { settings.setClockFormatMode(it.first) }
+                                )
+                            }
+
+                            SettingsSection("Weather (Open-Meteo)") {
+                                SwitchSetting(
+                                    title = "Show weather line",
+                                    subtitle = "Updates every ${weatherInterval}m in background",
+                                    checked = showWeather,
+                                    onCheckedChange = {
+                                        settings.setShowWeather(it)
+                                        weatherRepository.schedulePeriodicUpdates()
+                                        if (it) scope.launch { weatherRepository.refreshNow() }
+                                    }
+                                )
+                                if (showWeather) {
+                                    SettingRow(
+                                        title = "City",
+                                        subtitle = weatherCity.ifBlank { "Tap to search city" },
+                                        onClick = { showCitySearchDialog = true }
+                                    )
+                                    SwitchSetting(
+                                        title = "Use device location",
+                                        subtitle = "Optional coarse GPS for local weather",
+                                        checked = weatherUseGps,
+                                        onCheckedChange = { enabled ->
+                                            settings.setWeatherUseGps(enabled)
+                                            if (enabled) onRequestLocationPermission()
+                                            scope.launch { weatherRepository.refreshNow() }
+                                        }
+                                    )
+                                    SwitchSetting(
+                                        title = "Fahrenheit (°F)",
+                                        subtitle = if (weatherFahrenheit) "Showing °F" else "Showing °C",
+                                        checked = weatherFahrenheit,
+                                        onCheckedChange = settings::setWeatherUseFahrenheit
+                                    )
+                                    ChipRowSetting(
+                                        title = "Refresh interval",
+                                        options = listOf(30, 60),
+                                        selected = weatherInterval,
+                                        labelOf = { "${it}m" },
+                                        onSelect = {
+                                            settings.setWeatherRefreshMinutes(it)
+                                            weatherRepository.schedulePeriodicUpdates()
+                                        }
+                                    )
+                                }
+                            }
+
+                            SettingsSection("Calendar & Music") {
+                                SwitchSetting(
+                                    title = "Next calendar event",
+                                    subtitle = if (calendarGranted) "Shows upcoming event under clock" else "Requests calendar read permission",
+                                    checked = showCalendar,
+                                    onCheckedChange = { enabled ->
+                                        settings.setShowCalendarEvent(enabled)
+                                        if (enabled && !calendarRepository.hasPermission()) {
+                                            onRequestCalendarPermission()
+                                        } else {
+                                            scope.launch { calendarRepository.refresh(enabled) }
+                                        }
+                                    }
+                                )
+                                SwitchSetting(
+                                    title = "Music controls (now playing)",
+                                    subtitle = if (notifAccessGranted) "Shows playback controls when audio plays" else "Requires Notification Access in Permissions",
+                                    checked = showMusic,
+                                    onCheckedChange = { enabled ->
+                                        settings.setShowMusicControls(enabled)
+                                        if (enabled && !notifAccessGranted) {
+                                            SystemActions.openNotificationListenerSettings(context)
+                                        }
+                                    }
+                                )
+                            }
+
+                            SettingsSection("Notifications") {
+                                if (!notifAccessGranted) {
+                                    SettingRow(
+                                        title = "Enable Notification Access",
+                                        subtitle = "Needed locally on-device for unread dots & home previews",
+                                        onClick = { SystemActions.openNotificationListenerSettings(context) }
+                                    )
+                                }
+                                SwitchSetting(
+                                    title = "Unread dots beside apps",
+                                    subtitle = "Shows a subtle dot next to apps with notifications",
+                                    checked = showBadges,
+                                    onCheckedChange = settings::setShowNotificationBadges
+                                )
+                                SwitchSetting(
+                                    title = "Home notification previews",
+                                    subtitle = "Shows latest unread message inline on home",
+                                    checked = showNotifPreview,
+                                    onCheckedChange = settings::setShowNotificationPreview
+                                )
+                                if (showNotifPreview) {
+                                    SettingRow(
+                                        title = "Selected preview apps",
+                                        subtitle = if (notifPreviewApps.isEmpty()) "All favorite apps" else "${notifPreviewApps.size} selected",
+                                        onClick = { showNotifAppsDialog = true }
+                                    )
+                                }
+                            }
+
+                            SettingsSection("Home Widgets") {
+                                SettingRow(
+                                    title = "Add Android widget",
+                                    subtitle = "Pin a system or app widget to home",
+                                    onClick = onAddWidget
+                                )
+                                ChipRowSetting(
+                                    title = "Placement",
+                                    options = WidgetPosition.entries,
+                                    selected = widgetPos,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setWidgetPosition
+                                )
+                                widgets.forEach { w ->
+                                    val label = widgetHelper.getAppWidgetInfo(w.appWidgetId)
+                                        ?.loadLabel(context.packageManager)
+                                        ?: "Widget #${w.appWidgetId}"
+                                    Row(
                                         modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(argb))
-                                            .border(
-                                                width = if (isSelected) 2.5.dp else 1.dp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
-                                                shape = CircleShape
-                                            )
-                                            .clickable { settings.setSeedColor(argb) },
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                Icons.Rounded.Check,
-                                                contentDescription = name,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${w.heightDp} dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        IconButton(onClick = { settings.resizeWidget(w.appWidgetId, w.heightDp - 20) }) {
+                                            Icon(Icons.Rounded.Remove, contentDescription = "Shorter")
+                                        }
+                                        IconButton(onClick = { settings.resizeWidget(w.appWidgetId, w.heightDp + 20) }) {
+                                            Icon(Icons.Rounded.Add, contentDescription = "Taller")
+                                        }
+                                        IconButton(onClick = { onRemoveWidget(w.appWidgetId) }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove widget")
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    SwitchSetting(
-                        title = "Pure black dark mode",
-                        subtitle = "AMOLED black surfaces when dark mode is active",
-                        checked = pureBlack,
-                        onCheckedChange = settings::setPureBlack
-                    )
-                    SwitchSetting(
-                        title = "Show system wallpaper",
-                        subtitle = "Use your wallpaper behind the home screen",
-                        checked = showWallpaper,
-                        onCheckedChange = settings::setShowWallpaper
-                    )
-                    if (showWallpaper) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(
-                                text = "Wallpaper tint opacity: ${(scrimAlpha * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Slider(
-                                value = scrimAlpha,
-                                onValueChange = settings::setWallpaperScrimAlpha,
-                                valueRange = 0f..0.85f
-                            )
-                        }
-                    }
-                    ChipRowSetting(
-                        title = "Font",
-                        options = AppFontFamily.entries,
-                        selected = fontFamily,
-                        labelOf = { it.label },
-                        onSelect = settings::setFontFamily
-                    )
-                    ChipRowSetting(
-                        title = "Text size",
-                        options = TextSizeScale.entries,
-                        selected = textSize,
-                        labelOf = { it.label },
-                        onSelect = settings::setTextSize
-                    )
-                    ChipRowSetting(
-                        title = "Home alignment",
-                        options = HomeTextAlign.entries,
-                        selected = textAlign,
-                        labelOf = { it.label },
-                        onSelect = settings::setTextAlign
-                    )
-                    ChipRowSetting(
-                        title = "Clock style",
-                        options = ClockStyle.entries,
-                        selected = clockStyle,
-                        labelOf = { it.label },
-                        onSelect = settings::setClockStyle
-                    )
-                    ChipRowSetting(
-                        title = "Time format",
-                        options = listOf(
-                            SettingsStore.CLOCK_FORMAT_SYSTEM to "System",
-                            SettingsStore.CLOCK_FORMAT_12H to "12h",
-                            SettingsStore.CLOCK_FORMAT_24H to "24h"
-                        ),
-                        selected = listOf(
-                            SettingsStore.CLOCK_FORMAT_SYSTEM to "System",
-                            SettingsStore.CLOCK_FORMAT_12H to "12h",
-                            SettingsStore.CLOCK_FORMAT_24H to "24h"
-                        ).first { it.first == clockFormatMode },
-                        labelOf = { it.second },
-                        onSelect = { settings.setClockFormatMode(it.first) }
-                    )
-                    SwitchSetting(
-                        title = "Show icons beside names",
-                        subtitle = "Off by default for pure text speed; loads lazily when enabled",
-                        checked = showIcons,
-                        onCheckedChange = settings::setShowIcons
-                    )
-                    if (showIcons) {
-                        SettingRow(
-                            title = "Icon pack",
-                            subtitle = iconPackPackage.ifBlank { "System icons" },
-                            onClick = { showIconPackDialog = true }
-                        )
-                    }
-                }
 
-                // Gestures
-                SettingsSection("Gestures") {
-                    GestureTrigger.entries.forEach { trigger ->
-                        val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
-                        val desc = if (binding.action == GestureActionType.LAUNCH_APP) {
-                            val appName = allApps.firstOrNull { it.componentKey == binding.appKey }?.displayLabel
-                                ?: "Choose app"
-                            "Launch $appName"
-                        } else {
-                            binding.action.label
-                        }
-                        SettingRow(
-                            title = trigger.label,
-                            subtitle = desc,
-                            onClick = { editingGesture = trigger }
-                        )
-                    }
-                }
+                        SettingsCategory.LOOK -> {
+                            SettingsSection("Colors & Background") {
+                                ChipRowSetting(
+                                    title = "Theme",
+                                    options = ThemeMode.entries,
+                                    selected = themeMode,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setThemeMode
+                                )
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                    SwitchSetting(
+                                        title = "Material You dynamic color",
+                                        subtitle = "Adapt colors to your wallpaper",
+                                        checked = dynamicColor,
+                                        onCheckedChange = settings::setDynamicColor
+                                    )
+                                }
+                                if (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Text("Accent color", style = MaterialTheme.typography.bodyLarge)
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            PRESET_COLORS.forEach { (name, argb) ->
+                                                val isSelected = seedColor == argb && !dynamicColor
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(argb))
+                                                        .border(
+                                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                                            color = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
+                                                            shape = CircleShape
+                                                        )
+                                                        .clickable { settings.setSeedColor(argb) },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            Icons.Rounded.Check,
+                                                            contentDescription = name,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                }
+                                SwitchSetting(
+                                    title = "Pure black dark mode",
+                                    subtitle = "AMOLED black surfaces in dark theme",
+                                    checked = pureBlack,
+                                    onCheckedChange = settings::setPureBlack
+                                )
+                                SwitchSetting(
+                                    title = "Show system wallpaper",
+                                    subtitle = "Transparent home over your wallpaper",
+                                    checked = showWallpaper,
+                                    onCheckedChange = settings::setShowWallpaper
+                                )
+                                if (showWallpaper) {
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                        Text(
+                                            text = "Wallpaper tint: ${(scrimAlpha * 100).roundToInt()}%",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Slider(
+                                            value = scrimAlpha,
+                                            onValueChange = settings::setWallpaperScrimAlpha,
+                                            valueRange = 0f..0.85f
+                                        )
+                                    }
+                                }
+                            }
 
-                // Weather, Calendar & Music
-                SettingsSection("Weather, Calendar & Music") {
-                    SwitchSetting(
-                        title = "Show weather line",
-                        subtitle = "Uses free Open-Meteo API (updates every ${weatherInterval}m via WorkManager)",
-                        checked = showWeather,
-                        onCheckedChange = {
-                            settings.setShowWeather(it)
-                            weatherRepository.schedulePeriodicUpdates()
-                            if (it) scope.launch { weatherRepository.refreshNow() }
-                        }
-                    )
-                    if (showWeather) {
-                        SettingRow(
-                            title = "Weather city",
-                            subtitle = weatherCity.ifBlank { "Not set — tap to search city" },
-                            onClick = { showCitySearchDialog = true }
-                        )
-                        SwitchSetting(
-                            title = "Use device location (optional)",
-                            subtitle = "Coarse location for automatic local weather",
-                            checked = weatherUseGps,
-                            onCheckedChange = { enabled ->
-                                settings.setWeatherUseGps(enabled)
-                                if (enabled) onRequestLocationPermission()
-                                scope.launch { weatherRepository.refreshNow() }
-                            }
-                        )
-                        SwitchSetting(
-                            title = "Use Fahrenheit (°F)",
-                            subtitle = if (weatherFahrenheit) "Showing °F" else "Showing °C",
-                            checked = weatherFahrenheit,
-                            onCheckedChange = settings::setWeatherUseFahrenheit
-                        )
-                        ChipRowSetting(
-                            title = "Weather refresh interval",
-                            options = listOf(30, 60),
-                            selected = weatherInterval,
-                            labelOf = { "${it}m" },
-                            onSelect = {
-                                settings.setWeatherRefreshMinutes(it)
-                                weatherRepository.schedulePeriodicUpdates()
-                            }
-                        )
-                    }
-                    SwitchSetting(
-                        title = "Next calendar event",
-                        subtitle = "Shows your upcoming event under the clock",
-                        checked = showCalendar,
-                        onCheckedChange = { enabled ->
-                            settings.setShowCalendarEvent(enabled)
-                            if (enabled && !calendarRepository.hasPermission()) {
-                                onRequestCalendarPermission()
-                            } else {
-                                scope.launch { calendarRepository.refresh(enabled) }
+                            SettingsSection("Typography & Icons") {
+                                ChipRowSetting(
+                                    title = "Font",
+                                    options = AppFontFamily.entries,
+                                    selected = fontFamily,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setFontFamily
+                                )
+                                ChipRowSetting(
+                                    title = "Text size",
+                                    options = TextSizeScale.entries,
+                                    selected = textSize,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setTextSize
+                                )
+                                ChipRowSetting(
+                                    title = "Home alignment",
+                                    options = HomeTextAlign.entries,
+                                    selected = textAlign,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setTextAlign
+                                )
+                                SwitchSetting(
+                                    title = "Icons on home screen",
+                                    subtitle = "Show app icons beside favorites (text-only when off)",
+                                    checked = showHomeIcons,
+                                    onCheckedChange = settings::setShowHomeIcons
+                                )
+                                SwitchSetting(
+                                    title = "Icons in app drawer",
+                                    subtitle = "Show app icons beside names in drawer (also toggleable from drawer)",
+                                    checked = showDrawerIcons,
+                                    onCheckedChange = settings::setShowDrawerIcons
+                                )
+                                if (showHomeIcons || showDrawerIcons) {
+                                    SettingRow(
+                                        title = "Icon pack",
+                                        subtitle = iconPackPackage.ifBlank { "System icons" },
+                                        onClick = { showIconPackDialog = true }
+                                    )
+                                }
                             }
                         }
-                    )
-                    SwitchSetting(
-                        title = "Music controls (now playing)",
-                        subtitle = if (notifAccessGranted) "Shows playback controls when audio is active" else "Disabled in sideload APK (Play Protect restricts Notification Access outside Play Store)",
-                        checked = showMusic,
-                        onCheckedChange = settings::setShowMusicControls
-                    )
-                }
 
-                // Notifications
-                SettingsSection("Notifications") {
-                    SettingRow(
-                        title = "Notification dots & previews",
-                        subtitle = if (notifAccessGranted) {
-                            "Active locally on-device"
-                        } else {
-                            "Unavailable in direct-install APK because Google Play Protect blocks sideloaded apps that declare Notification Listener."
-                        },
-                        onClick = {}
-                    )
-                    SwitchSetting(
-                        title = "Unread dots beside apps",
-                        subtitle = "Shows a subtle dot next to apps with unread notifications",
-                        checked = showBadges,
-                        onCheckedChange = settings::setShowNotificationBadges
-                    )
-                    SwitchSetting(
-                        title = "Home notification preview",
-                        subtitle = "Shows latest unread notification on home screen",
-                        checked = showNotifPreview,
-                        onCheckedChange = settings::setShowNotificationPreview
-                    )
-                    if (showNotifPreview) {
-                        SettingRow(
-                            title = "Preview apps",
-                            subtitle = if (notifPreviewApps.isEmpty()) "All favorite apps" else "${notifPreviewApps.size} selected apps",
-                            onClick = { showNotifAppsDialog = true }
-                        )
-                    }
-                }
+                        SettingsCategory.HOME_APPS -> {
+                            SettingsSection("Favorites") {
+                                SettingRow(
+                                    title = "Reorder or remove favorites",
+                                    subtitle = "${favoriteApps.size} pinned",
+                                    onClick = { showReorderFavorites = true }
+                                )
+                                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                    Text(
+                                        text = "Favorites shown on home: $maxFavorites",
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                    Slider(
+                                        value = maxFavorites.toFloat(),
+                                        onValueChange = { settings.setMaxFavorites(it.roundToInt()) },
+                                        valueRange = 1f..12f,
+                                        steps = 10
+                                    )
+                                }
+                            }
 
-                // Widgets
-                SettingsSection("Widgets") {
-                    SettingRow(
-                        title = "Add Android widget",
-                        subtitle = "Pin a system or app widget to the home screen",
-                        onClick = onAddWidget
-                    )
-                    ChipRowSetting(
-                        title = "Widget area placement",
-                        options = WidgetPosition.entries,
-                        selected = widgetPos,
-                        labelOf = { it.label },
-                        onSelect = settings::setWidgetPosition
-                    )
-                    widgets.forEach { w ->
-                        val label = widgetHelper.getAppWidgetInfo(w.appWidgetId)
-                            ?.loadLabel(context.packageManager)
-                            ?: "Widget #${w.appWidgetId}"
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Height: ${w.heightDp} dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            SettingsSection("App Drawer") {
+                                SwitchSetting(
+                                    title = "Auto-open keyboard",
+                                    subtitle = "Focus the bottom search bar on swipe up",
+                                    checked = autoKeyboard,
+                                    onCheckedChange = settings::setAutoKeyboardDrawer
+                                )
+                                SettingRow(
+                                    title = "Hidden apps",
+                                    subtitle = "${hiddenApps.size} hidden",
+                                    onClick = { showHiddenAppsDialog = true }
+                                )
                             }
-                            IconButton(onClick = { settings.resizeWidget(w.appWidgetId, w.heightDp - 20) }) {
-                                Icon(Icons.Rounded.Remove, contentDescription = "Shorter")
+                        }
+
+                        SettingsCategory.GESTURES -> {
+                            SettingsSection("Home Gestures") {
+                                GestureTrigger.entries.forEach { trigger ->
+                                    val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
+                                    val desc = if (binding.action == GestureActionType.LAUNCH_APP) {
+                                        val appName = allApps.firstOrNull { it.componentKey == binding.appKey }?.displayLabel
+                                            ?: "Choose app"
+                                        "Launch $appName"
+                                    } else {
+                                        binding.action.label
+                                    }
+                                    SettingRow(
+                                        title = trigger.label,
+                                        subtitle = desc,
+                                        onClick = { editingGesture = trigger }
+                                    )
+                                }
                             }
-                            IconButton(onClick = { settings.resizeWidget(w.appWidgetId, w.heightDp + 20) }) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Taller")
+                        }
+
+                        SettingsCategory.PERMISSIONS -> {
+                            SettingsSection("Access & Services") {
+                                PermissionRow(
+                                    title = "Default home app",
+                                    description = "Makes Vega Launcher open whenever you press the Home button.",
+                                    granted = isDefaultHome,
+                                    onClick = onRequestDefaultHome
+                                )
+                                PermissionRow(
+                                    title = "Notification access",
+                                    description = "Used strictly on-device for unread dots, inline notification previews, and music playback controls.",
+                                    granted = notifAccessGranted,
+                                    onClick = { SystemActions.openNotificationListenerSettings(context) }
+                                )
+                                PermissionRow(
+                                    title = "Accessibility service (screen lock)",
+                                    description = "Used only to lock the screen on double-tap without touching the power button. Never reads screen content.",
+                                    granted = accessibilityEnabled,
+                                    onClick = { SystemActions.openAccessibilitySettings(context) }
+                                )
+                                PermissionRow(
+                                    title = "Location (optional weather)",
+                                    description = "Coarse location for automatic local weather. You can also search your city manually.",
+                                    granted = false,
+                                    statusOverride = if (weatherUseGps) "Enabled" else "Optional",
+                                    onClick = onRequestLocationPermission
+                                )
+                                PermissionRow(
+                                    title = "Calendar (optional next event)",
+                                    description = "Reads your upcoming event title and time to show under the clock.",
+                                    granted = calendarGranted,
+                                    onClick = onRequestCalendarPermission
+                                )
                             }
-                            IconButton(onClick = { onRemoveWidget(w.appWidgetId) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove widget")
+                        }
+
+                        SettingsCategory.BACKUP -> {
+                            SettingsSection("Backup & Restore") {
+                                SettingRow(
+                                    title = "Export settings backup (JSON)",
+                                    subtitle = "Saves favorites, hidden apps, custom names, gestures & look",
+                                    onClick = onExportBackup
+                                )
+                                SettingRow(
+                                    title = "Restore settings backup (JSON)",
+                                    subtitle = "Load a previously exported Vega Launcher JSON file",
+                                    onClick = onImportBackup
+                                )
+                            }
+                            SettingsSection("About") {
+                                SettingRow(
+                                    title = "Vega Launcher",
+                                    subtitle = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                    onClick = {}
+                                )
                             }
                         }
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
-
-                // Drawer & Backup
-                SettingsSection("Drawer & Backup") {
-                    SwitchSetting(
-                        title = "Open keyboard in drawer",
-                        subtitle = "Focus the bottom search bar automatically on swipe up",
-                        checked = autoKeyboard,
-                        onCheckedChange = settings::setAutoKeyboardDrawer
-                    )
-                    SettingRow(
-                        title = "Hidden apps",
-                        subtitle = "${hiddenApps.size} hidden",
-                        onClick = { showHiddenAppsDialog = true }
-                    )
-                    SettingRow(
-                        title = "Export backup (JSON)",
-                        subtitle = "Save favorites, hidden apps, custom names, gestures & look",
-                        onClick = onExportBackup
-                    )
-                    SettingRow(
-                        title = "Restore backup (JSON)",
-                        subtitle = "Load settings from a previously exported file",
-                        onClick = onImportBackup
-                    )
-                }
-
-                Text(
-                    text = "Vega Launcher v${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
-                )
             }
         }
     }
@@ -860,6 +1046,111 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun CategoryMenuRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    showDivider: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            modifier = Modifier.size(38.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+        )
+    }
+    if (showDivider) {
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            modifier = Modifier.padding(start = 68.dp)
+        )
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    description: String,
+    granted: Boolean,
+    statusOverride: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = if (granted) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            }
+        ) {
+            Text(
+                text = statusOverride ?: if (granted) "Granted" else "Off",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (granted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 }
 
 @Composable

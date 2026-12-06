@@ -6,6 +6,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
 import android.view.ViewGroup
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +21,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,12 +41,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,15 +63,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,7 +105,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     settings: SettingsStore,
@@ -112,7 +131,7 @@ fun HomeScreen(
     val clockFormatMode by settings.clockFormatMode.collectAsState()
     val textSize by settings.textSize.collectAsState()
     val textAlign by settings.textAlign.collectAsState()
-    val showIcons by settings.showIcons.collectAsState()
+    val showIcons by settings.showHomeIcons.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val showWeather by settings.showWeather.collectAsState()
     val weatherFahrenheit by settings.weatherUseFahrenheit.collectAsState()
@@ -143,18 +162,49 @@ fun HomeScreen(
         HomeTextAlign.RIGHT -> TextAlign.End
     }
 
-    val latestPreview = remember(notifPreviews, selectedPreviewApps, favoriteApps, showNotifPreview) {
-        if (!showNotifPreview) null
-        else if (selectedPreviewApps.isNotEmpty()) {
-            notifPreviews.firstOrNull { selectedPreviewApps.contains(it.packageName) }
-        } else {
-            val favPkgs = favoriteApps.map { it.packageName }.toSet()
-            notifPreviews.firstOrNull { favPkgs.contains(it.packageName) } ?: notifPreviews.firstOrNull()
+    val previewByPackage = remember(notifPreviews, selectedPreviewApps, favoriteApps, showNotifPreview) {
+        if (!showNotifPreview) emptyMap()
+        else {
+            val allowed = if (selectedPreviewApps.isNotEmpty()) {
+                selectedPreviewApps
+            } else {
+                favoriteApps.map { it.packageName }.toSet()
+            }
+            notifPreviews
+                .filter { allowed.contains(it.packageName) }
+                .distinctBy { it.packageName }
+                .associateBy { it.packageName }
         }
     }
 
-    val swipeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    // Fallback card for selected preview apps that aren't currently in the favorites list.
+    val standalonePreview = remember(notifPreviews, previewByPackage, favoriteApps, showNotifPreview, selectedPreviewApps) {
+        if (!showNotifPreview) null
+        else {
+            val favPkgs = favoriteApps.map { it.packageName }.toSet()
+            if (selectedPreviewApps.isNotEmpty()) {
+                notifPreviews.firstOrNull { selectedPreviewApps.contains(it.packageName) && !favPkgs.contains(it.packageName) }
+            } else {
+                if (previewByPackage.isEmpty()) notifPreviews.firstOrNull() else null
+            }
+        }
+    }
+
+    val swipeThresholdPx = with(LocalDensity.current) { 54.dp.toPx() }
     val scrollState = rememberScrollState()
+
+    var rawDragX by remember { mutableFloatStateOf(0f) }
+    var rawDragY by remember { mutableFloatStateOf(0f) }
+    val animDragX by animateFloatAsState(
+        targetValue = rawDragX,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "home_drag_x"
+    )
+    val animDragY by animateFloatAsState(
+        targetValue = rawDragY,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "home_drag_y"
+    )
 
     val contentModifier = if (widgets.isNotEmpty()) {
         Modifier
@@ -178,18 +228,34 @@ fun HomeScreen(
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
+                        if (!change.pressed) {
+                            rawDragX = 0f
+                            rawDragY = 0f
+                            break
+                        }
                         val delta = change.position - lastPos
                         lastPos = change.position
                         totalDx += delta.x
                         totalDy += delta.y
 
-                        if (!triggered && (abs(totalDx) > swipeThresholdPx || abs(totalDy) > swipeThresholdPx)) {
-                            val absX = abs(totalDx)
-                            val absY = abs(totalDy)
+                        val absX = abs(totalDx)
+                        val absY = abs(totalDy)
+                        if (absX > 12f || absY > 12f) {
+                            if (absX > absY) {
+                                rawDragX = (totalDx * 0.28f).coerceIn(-48f, 48f)
+                                rawDragY = 0f
+                            } else if (widgets.isEmpty() || (totalDy < 0f && scrollState.value >= scrollState.maxValue) || (totalDy > 0f && scrollState.value == 0)) {
+                                rawDragY = (totalDy * 0.35f).coerceIn(-68f, 68f)
+                                rawDragX = 0f
+                            }
+                        }
+
+                        if (!triggered && (absX > swipeThresholdPx || absY > swipeThresholdPx)) {
                             if (absX > absY * 1.25f) {
                                 triggered = true
                                 change.consume()
+                                rawDragX = 0f
+                                rawDragY = 0f
                                 onGesture(if (totalDx < 0f) GestureTrigger.SWIPE_LEFT else GestureTrigger.SWIPE_RIGHT)
                             } else if (absY > absX * 1.25f) {
                                 val atTop = widgets.isEmpty() || scrollState.value == 0
@@ -197,10 +263,14 @@ fun HomeScreen(
                                 if (totalDy < 0f && atBottom) {
                                     triggered = true
                                     change.consume()
+                                    rawDragX = 0f
+                                    rawDragY = 0f
                                     onGesture(GestureTrigger.SWIPE_UP)
                                 } else if (totalDy > 0f && atTop) {
                                     triggered = true
                                     change.consume()
+                                    rawDragX = 0f
+                                    rawDragY = 0f
                                     onGesture(GestureTrigger.SWIPE_DOWN)
                                 }
                             }
@@ -217,12 +287,18 @@ fun HomeScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 20.dp)
+            .graphicsLayer {
+                translationX = animDragX
+                translationY = animDragY
+                val dragFactor = (abs(animDragY) / 140f).coerceIn(0f, 0.25f)
+                alpha = 1f - dragFactor
+            }
     ) {
         Column(
             modifier = contentModifier,
             horizontalAlignment = horizontalAlignment
         ) {
-            // Top bar: Clock/Date + subtle Settings icon
+            // Top bar: Clock/Date + Weather + Calendar + Settings icon
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -257,38 +333,65 @@ fun HomeScreen(
                         onDateClick = { SystemActions.openCalendarApp(context) }
                     )
 
-                    if (showWeather) {
-                        Spacer(Modifier.height(6.dp))
-                        val weatherLine = weatherData?.let {
-                            WeatherParser.formatWeatherLine(it, weatherFahrenheit)
-                        }
-                        Text(
-                            text = weatherLine ?: "Tap to set weather city",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = (14.5f * textSize.multiplier).sp
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = if (weatherLine != null) 0.78f else 0.48f
-                            ),
-                            textAlign = composeTextAlign,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    if (weatherLine != null) onRefreshWeather() else onOpenWeatherSettings()
+                    AnimatedVisibility(
+                        visible = showWeather,
+                        enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                    ) {
+                        Column(horizontalAlignment = horizontalAlignment) {
+                            Spacer(Modifier.height(6.dp))
+                            val weatherLine = weatherData?.let {
+                                WeatherParser.formatWeatherLine(it, weatherFahrenheit)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (weatherLine != null) onRefreshWeather() else onOpenWeatherSettings()
+                                    }
+                                    .padding(vertical = 2.dp, horizontal = 2.dp)
+                            ) {
+                                weatherData?.let { data ->
+                                    Icon(
+                                        imageVector = weatherIconForCode(data.weatherCode),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
                                 }
-                                .padding(vertical = 2.dp, horizontal = 2.dp)
-                        )
+                                Text(
+                                    text = weatherLine ?: "Tap to set weather city",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = (14.5f * textSize.multiplier).sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground.copy(
+                                        alpha = if (weatherLine != null) 0.78f else 0.48f
+                                    ),
+                                    textAlign = composeTextAlign
+                                )
+                            }
+                        }
                     }
 
-                    if (showCalendar && nextEvent != null) {
-                        Spacer(Modifier.height(4.dp))
-                        CalendarLine(
-                            event = nextEvent!!,
-                            clockFormatMode = clockFormatMode,
-                            textAlign = composeTextAlign,
-                            scale = textSize.multiplier,
-                            onClick = { SystemActions.openCalendarApp(context) }
-                        )
+                    AnimatedVisibility(
+                        visible = showCalendar && nextEvent != null,
+                        enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                    ) {
+                        nextEvent?.let { ev ->
+                            Column(horizontalAlignment = horizontalAlignment) {
+                                Spacer(Modifier.height(4.dp))
+                                CalendarLine(
+                                    event = ev,
+                                    clockFormatMode = clockFormatMode,
+                                    textAlign = composeTextAlign,
+                                    scale = textSize.multiplier,
+                                    onClick = { SystemActions.openCalendarApp(context) }
+                                )
+                            }
+                        }
                     }
                 }
                 if (textAlign != HomeTextAlign.RIGHT) {
@@ -306,14 +409,22 @@ fun HomeScreen(
                 }
             }
 
-            if (showMusic && playback != null) {
-                Spacer(Modifier.height(14.dp))
-                MusicControlsLine(
-                    playback = playback!!,
-                    onPrevious = { mediaHelper.previous() },
-                    onPlayPause = { mediaHelper.playPause() },
-                    onNext = { mediaHelper.next() }
-                )
+            AnimatedVisibility(
+                visible = showMusic && playback != null,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
+            ) {
+                playback?.let { pb ->
+                    Column {
+                        Spacer(Modifier.height(14.dp))
+                        MusicControlsLine(
+                            playback = pb,
+                            onPrevious = { mediaHelper.previous() },
+                            onPlayPause = { mediaHelper.playPause() },
+                            onNext = { mediaHelper.next() }
+                        )
+                    }
+                }
             }
 
             if (widgets.isNotEmpty() && widgetPos == WidgetPosition.ABOVE_FAVORITES) {
@@ -347,9 +458,11 @@ fun HomeScreen(
                 ) {
                     favoriteApps.forEach { app ->
                         val unreadCount = if (showBadges) (unreadCounts[app.packageName] ?: 0) else 0
+                        val inlinePreview = previewByPackage[app.packageName]
                         FavoriteAppRow(
                             app = app,
                             unreadCount = unreadCount,
+                            inlinePreview = inlinePreview,
                             showIcon = showIcons,
                             iconLoader = iconLoader,
                             iconPackPackage = iconPackPackage,
@@ -357,7 +470,12 @@ fun HomeScreen(
                             horizontalAlignment = horizontalAlignment,
                             textAlign = composeTextAlign,
                             onClick = { onLaunchApp(app) },
-                            onLongPress = { onAppLongPress(app) }
+                            onLongPress = { onAppLongPress(app) },
+                            onPreviewClick = { preview ->
+                                if (!NotificationStore.openPreview(preview)) {
+                                    onLaunchApp(app)
+                                }
+                            }
                         )
                     }
                 }
@@ -368,17 +486,25 @@ fun HomeScreen(
                 WidgetArea(widgets = widgets, widgetHelper = widgetHelper)
             }
 
-            if (latestPreview != null) {
-                Spacer(Modifier.height(16.dp))
-                NotificationPreviewCard(
-                    preview = latestPreview,
-                    onClick = {
-                        if (!NotificationStore.openPreview(latestPreview)) {
-                            favoriteApps.firstOrNull { it.packageName == latestPreview.packageName }
-                                ?.let(onLaunchApp)
-                        }
+            AnimatedVisibility(
+                visible = standalonePreview != null,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
+            ) {
+                standalonePreview?.let { preview ->
+                    Column {
+                        Spacer(Modifier.height(16.dp))
+                        NotificationPreviewCard(
+                            preview = preview,
+                            onClick = {
+                                if (!NotificationStore.openPreview(preview)) {
+                                    favoriteApps.firstOrNull { it.packageName == preview.packageName }
+                                        ?.let(onLaunchApp)
+                                }
+                            }
+                        )
                     }
-                )
+                }
             }
 
             Spacer(Modifier.height(18.dp))
@@ -417,6 +543,16 @@ fun HomeScreen(
             }
         }
     }
+}
+
+private fun weatherIconForCode(code: Int): ImageVector = when (code) {
+    0, 1 -> Icons.Rounded.WbSunny
+    2, 3, 45, 48 -> Icons.Rounded.Cloud
+    51, 53, 55, 56, 57 -> Icons.Rounded.Grain
+    61, 63, 65, 66, 67, 80, 81, 82 -> Icons.Rounded.WaterDrop
+    71, 73, 75, 77, 85, 86 -> Icons.Rounded.AcUnit
+    95, 96, 99 -> Icons.Rounded.Thunderstorm
+    else -> Icons.Rounded.Cloud
 }
 
 @Composable
@@ -601,6 +737,7 @@ private fun MusicControlsLine(
 private fun FavoriteAppRow(
     app: AppEntry,
     unreadCount: Int,
+    inlinePreview: NotificationPreview?,
     showIcon: Boolean,
     iconLoader: IconLoader,
     iconPackPackage: String,
@@ -608,53 +745,113 @@ private fun FavoriteAppRow(
     horizontalAlignment: Alignment.Horizontal,
     textAlign: TextAlign,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    onPreviewClick: (NotificationPreview) -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "fav_press_scale"
+    )
+
     val arrangement = when (horizontalAlignment) {
         Alignment.CenterHorizontally -> Arrangement.Center
         Alignment.End -> Arrangement.End
         else -> Arrangement.Start
     }
-    Row(
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongPress
-            )
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = arrangement
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
+        horizontalAlignment = horizontalAlignment
     ) {
-        if (showIcon) {
-            LazyAppIcon(
-                app = app,
-                iconLoader = iconLoader,
-                packPackage = iconPackPackage,
-                size = 26.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = onLongPress
+                )
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = arrangement
+        ) {
+            if (showIcon) {
+                LazyAppIcon(
+                    app = app,
+                    iconLoader = iconLoader,
+                    packPackage = iconPackPackage,
+                    size = 26.dp
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                text = app.displayLabel,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = textAlign,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.width(12.dp))
+            if (unreadCount > 0) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
         }
-        Text(
-            text = app.displayLabel,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = fontSizeSp.sp,
-                fontWeight = FontWeight.Normal
-            ),
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = textAlign,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (unreadCount > 0) {
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
+
+        AnimatedVisibility(
+            visible = inlinePreview != null,
+            enter = fadeIn(tween(150)) + expandVertically(tween(150)),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+        ) {
+            inlinePreview?.let { preview ->
+                val summary = listOf(preview.title, preview.text)
+                    .filter { it.isNotBlank() }
+                    .joinToString(": ")
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onPreviewClick(preview) }
+                        .padding(
+                            start = if (showIcon && horizontalAlignment == Alignment.Start) 42.dp else 6.dp,
+                            end = 6.dp,
+                            bottom = 4.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

@@ -40,7 +40,8 @@ class SettingsBackupTest {
             favorites = listOf("com.phone/Dialer", "com.msg/Chat"),
             hiddenApps = setOf("com.bloat/App"),
             renamedApps = mapOf("com.msg/Chat" to "Texts"),
-            showIcons = true,
+            showHomeIcons = false,
+            showDrawerIcons = true,
             iconPackPackage = "com.pack.icons",
             autoKeyboardDrawer = true,
             showWeather = true,
@@ -72,6 +73,8 @@ class SettingsBackupTest {
         assertEquals(listOf("com.phone/Dialer", "com.msg/Chat"), restored.favorites)
         assertEquals(setOf("com.bloat/App"), restored.hiddenApps)
         assertEquals("Texts", restored.renamedApps["com.msg/Chat"])
+        assertEquals(false, restored.showHomeIcons)
+        assertEquals(true, restored.showDrawerIcons)
         assertEquals("Tokyo", restored.weatherCityName)
         assertEquals(60, restored.weatherRefreshMinutes)
         assertEquals(WidgetPosition.ABOVE_FAVORITES, restored.widgetPosition)
