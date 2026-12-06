@@ -2530,10 +2530,12 @@ private fun LiveThemePreviewCard(
     val align = when (textAlign) {
         HomeTextAlign.LEFT -> Alignment.Start
         HomeTextAlign.CENTER -> Alignment.CenterHorizontally
+        HomeTextAlign.RIGHT -> Alignment.End
     }
     val composeTextAlign = when (textAlign) {
         HomeTextAlign.LEFT -> TextAlign.Start
         HomeTextAlign.CENTER -> TextAlign.Center
+        HomeTextAlign.RIGHT -> TextAlign.End
     }
     val previewClockScale = (clockScale * 0.62f).coerceIn(0.50f, 1.10f)
     val previewStatScale = clockScale.coerceIn(0.75f, 1.45f)
