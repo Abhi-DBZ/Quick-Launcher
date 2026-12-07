@@ -1853,7 +1853,7 @@ private fun VegaAppRow(
     val rowWidthModifier = if (fullWidthClick || inlinePreview != null) {
         Modifier.fillMaxWidth()
     } else if (halfWidthClick) {
-        // Tap / long-press area covers 70% of the favourites column; the rest opens the Home settings sheet
+        // Tap / long-press area covers the left half of the favourites column (wider for long names); the rest opens the launcher sheet
         Modifier.minWidthFraction(FAVORITE_ROW_FRACTION)
     } else {
         Modifier
@@ -3604,7 +3604,7 @@ private fun HomeFloatingActionButton(
 }
 
 /** Share of the favourites column that a Home app or folder row answers taps and long presses in. */
-private const val FAVORITE_ROW_FRACTION = 0.70f
+private const val FAVORITE_ROW_FRACTION = 0.50f
 
 /** At least [fraction] of the available width, wider when the content needs it. */
 private fun Modifier.minWidthFraction(fraction: Float): Modifier = layout { measurable, constraints ->

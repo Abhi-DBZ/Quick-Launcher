@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.20.0
+### 🎨 UI & UX Improvements
+- **One Size for Status Icons**: Weather, battery and steps now share a single **Status icons** size (in Look › Sizes and the long-press clock sheet), so the status line stays even; the clock keeps its own size
+- **Live Preview Stays in View**: In Look, the live preview and section chips stay pinned at the top while the settings below scroll
+- **Compact Long-press Menu**: An app's long-press actions now sit in a tidy grid (five per row) instead of a row you had to scroll sideways
+
+### 🐛 Bug Fixes
+- **Preview Sizes**: Changing the clock size no longer makes the weather, battery and steps icons grow in the live preview; they follow the status icon size
+
+### 🔧 Changes
+- **Half-width Favorite Rows**: App and folder rows now answer taps and long presses across the left half of the favorites column (wider when a name is long); long-press the blank right half to open the launcher sheet
+
 ## v0.19.0
 ### 🎨 UI & UX Improvements
 - **Compact Theme Colors**: The theme color list is now one swipeable row (custom picker first, then Monochrome, Silver Mono and every preset), with **All colors** to open the full grid; the current color's name or hex code shows under the title

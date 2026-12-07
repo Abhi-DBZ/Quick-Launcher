@@ -416,71 +416,55 @@ fun AppActionSheet(
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
 
-                // Compact scrollable action row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    PopupQuickAction(
-                        icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        label = if (isFavorite) "Unpin" else "Favorite",
-                        highlighted = isFavorite,
-                        onClick = {
+                // Action grid: every option visible at once, five per row (no sideways scrolling)
+                val quickActions = buildList {
+                    add(
+                        QuickActionSpec(
+                            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            label = if (isFavorite) "Unpin" else "Favorite",
+                            highlighted = isFavorite
+                        ) {
                             onToggleFavorite()
                             dismissAnimated()
                         }
                     )
-                    if (isFavorite && canMoveUp) {
-                        PopupQuickAction(
-                            icon = Icons.Rounded.ArrowUpward,
-                            label = "Move up",
-                            onClick = onMoveUp
-                        )
-                    }
-                    if (isFavorite && canMoveDown) {
-                        PopupQuickAction(
-                            icon = Icons.Rounded.ArrowDownward,
-                            label = "Move down",
-                            onClick = onMoveDown
-                        )
-                    }
-                    PopupQuickAction(
-                        icon = Icons.Rounded.CreateNewFolder,
-                        label = "Folder",
-                        onClick = { showFolderDialog = true }
-                    )
-                    PopupQuickAction(
-                        icon = Icons.Rounded.Edit,
-                        label = "Rename",
-                        onClick = { showRenameDialog = true }
-                    )
-                    PopupQuickAction(
-                        icon = Icons.Rounded.Palette,
-                        label = "Icon",
-                        highlighted = currentCustomIconSpec.isNotBlank(),
-                        onClick = { showIconPickerDialog = true }
-                    )
-                    PopupQuickAction(
-                        icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        label = if (isHidden) "Show app" else "Hide app",
-                        onClick = {
+                    if (isFavorite && canMoveUp) add(QuickActionSpec(Icons.Rounded.ArrowUpward, "Move up", onClick = onMoveUp))
+                    if (isFavorite && canMoveDown) add(QuickActionSpec(Icons.Rounded.ArrowDownward, "Move down", onClick = onMoveDown))
+                    add(QuickActionSpec(Icons.Rounded.CreateNewFolder, "Folder") { showFolderDialog = true })
+                    add(QuickActionSpec(Icons.Rounded.Edit, "Rename") { showRenameDialog = true })
+                    add(QuickActionSpec(Icons.Rounded.Palette, "Icon", highlighted = currentCustomIconSpec.isNotBlank()) { showIconPickerDialog = true })
+                    add(
+                        QuickActionSpec(
+                            icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            label = if (isHidden) "Show app" else "Hide app"
+                        ) {
                             onToggleHidden()
                             dismissAnimated()
                         }
                     )
-                    PopupQuickAction(
-                        icon = Icons.Rounded.Info,
-                        label = "Info",
-                        onClick = { dismissAnimated { onAppInfo() } }
-                    )
-                    PopupQuickAction(
-                        icon = Icons.Rounded.DeleteOutline,
-                        label = "Uninstall",
-                        onClick = { dismissAnimated { onUninstall() } }
-                    )
+                    add(QuickActionSpec(Icons.Rounded.Info, "Info") { dismissAnimated { onAppInfo() } })
+                    add(QuickActionSpec(Icons.Rounded.DeleteOutline, "Uninstall") { dismissAnimated { onUninstall() } })
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    quickActions.chunked(QUICK_ACTIONS_PER_ROW).forEach { rowActions ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            rowActions.forEach { action ->
+                                PopupQuickAction(
+                                    icon = action.icon,
+                                    label = action.label,
+                                    highlighted = action.highlighted,
+                                    onClick = action.onClick,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(QUICK_ACTIONS_PER_ROW - rowActions.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
         }
@@ -631,13 +615,14 @@ private fun PopupQuickAction(
     icon: ImageVector,
     label: String,
     highlighted: Boolean = false,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Surface(
@@ -663,7 +648,17 @@ private fun PopupQuickAction(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
+
+private const val QUICK_ACTIONS_PER_ROW = 5
+
+private class QuickActionSpec(
+    val icon: ImageVector,
+    val label: String,
+    val highlighted: Boolean = false,
+    val onClick: () -> Unit
+)

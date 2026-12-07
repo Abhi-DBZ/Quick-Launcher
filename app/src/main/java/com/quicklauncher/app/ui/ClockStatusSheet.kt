@@ -59,8 +59,6 @@ fun ClockStatusSheet(
     val statusTheme by settings.statusIconTheme.collectAsState()
     val clockScale by settings.clockScale.collectAsState()
     val weatherScale by settings.weatherScale.collectAsState()
-    val batteryScale by settings.batteryScale.collectAsState()
-    val stepsScale by settings.stepsScale.collectAsState()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -135,9 +133,7 @@ fun ClockStatusSheet(
             CompactSizeEditor(
                 items = listOf(
                     SizeEditorItem("Clock", clockScale, settings::setClockScale, 0.70f..1.80f),
-                    SizeEditorItem("Weather", weatherScale, settings::setWeatherScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE),
-                    SizeEditorItem("Battery", batteryScale, settings::setBatteryScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE),
-                    SizeEditorItem("Steps", stepsScale, settings::setStepsScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE)
+                    SizeEditorItem("Status icons", weatherScale, { v -> settings.setWeatherScale(v); settings.setBatteryScale(v); settings.setStepsScale(v) }, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE)
                 )
             )
 

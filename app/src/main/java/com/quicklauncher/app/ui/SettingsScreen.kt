@@ -247,8 +247,6 @@ fun SettingsScreen(
     val clockScale by settings.clockScale.collectAsState()
     val drawerFontScale by settings.drawerFontScale.collectAsState()
     val weatherScale by settings.weatherScale.collectAsState()
-    val batteryScale by settings.batteryScale.collectAsState()
-    val stepsScale by settings.stepsScale.collectAsState()
     val musicPillBackground by settings.musicPillBackground.collectAsState()
     val musicAlbumArt by settings.musicAlbumArt.collectAsState()
     val exactAccentColors by settings.exactAccentColors.collectAsState()
@@ -371,9 +369,74 @@ fun SettingsScreen(
                 },
                 label = "settings_category_nav"
             ) { activeCat ->
+              Column(modifier = Modifier.fillMaxSize()) {
+                if (activeCat == SettingsCategory.LOOK) {
+                    // Live preview + section chips stay pinned while the settings below scroll
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                    val samplePreviewFolder = remember(folders) {
+                        folders.firstOrNull() ?: HomeFolder(
+                            id = "preview_folder",
+                            name = "Work",
+                            appKeys = emptyList(),
+                            iconGlyph = FolderIconGlyph.FOLDER
+                        )
+                    }
+                    LiveThemePreviewCard(
+                        clockStyle = clockStyle,
+                        clockFormatMode = clockFormatMode,
+                        clockScale = clockScale,
+                        statusScale = weatherScale,
+                        statusIconTheme = statusIconTheme,
+                        statusOrder = statusOrder,
+                        batteryDisplayMode = batteryDisplayMode,
+                        weatherColorIcon = weatherColorIcon,
+                        fontFamily = fontFamily,
+                        fontScale = fontScale,
+                        textAlign = textAlign,
+                        showHomeIcons = showHomeIcons,
+                        iconLoader = iconLoader,
+                        iconPackPackage = iconPackPackage,
+                        iconSizeDp = iconSizeDp,
+                        monochromeAppIcons = monochromeAppIcons,
+                        iconThemeStyle = iconThemeStyle,
+                        iconShape = iconShape,
+                        sampleApp = remember(favoriteApps, allApps) {
+                            favoriteApps.firstOrNull() ?: allApps.firstOrNull()
+                        },
+                        sampleFolder = samplePreviewFolder,
+                        homeButtonStyle = homeButtonStyle,
+                        homeButtonIcon = homeButtonIcon,
+                        pureBlack = pureBlack,
+                        showWallpaper = showWallpaper,
+                        scrimAlpha = scrimAlpha
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LookSubSection.entries.forEach { tab ->
+                            FilterChip(
+                                selected = lookSubSection == tab,
+                                onClick = { lookSubSection = tab },
+                                label = { Text(tab.label, maxLines = 1) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                    }
+                }
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        .weight(1f)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -822,59 +885,6 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.LOOK -> {
-                            val samplePreviewFolder = remember(folders) {
-                                folders.firstOrNull() ?: HomeFolder(
-                                    id = "preview_folder",
-                                    name = "Work",
-                                    appKeys = emptyList(),
-                                    iconGlyph = FolderIconGlyph.FOLDER
-                                )
-                            }
-                            LiveThemePreviewCard(
-                                clockStyle = clockStyle,
-                                clockFormatMode = clockFormatMode,
-                                clockScale = clockScale,
-                                statusIconTheme = statusIconTheme,
-                                statusOrder = statusOrder,
-                                batteryDisplayMode = batteryDisplayMode,
-                                weatherColorIcon = weatherColorIcon,
-                                fontFamily = fontFamily,
-                                fontScale = fontScale,
-                                textAlign = textAlign,
-                                showHomeIcons = showHomeIcons,
-                                iconLoader = iconLoader,
-                                iconPackPackage = iconPackPackage,
-                                iconSizeDp = iconSizeDp,
-                                monochromeAppIcons = monochromeAppIcons,
-                                iconThemeStyle = iconThemeStyle,
-                                iconShape = iconShape,
-                                sampleApp = remember(favoriteApps, allApps) {
-                                    favoriteApps.firstOrNull() ?: allApps.firstOrNull()
-                                },
-                                sampleFolder = samplePreviewFolder,
-                                homeButtonStyle = homeButtonStyle,
-                                homeButtonIcon = homeButtonIcon,
-                                pureBlack = pureBlack,
-                                showWallpaper = showWallpaper,
-                                scrimAlpha = scrimAlpha
-                            )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                LookSubSection.entries.forEach { tab ->
-                                    FilterChip(
-                                        selected = lookSubSection == tab,
-                                        onClick = { lookSubSection = tab },
-                                        label = { Text(tab.label, maxLines = 1) },
-                                        shape = CircleShape
-                                    )
-                                }
-                            }
-
                             if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.COLORS) {
                                 SettingsSection("Colors & Theme") {
                                     ChipRowSetting(
@@ -983,9 +993,8 @@ fun SettingsScreen(
                                             SizeEditorItem("Home apps", fontScale, settings::setFontScale, SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE),
                                             SizeEditorItem("Drawer apps", drawerFontScale, settings::setDrawerFontScale, SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE),
                                             SizeEditorItem("Clock", clockScale, settings::setClockScale, 0.70f..1.80f),
-                                            SizeEditorItem("Weather", weatherScale, settings::setWeatherScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE),
-                                            SizeEditorItem("Battery", batteryScale, settings::setBatteryScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE),
-                                            SizeEditorItem("Steps", stepsScale, settings::setStepsScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE)
+                                            // Weather, battery and steps share one size so the status line stays even
+                                            SizeEditorItem("Status icons", weatherScale, { v -> settings.setWeatherScale(v); settings.setBatteryScale(v); settings.setStepsScale(v) }, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE)
                                         )
                                     )
                                     ChipRowSetting(
@@ -1398,6 +1407,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                 }
+              }
             }
         }
     }
@@ -2638,6 +2648,7 @@ private fun LiveThemePreviewCard(
     clockStyle: ClockStyle,
     clockFormatMode: Int,
     clockScale: Float,
+    statusScale: Float,
     statusIconTheme: StatusIconTheme,
     statusOrder: List<StatusItemType>,
     batteryDisplayMode: BatteryDisplayMode,
@@ -2685,7 +2696,7 @@ private fun LiveThemePreviewCard(
         HomeTextAlign.RIGHT -> TextAlign.End
     }
     val previewClockScale = (clockScale * 0.62f).coerceIn(0.50f, 1.10f)
-    val previewStatScale = clockScale.coerceIn(0.75f, 1.45f)
+    val previewStatScale = statusScale.coerceIn(0.75f, 1.45f)
     val previewIconSize = (iconSizeDp * 0.88f).coerceIn(18f, 38f).dp
     val previewLabelSp = (14.5f * fontScale).coerceIn(11f, 21f).sp
 
