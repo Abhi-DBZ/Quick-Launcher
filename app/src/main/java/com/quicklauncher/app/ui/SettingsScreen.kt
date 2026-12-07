@@ -899,7 +899,7 @@ fun SettingsScreen(
                                                 )
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
-                                                    text = "Uncheck to stop the system wallpaper tint and use the theme color you pick below",
+                                                    text = "Off: use the color you pick below",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -912,111 +912,12 @@ fun SettingsScreen(
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     }
-                                    val selectedColorName = remember(seedColor, dynamicColor) {
-                                        if (dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                            "Wallpaper Monet"
-                                        } else {
-                                            PRESET_COLORS.firstOrNull { it.second == seedColor }?.first ?: "Custom"
-                                        }
-                                    }
-                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("Theme color", style = MaterialTheme.typography.bodyLarge)
-                                            Text(
-                                                text = selectedColorName,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Spacer(Modifier.height(10.dp))
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            PRESET_COLORS.forEach { (name, argb) ->
-                                                val isSelected = seedColor == argb &&
-                                                    (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S)
-                                                val isMonoSwatch = isMonoSeed(argb)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(36.dp)
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                            if (isMonoSwatch) Color(0xFF1C1C1F) else Color(argb)
-                                                        )
-                                                        .border(
-                                                            width = if (isSelected) 2.5.dp else 1.dp,
-                                                            color = if (isSelected) {
-                                                                MaterialTheme.colorScheme.primary
-                                                            } else if (isMonoSwatch) {
-                                                                Color.White.copy(alpha = 0.45f)
-                                                            } else {
-                                                                Color.Transparent
-                                                            },
-                                                            shape = CircleShape
-                                                        )
-                                                        .clickable { settings.setSeedColor(argb) },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    if (isMonoSwatch) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(16.dp)
-                                                                .clip(CircleShape)
-                                                                .background(if (argb == MONO_SEED) Color.White else Color(0xFFB9B9C0))
-                                                        )
-                                                    }
-                                                    if (isSelected) {
-                                                        Icon(
-                                                            Icons.Rounded.Check,
-                                                            contentDescription = name,
-                                                            tint = if (isMonoSwatch) Color.Black else Color.White,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            // Custom colour: rainbow swatch opens the picker; once picked it shows that colour
-                                            val usingMonet = dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-                                            val isCustomSelected = !usingMonet && PRESET_COLORS.none { it.second == seedColor }
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Brush.sweepGradient(HUE_RAINBOW))
-                                                    .border(
-                                                        width = if (isCustomSelected) 2.5.dp else 1.dp,
-                                                        color = if (isCustomSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                                        shape = CircleShape
-                                                    )
-                                                    .clickable { showColorPicker = true },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(20.dp)
-                                                        .clip(CircleShape)
-                                                        .background(if (isCustomSelected) Color(seedColor) else Color.White),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isCustomSelected) Icons.Rounded.Check else Icons.Rounded.Add,
-                                                        contentDescription = "Pick a custom color",
-                                                        tint = if (isCustomSelected) {
-                                                            if (Color(seedColor).luminance() > 0.5f) Color.Black else Color.White
-                                                        } else {
-                                                            Color.Black
-                                                        },
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    ThemeColorPicker(
+                                        seedColor = seedColor,
+                                        usingMonet = dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+                                        onPick = settings::setSeedColor,
+                                        onCustom = { showColorPicker = true }
+                                    )
                                     if (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
                                         SwitchSetting(
                                             title = "Exact accent color (no tint)",

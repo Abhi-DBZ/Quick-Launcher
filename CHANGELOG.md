@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.19.0
+### 🎨 UI & UX Improvements
+- **Compact Theme Colors**: The theme color list is now one swipeable row (custom picker first, then Monochrome, Silver Mono and every preset), with **All colors** to open the full grid; the current color's name or hex code shows under the title
+- **Clearer Notification Buttons**: The × (dismiss) and › (expand) buttons on Home notification previews now sit on soft round backgrounds, and a small dot after the app name marks a notification you haven't expanded yet
+
+### 🔧 Changes
+- **Long-press Only on Favorites**: Removed the swipe-right (pop-up) and swipe-left (inline shortcuts) gestures on Home app rows; long-press an app for its pop-up and shortcuts. Home's own swipe left/right gestures now work everywhere again, including on app rows
+
 ## v0.18.0
 ### ✨ New Features
 - **Swipe Left for Shortcuts**: Swipe a Home favorite to the left to open its app shortcuts right under it (for example your top WhatsApp chats); swipe again or tap × to hide them

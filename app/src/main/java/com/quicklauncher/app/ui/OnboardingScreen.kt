@@ -340,8 +340,8 @@ private fun GesturesGuidePage() {
         )
         Spacer(Modifier.height(10.dp))
         HighlightPill(
-            icon = Icons.Rounded.SwipeRight,
-            title = "Swipe right or long-press an app",
+            icon = Icons.Rounded.TouchApp,
+            title = "Long-press an app",
             subtitle = "Opens pop-up card with shortcuts, notifications & options"
         )
         Spacer(Modifier.height(10.dp))

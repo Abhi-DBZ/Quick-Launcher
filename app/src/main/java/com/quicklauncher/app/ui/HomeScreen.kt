@@ -979,7 +979,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(18.dp))
                     }
 
-                    // Favorite apps & folders list (anchored pop-up on long press or swipe right)
+                    // Favorite apps & folders list (anchored pop-up on long press)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1819,22 +1819,6 @@ private fun VegaAppRow(
         animationSpec = tween(durationMillis = 100),
         label = "row_press_scale"
     )
-    var swipeOffsetX by remember { mutableFloatStateOf(0f) }
-    val animOffsetX by animateFloatAsState(
-        targetValue = swipeOffsetX,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "row_swipe_x"
-    )
-    val swipeTriggerPx = with(LocalDensity.current) { 38.dp.toPx() }
-    // Swipe left on a favourite: its app shortcuts open inline under the row
-    var showInlineShortcuts by remember(app.componentKey) { mutableStateOf(false) }
-    var inlineShortcuts by remember(app.componentKey) { mutableStateOf<List<AppShortcutItem>?>(null) }
-    LaunchedEffect(showInlineShortcuts, app.componentKey) {
-        if (showInlineShortcuts && inlineShortcuts == null) {
-            val repo = (context.applicationContext as QuickLauncherApp).appRepository
-            inlineShortcuts = withContext(Dispatchers.IO) { repo.getShortcuts(app) }
-        }
-    }
     val rowHighlight by androidx.compose.animation.animateColorAsState(
         targetValue = if (pressed || isSelected) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -1857,6 +1841,8 @@ private fun VegaAppRow(
     }
 
     var expandedNotif by remember(inlinePreview?.key) { mutableStateOf(false) }
+    val seenKey = inlinePreview?.let { "${it.key}@${it.timestampMs}" }.orEmpty()
+    val isUnseenNotif = inlinePreview != null && seenKey !in seenNotificationKeys
     var replyText by remember(inlinePreview?.key) { mutableStateOf("") }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expandedNotif) 90f else 0f,
@@ -1884,73 +1870,11 @@ private fun VegaAppRow(
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
-                translationX = animOffsetX
             },
         contentAlignment = boxAlignment
     ) {
         Column(
-            modifier = rowWidthModifier
-                // Only intercept right-swipes on the interactive app row itself so blank wallpaper passes through
-                .pointerInput(app.componentKey, touchSlop) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        var totalDx = 0f
-                        var totalDy = 0f
-                        var lastPos = down.position
-                        var claimingRightSwipe = false
-                        var claimingLeftSwipe = false
-                        var triggered = false
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                swipeOffsetX = 0f
-                                break
-                            }
-                            val delta = change.position - lastPos
-                            lastPos = change.position
-                            totalDx += delta.x
-                            totalDy += delta.y
-
-                            if (!claimingRightSwipe && !claimingLeftSwipe) {
-                                if (abs(totalDy) > touchSlop * 1.15f) {
-                                    swipeOffsetX = 0f
-                                    break
-                                }
-                                if (totalDx > touchSlop && totalDx > abs(totalDy) * 1.25f) {
-                                    claimingRightSwipe = true
-                                } else if (totalDx < -touchSlop && -totalDx > abs(totalDy) * 1.25f) {
-                                    claimingLeftSwipe = true
-                                }
-                            }
-
-                            if (claimingLeftSwipe) {
-                                change.consume()
-                                swipeOffsetX = (totalDx * 0.6f).coerceIn(-swipeTriggerPx * 1.4f, 0f)
-                                if (!triggered && swipeOffsetX <= -swipeTriggerPx) {
-                                    triggered = true
-                                    swipeOffsetX = 0f
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    showInlineShortcuts = !showInlineShortcuts
-                                    break
-                                }
-                            }
-
-                            if (claimingRightSwipe) {
-                                change.consume()
-                                swipeOffsetX = (totalDx * 0.6f).coerceIn(0f, swipeTriggerPx * 1.4f)
-                                if (!triggered && swipeOffsetX >= swipeTriggerPx) {
-                                    triggered = true
-                                    swipeOffsetX = 0f
-                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                    onPopup(rowCenterY.takeIf { it >= 0f })
-                                    break
-                                }
-                            }
-                        }
-                    }
-                },
+            modifier = rowWidthModifier,
             horizontalAlignment = horizontalAlignment
         ) {
             if (inlinePreview == null) {
@@ -2004,15 +1928,6 @@ private fun VegaAppRow(
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                     }
-                    if (animOffsetX > 6f) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             } else {
                 // Integrated app + notification block (no separate detached box; matches messaging-in-app aesthetic)
@@ -2062,6 +1977,16 @@ private fun VegaAppRow(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (isUnseenNotif) {
+                                // Small dot = a notification you haven't expanded yet
+                                Spacer(Modifier.width(7.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
                             Text(
                                 text = " · ${formatNotifRelativeTime(inlinePreview.timestampMs, nowMs)}",
                                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -2073,8 +1998,9 @@ private fun VegaAppRow(
                             Spacer(Modifier.weight(1f))
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         onDismissNotification(inlinePreview)
@@ -2088,14 +2014,16 @@ private fun VegaAppRow(
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
-                            Spacer(Modifier.width(2.dp))
+                            Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         expandedNotif = !expandedNotif
+                                        seenNotificationKeys.add(seenKey)
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -2277,91 +2205,12 @@ private fun VegaAppRow(
                 }
             }
 
-            AnimatedVisibility(
-                visible = showInlineShortcuts,
-                enter = fadeIn(tween(150)) + expandVertically(tween(170)),
-                exit = fadeOut(tween(110)) + shrinkVertically(tween(130))
-            ) {
-                InlineShortcutStrip(
-                    shortcuts = inlineShortcuts,
-                    fontSizeSp = fontSizeSp,
-                    onPick = { sc ->
-                        showInlineShortcuts = false
-                        val repo = (context.applicationContext as QuickLauncherApp).appRepository
-                        if (!repo.launchShortcut(sc)) {
-                            android.widget.Toast.makeText(context, "Couldn't open that shortcut", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onClose = { showInlineShortcuts = false }
-                )
-            }
         }
     }
 }
 
-/** App shortcuts shown inline under a favourite after a left swipe. */
-@Composable
-private fun InlineShortcutStrip(
-    shortcuts: List<AppShortcutItem>?,
-    fontSizeSp: Float,
-    onPick: (AppShortcutItem) -> Unit,
-    onClose: () -> Unit
-) {
-    val textSize = (14f * (fontSizeSp / 23f).coerceIn(0.8f, 1.3f)).sp
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 6.dp, top = 2.dp, bottom = 6.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        when {
-            shortcuts == null -> Text(
-                text = "Loading…",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = textSize),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-            )
-            shortcuts.isEmpty() -> Text(
-                text = "No shortcuts (needs Vega as default home)",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = textSize),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-            )
-            else -> shortcuts.forEach { sc ->
-                Surface(
-                    onClick = { onPick(sc) },
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Text(
-                        text = sc.label,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = textSize),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .widthIn(max = 180.dp)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-        Surface(
-            onClick = onClose,
-            shape = CircleShape,
-            color = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Hide shortcuts",
-                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                modifier = Modifier.padding(6.dp).size(14.dp)
-            )
-        }
-    }
-}
+/** Notifications (key@time) already expanded on Home this session: they lose the "new" dot. */
+private val seenNotificationKeys = androidx.compose.runtime.mutableStateListOf<String>()
 
 private fun formatNotifRelativeTime(timestampMs: Long, nowMs: Long): String {
     val diffSec = ((nowMs - timestampMs) / 1000L).coerceAtLeast(0L)
