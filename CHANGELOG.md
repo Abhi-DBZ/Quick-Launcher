@@ -3,6 +3,7 @@
 ## v0.22.1
 ### 🎨 UI & UX Improvements
 - **Tidier Settings**: **Gestures & animations** now has three clear sections: Home screen gestures, Floating button gestures (short names: Single tap, Swipe up…) and App animations (moved here from Home screen)
+- **Smaller Look Preview**: The live preview in Look is now a short card with two pages, **Clock** (clock, date, status line) and **Apps** (app and folder rows with the floating button), so the settings below get much more room. The chips pick the page (Colors and Text & sizes show Clock; Icons and Button show Apps), changing a setting jumps to the page it affects, and you can swipe or tap the dots
 - **About**: "Backup & About" is now **About**: app updates, What's new and the welcome guide first, then backup & restore, and a GitHub button at the bottom that opens the project page
 
 ### 🐛 Bug Fixes
