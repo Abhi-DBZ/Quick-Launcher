@@ -12,9 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,19 +40,22 @@ internal fun Modifier.launchOrigin(appKey: String?): Modifier = composed {
         }
 }
 
-/** A short highlight on the Home row an app was opened from, as Home comes back ("Back to app"). */
-internal fun Modifier.returnGlow(appKey: String, color: Color): Modifier = composed {
-    val glow = remember { Animatable(0f) }
+/**
+ * "Back to app": the Home row an app was opened from grows a little and springs back as Home
+ * returns, like the app landing back in it. No background colour, so it never looks like a press.
+ */
+internal fun Modifier.returnSettle(appKey: String): Modifier = composed {
+    val scale = remember { Animatable(1f) }
     val tick = LaunchOrigin.glowTick
     LaunchedEffect(tick) {
         if (tick > 0 && LaunchOrigin.glowKey == appKey) {
-            glow.snapTo(0.38f)
-            glow.animateTo(0f, tween(durationMillis = 900))
+            scale.snapTo(1.06f)
+            scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f))
         }
     }
-    drawBehind {
-        val a = glow.value
-        if (a > 0f) drawRoundRect(color.copy(alpha = a), cornerRadius = CornerRadius(10.dp.toPx()))
+    graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
     }
 }
 

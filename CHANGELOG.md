@@ -3,6 +3,7 @@
 ## v0.22.0
 ### 🐛 Bug Fixes
 - **Smooth Update Download**: The in-app updater no longer freezes while downloading; the progress bar now moves smoothly, shows "Connecting…" before the download starts, and "Opening Android's installer…" while the update is handed over (that step used to lock the screen)
+- **Back to App Looks Right**: With the "Back to app" closing animation, the app you return from no longer shows a background card (it looked like a stuck press); its row now gives a small settle as Home zooms back in
 - **A–Z Bar in the App Drawer**: The A–Z bar in the App Drawer now sits at the same height as on Home instead of starting at the very top
 
 ## v0.21.0
