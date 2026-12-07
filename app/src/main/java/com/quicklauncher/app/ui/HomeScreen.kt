@@ -1120,7 +1120,7 @@ fun HomeScreen(
 
         // Right-edge Alphabet Wave aligned to where the Home app list starts
         if (showHomeWave && visibleApps.isNotEmpty()) {
-            val bottomReservePx = with(density) { 124.dp.toPx() }
+            val bottomReservePx = with(density) { ALPHABET_WAVE_BOTTOM_GAP.toPx() }
             val minWaveHeightPx = with(density) { alphabetWaveRailHeight().toPx() }
             val minTopPx = with(density) { 64.dp.toPx() }
             val fallbackTopPx = with(density) { 280.dp.toPx() }

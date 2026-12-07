@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.22.0
+### 🐛 Bug Fixes
+- **Smooth Update Download**: The in-app updater no longer freezes while downloading; the progress bar now moves smoothly, shows "Connecting…" before the download starts, and "Opening Android's installer…" while the update is handed over (that step used to lock the screen)
+- **A–Z Bar in the App Drawer**: The A–Z bar in the App Drawer now sits at the same height as on Home instead of starting at the very top
+
 ## v0.21.0
 ### ✨ New Features
 - **App Animations**: Choose how apps open and how Home comes back, in Home screen › App animations. Both start on **System default**, so nothing changes until you pick

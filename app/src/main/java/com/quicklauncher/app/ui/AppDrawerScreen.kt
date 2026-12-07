@@ -86,6 +86,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -438,10 +439,12 @@ fun AppDrawerScreen(
         }
 
         // Main App List + Curved Wave + Bottom-Right Floating Search Circle
+        var listBoxHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .onSizeChanged { listBoxHeightPx = it.height }
         ) {
             if (filteredApps.isEmpty() && query.isNotBlank() && !hasExtraHits) {
                 Column(
@@ -727,7 +730,11 @@ fun AppDrawerScreen(
                         activeLetter = null
                         pointerY = -1f
                     },
-                    topOffset = 12.dp
+                    // Same spot as on Home: the rail ends ALPHABET_WAVE_BOTTOM_GAP above the bottom
+                    topOffset = with(LocalDensity.current) {
+                        (listBoxHeightPx.toDp() - ALPHABET_WAVE_BOTTOM_GAP - alphabetWaveRailHeight())
+                            .coerceAtLeast(12.dp)
+                    }
                 )
             }
 

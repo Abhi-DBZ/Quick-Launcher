@@ -44,8 +44,8 @@ android {
         applicationId = "com.quicklauncher.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.21.0"
+        versionCode = 23
+        versionName = "0.22.0"
         buildConfigField("String", "WHATS_NEW", whatsNewLiteral(rootProject.file("CHANGELOG.md")))
     }
 

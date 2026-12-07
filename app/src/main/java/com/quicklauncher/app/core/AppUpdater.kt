@@ -34,7 +34,12 @@ sealed interface UpdateState {
     data object Checking : UpdateState
     data object UpToDate : UpdateState
     data class Available(val release: AppReleaseInfo) : UpdateState
-    data class Downloading(val release: AppReleaseInfo, val progress: Float) : UpdateState
+    /** progress 0..1 (0 = still connecting); installing = handing the APK to Android's installer. */
+    data class Downloading(
+        val release: AppReleaseInfo,
+        val progress: Float,
+        val installing: Boolean = false
+    ) : UpdateState
     data class Error(val message: String, val release: AppReleaseInfo? = null) : UpdateState
 }
 
@@ -89,13 +94,16 @@ class AppUpdater(private val context: Context) {
             }
             apkResult.fold(
                 onSuccess = { file ->
-                    _state.value = UpdateState.Available(release)
-                    runCatching { commitInstallSession(file) }.onFailure { err ->
-                        _state.value = UpdateState.Error(
-                            "Install failed: ${err.message ?: "unknown error"}",
-                            release
-                        )
-                    }
+                    // Copying the APK into the install session takes seconds: never on the main thread
+                    _state.value = UpdateState.Downloading(release, 1f, installing = true)
+                    runCatching { withContext(Dispatchers.IO) { commitInstallSession(file) } }
+                        .onSuccess { _state.value = UpdateState.Available(release) }
+                        .onFailure { err ->
+                            _state.value = UpdateState.Error(
+                                "Install failed: ${err.message ?: "unknown error"}",
+                                release
+                            )
+                        }
                 },
                 onFailure = { err ->
                     _state.value = UpdateState.Error(
@@ -162,13 +170,22 @@ class AppUpdater(private val context: Context) {
                 target.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     var written = 0L
+                    var lastPercent = -1
+                    var lastEmitMs = 0L
                     while (true) {
                         val read = input.read(buf)
                         if (read < 0) break
                         out.write(buf, 0, read)
                         written += read
                         if (total > 0) {
-                            onProgress((written.toFloat() / total).coerceIn(0f, 1f))
+                            // At most a few updates a second: each one redraws the Settings screen
+                            val percent = (written * 100 / total).toInt().coerceIn(0, 100)
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (percent != lastPercent && (now - lastEmitMs >= PROGRESS_INTERVAL_MS || percent == 100)) {
+                                lastPercent = percent
+                                lastEmitMs = now
+                                onProgress(percent / 100f)
+                            }
                         }
                     }
                 }
@@ -206,7 +223,8 @@ class AppUpdater(private val context: Context) {
         }
 
     companion object {
-        const val REPO = "Abhi-DBZ/Quick-Launcher"
+        const val REPO = "Abhi-DBZ/Vega-Launcher"
+        private const val PROGRESS_INTERVAL_MS = 150L
 
         @Volatile
         var isForeground: Boolean = false

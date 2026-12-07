@@ -54,6 +54,9 @@ fun alphabetWaveEdgeInset(): Dp = (LocalConfiguration.current.screenWidthDp * 0.
 fun alphabetWaveRailHeight(): Dp =
     (LocalConfiguration.current.screenHeightDp * 0.58f).coerceIn(300f, 520f).dp
 
+/** Space kept between the bottom of the A-Z rail and the bottom of the screen (Home and App Drawer). */
+val ALPHABET_WAVE_BOTTOM_GAP: Dp = 124.dp
+
 /** Horizontal space lists must leave free on the right for the rail. */
 @Composable
 fun alphabetWaveGutter(): Dp = 48.dp + alphabetWaveEdgeInset()

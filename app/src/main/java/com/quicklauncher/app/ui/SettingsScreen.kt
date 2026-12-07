@@ -1463,6 +1463,12 @@ fun SettingsScreen(
         }
         val isDownloading = updateState is UpdateState.Downloading
         val progress = (updateState as? UpdateState.Downloading)?.progress ?: 0f
+        val installing = (updateState as? UpdateState.Downloading)?.installing == true
+        val shownProgress by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = progress,
+            animationSpec = tween(durationMillis = 220),
+            label = "update_progress"
+        )
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
         ModalBottomSheet(
@@ -1553,12 +1559,21 @@ fun SettingsScreen(
                         }
                     }
                     is UpdateState.Downloading -> {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (installing || progress <= 0f) {
+                            // Connecting, or handing the APK to Android: no percentage to show
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { shownProgress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Text(
-                            text = "${(progress * 100).roundToInt()}% downloaded — Android will prompt to install once ready.",
+                            text = when {
+                                installing -> "Downloaded. Opening Android's installer…"
+                                progress <= 0f -> "Connecting to GitHub…"
+                                else -> "${(progress * 100).roundToInt()}% downloaded — Android will prompt to install once ready."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
