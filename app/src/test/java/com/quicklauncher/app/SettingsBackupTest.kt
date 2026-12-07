@@ -36,10 +36,10 @@ class SettingsBackupTest {
     @Test
     fun clockStyleHasThirtyOptionsAndWeatherCompactFormatsDegreeOnly() {
         assertEquals(30, ClockStyle.entries.size)
-        assertEquals(10, StatusIconTheme.entries.size)
-        assertEquals(10, WeatherIconPreset.entries.size)
-        assertEquals(10, BatteryIconPreset.entries.size)
-        assertEquals(10, StepsIconPreset.entries.size)
+        assertEquals(20, StatusIconTheme.entries.size)
+        assertEquals(20, WeatherIconPreset.entries.size)
+        assertEquals(20, BatteryIconPreset.entries.size)
+        assertEquals(20, StepsIconPreset.entries.size)
         assertEquals(
             listOf(StatusItemType.STEPS, StatusItemType.WEATHER, StatusItemType.BATTERY),
             StatusItemType.parseOrder("steps,weather,battery")
