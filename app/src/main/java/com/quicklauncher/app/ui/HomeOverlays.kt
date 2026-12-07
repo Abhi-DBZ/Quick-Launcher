@@ -473,7 +473,7 @@ fun HomeButtonCustomizeSheet(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(40.dp)
                                             .border(
                                                 width = 2.dp,
                                                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -482,7 +482,7 @@ fun HomeButtonCustomizeSheet(
                                             .padding(4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        HomeButtonSwatch(style = style, icon = homeButtonIcon, size = 36.dp)
+                                        HomeButtonSwatch(style = style, icon = homeButtonIcon, size = 32.dp)
                                     }
                                     Text(
                                         text = BUTTON_STYLE_SHORT_LABELS[style] ?: style.label,
@@ -505,8 +505,8 @@ fun HomeButtonCustomizeSheet(
                                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                         Box(
                                             modifier = Modifier
-                                                .padding(vertical = 3.dp)
-                                                .size(38.dp)
+                                                .padding(vertical = 2.dp)
+                                                .size(34.dp)
                                                 .clip(CircleShape)
                                                 .background(
                                                     if (selected) MaterialTheme.colorScheme.primary
@@ -518,7 +518,7 @@ fun HomeButtonCustomizeSheet(
                                             HomeButtonGlyph(
                                                 icon = icon,
                                                 tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                                size = 18.dp
+                                                size = 16.dp
                                             )
                                         }
                                     }
@@ -633,7 +633,7 @@ private fun ButtonSheetLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
+        modifier = Modifier.padding(top = 6.dp, bottom = 5.dp)
     )
 }
 

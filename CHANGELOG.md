@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.22.1
+### 🐛 Bug Fixes
+- **Round Icons in the Floating Button Sheet**: The style buttons and icon circles on the Look tab are a little smaller, so the second row of icons is no longer squeezed into ovals
+
 ## v0.22.0
 ### 🎨 UI & UX Improvements
 - **New Floating Button Sheet**: Long-press the floating button for a compact card: your button in the middle (it changes as you pick), **Look** and **Actions** tabs (styles drawn as real buttons, all icons in two rows, your six gestures in a short list), and **Gestures** and **Settings** buttons at the bottom; Settings opens Vega's settings
