@@ -147,7 +147,8 @@ class AppRepository(
                         originalLabel = label,
                         displayLabel = label,
                         userSerialNumber = serial,
-                        isWorkProfile = isWork
+                        isWorkProfile = isWork,
+                        firstInstallTimeMs = runCatching { info.firstInstallTime }.getOrDefault(0L)
                     )
                 )
             }
@@ -281,7 +282,8 @@ class AppRepository(
                     originalLabel = orig,
                     displayLabel = orig,
                     userSerialNumber = o.optLong("user", 0L),
-                    isWorkProfile = o.optBoolean("work", false)
+                    isWorkProfile = o.optBoolean("work", false),
+                    firstInstallTimeMs = o.optLong("installed", 0L)
                 )
             }
         }.getOrDefault(emptyList())
@@ -299,6 +301,7 @@ class AppRepository(
                         .put("orig", app.originalLabel)
                         .put("user", app.userSerialNumber)
                         .put("work", app.isWorkProfile)
+                        .put("installed", app.firstInstallTimeMs)
                 )
             }
             cacheFile.writeText(arr.toString())

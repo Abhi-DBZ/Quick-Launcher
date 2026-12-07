@@ -100,12 +100,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import com.quicklauncher.app.core.ContactSearch
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -247,6 +253,15 @@ fun SettingsScreen(
     val musicAlbumArt by settings.musicAlbumArt.collectAsState()
     val exactAccentColors by settings.exactAccentColors.collectAsState()
     val autoRotate by settings.autoRotate.collectAsState()
+    val markNewApps by settings.markNewApps.collectAsState()
+    val showNextAlarm by settings.showNextAlarm.collectAsState()
+    val searchContacts by settings.searchContacts.collectAsState()
+    val searchSettings by settings.searchSettings.collectAsState()
+    var showWhatsNewSheet by remember { mutableStateOf(false) }
+    var showColorPicker by remember { mutableStateOf(false) }
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> settings.setSearchContacts(granted) }
     val textAlign by settings.textAlign.collectAsState()
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
@@ -701,6 +716,12 @@ fun SettingsScreen(
 
                             SettingsSection("Calendar & Music") {
                                 SwitchSetting(
+                                    title = "Next alarm",
+                                    subtitle = "Shows your next alarm under the clock, beside the calendar event",
+                                    checked = showNextAlarm,
+                                    onCheckedChange = settings::setShowNextAlarm
+                                )
+                                SwitchSetting(
                                     title = "Next calendar event",
                                     subtitle = if (calendarGranted) "Shows upcoming event under clock" else "Requests calendar read permission",
                                     checked = showCalendar,
@@ -919,7 +940,7 @@ fun SettingsScreen(
                                             PRESET_COLORS.forEach { (name, argb) ->
                                                 val isSelected = seedColor == argb &&
                                                     (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S)
-                                                val isMonoSwatch = argb == MONO_SEED
+                                                val isMonoSwatch = isMonoSeed(argb)
                                                 Box(
                                                     modifier = Modifier
                                                         .size(36.dp)
@@ -946,7 +967,7 @@ fun SettingsScreen(
                                                             modifier = Modifier
                                                                 .size(16.dp)
                                                                 .clip(CircleShape)
-                                                                .background(Color.White)
+                                                                .background(if (argb == MONO_SEED) Color.White else Color(0xFFB9B9C0))
                                                         )
                                                     }
                                                     if (isSelected) {
@@ -957,6 +978,41 @@ fun SettingsScreen(
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                     }
+                                                }
+                                            }
+                                            // Custom colour: rainbow swatch opens the picker; once picked it shows that colour
+                                            val usingMonet = dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                                            val isCustomSelected = !usingMonet && PRESET_COLORS.none { it.second == seedColor }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Brush.sweepGradient(HUE_RAINBOW))
+                                                    .border(
+                                                        width = if (isCustomSelected) 2.5.dp else 1.dp,
+                                                        color = if (isCustomSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable { showColorPicker = true },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(20.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (isCustomSelected) Color(seedColor) else Color.White),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isCustomSelected) Icons.Rounded.Check else Icons.Rounded.Add,
+                                                        contentDescription = "Pick a custom color",
+                                                        tint = if (isCustomSelected) {
+                                                            if (Color(seedColor).luminance() > 0.5f) Color.Black else Color.White
+                                                        } else {
+                                                            Color.Black
+                                                        },
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
                                                 }
                                             }
                                         }
@@ -1245,6 +1301,34 @@ fun SettingsScreen(
                                     checked = autoKeyboard,
                                     onCheckedChange = settings::setAutoKeyboardDrawer
                                 )
+                                SwitchSetting(
+                                    title = "Mark new apps",
+                                    subtitle = "A small dot beside apps installed in the last 2 days",
+                                    checked = markNewApps,
+                                    onCheckedChange = settings::setMarkNewApps
+                                )
+                                SwitchSetting(
+                                    title = "Search settings pages",
+                                    subtitle = "Typing \"wifi\" or \"battery\" also offers that system settings page",
+                                    checked = searchSettings,
+                                    onCheckedChange = settings::setSearchSettings
+                                )
+                                SwitchSetting(
+                                    title = "Search contacts",
+                                    subtitle = if (searchContacts && !ContactSearch.hasPermission(context)) {
+                                        "Contacts permission needed: tap to allow"
+                                    } else {
+                                        "Drawer search also finds people in your contacts"
+                                    },
+                                    checked = searchContacts && ContactSearch.hasPermission(context),
+                                    onCheckedChange = { enabled ->
+                                        if (enabled && !ContactSearch.hasPermission(context)) {
+                                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                        } else {
+                                            settings.setSearchContacts(enabled)
+                                        }
+                                    }
+                                )
                                 SettingRow(
                                     title = "Hide apps from app drawer",
                                     subtitle = if (hiddenApps.isEmpty()) "None hidden — tap to choose apps" else "${hiddenApps.size} hidden from drawer & Home",
@@ -1391,6 +1475,11 @@ fun SettingsScreen(
                             }
                             SettingsSection("About") {
                                 SettingRow(
+                                    title = "What's new",
+                                    subtitle = "Changes in v${BuildConfig.VERSION_NAME}",
+                                    onClick = { showWhatsNewSheet = true }
+                                )
+                                SettingRow(
                                     title = "Welcome guide",
                                     subtitle = "Replay onboarding tour & quick setup",
                                     onClick = {
@@ -1410,6 +1499,18 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showColorPicker) {
+        ColorPickerDialog(
+            initialArgb = seedColor,
+            onDismiss = { showColorPicker = false },
+            onPick = { settings.setSeedColor(it) }
+        )
+    }
+
+    if (showWhatsNewSheet) {
+        WhatsNewSheet(onDismiss = { showWhatsNewSheet = false })
     }
 
     // Bottom-sliding In-app update sheet
@@ -2260,7 +2361,7 @@ private fun <T> ChipRowSetting(
 }
 
 @Composable
-private fun FormattedChangelogNotes(
+internal fun FormattedChangelogNotes(
     notes: String,
     modifier: Modifier = Modifier
 ) {

@@ -43,10 +43,15 @@ import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.ThemeMode
 
 const val MONO_SEED = 0xFF808080.toInt()
+/** Second monochrome option: soft silver-grey accents instead of pure black / white. */
+const val MONO_SILVER_SEED = 0xFF8A8A90.toInt()
 const val OXYGEN_RED_SEED = 0xFFEB0028.toInt()
+
+fun isMonoSeed(seed: Int): Boolean = seed == MONO_SEED || seed == MONO_SILVER_SEED
 
 val PRESET_COLORS = listOf(
     "Monochrome" to MONO_SEED,
+    "Silver Mono" to MONO_SILVER_SEED,
     "OxygenOS Red" to OXYGEN_RED_SEED,
     "Crimson" to 0xFFD32F2F.toInt(),
     "Sunset" to 0xFFFF6D00.toInt(),
@@ -59,7 +64,19 @@ val PRESET_COLORS = listOf(
     "Indigo" to 0xFF3F51B5.toInt(),
     "Purple" to 0xFF8E24AA.toInt(),
     "Rose" to 0xFFD81B60.toInt(),
-    "Slate" to 0xFF546E7A.toInt()
+    "Slate" to 0xFF546E7A.toInt(),
+    "Coral" to 0xFFFF7043.toInt(),
+    "Lime" to 0xFFC0CA33.toInt(),
+    "Mint" to 0xFF4DB6AC.toInt(),
+    "Turquoise" to 0xFF00BFA5.toInt(),
+    "Sky Blue" to 0xFF29B6F6.toInt(),
+    "Navy" to 0xFF283593.toInt(),
+    "Lavender" to 0xFF9575CD.toInt(),
+    "Plum" to 0xFF6A1B9A.toInt(),
+    "Magenta" to 0xFFE91E63.toInt(),
+    "Maroon" to 0xFF8E2430.toInt(),
+    "Mocha" to 0xFF795548.toInt(),
+    "Olive" to 0xFF827717.toInt()
 )
 
 val LocalCustomAppIcons = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
@@ -162,10 +179,30 @@ fun QuickLauncherTheme(
                 seedColor = Color(seed),
                 isDark = dark,
                 isAmoled = false,
-                style = if (seed == MONO_SEED) PaletteStyle.Monochrome else PaletteStyle.TonalSpot
+                style = if (isMonoSeed(seed)) PaletteStyle.Monochrome else PaletteStyle.TonalSpot
             )
-            if (exactAccent && seed != MONO_SEED) {
+            if (exactAccent && !isMonoSeed(seed)) {
                 exactAccentScheme(Color(seed), dark)
+            } else if (seed == MONO_SILVER_SEED) {
+                if (dark) {
+                    base.copy(
+                        primary = Color(0xFFB9B9C0),
+                        onPrimary = Color(0xFF1A1A1E),
+                        primaryContainer = Color(0xFF34343A),
+                        onPrimaryContainer = Color(0xFFE6E6EA),
+                        secondary = Color(0xFF9E9EA6),
+                        onSecondary = Color(0xFF1A1A1E)
+                    )
+                } else {
+                    base.copy(
+                        primary = Color(0xFF5E5E66),
+                        onPrimary = Color.White,
+                        primaryContainer = Color(0xFFE8E8EC),
+                        onPrimaryContainer = Color(0xFF2A2A30),
+                        secondary = Color(0xFF75757D),
+                        onSecondary = Color.White
+                    )
+                }
             } else if (seed == MONO_SEED) {
                 if (dark) {
                     base.copy(

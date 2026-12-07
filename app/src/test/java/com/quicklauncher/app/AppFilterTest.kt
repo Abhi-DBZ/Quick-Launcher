@@ -46,6 +46,24 @@ class AppFilterTest {
     }
 
     @Test
+    fun filterToleratesTypos() {
+        val apps = listOf(app("WhatsApp"), app("Spotify"), app("Camera"), app("Google Maps"), app("Phone"))
+        assertEquals(listOf("WhatsApp"), AppFilter.filterApps(apps, "whtsap").map { it.displayLabel })
+        assertEquals(listOf("WhatsApp"), AppFilter.filterApps(apps, "watsapp").map { it.displayLabel })
+        assertEquals(listOf("Spotify"), AppFilter.filterApps(apps, "spotfy").map { it.displayLabel })
+        assertEquals(listOf("Camera"), AppFilter.filterApps(apps, "camrea").map { it.displayLabel })
+        assertEquals(listOf("Google Maps"), AppFilter.filterApps(apps, "gmaps").map { it.displayLabel })
+    }
+
+    @Test
+    fun exactMatchesRankBeforeTypoMatches() {
+        val apps = listOf(app("Camera"), app("Calendar"))
+        // "cale" is a prefix of Calendar; Camera only comes in as a typo match, so it ranks after
+        val result = AppFilter.filterApps(apps, "cale")
+        assertEquals("Calendar", result.first().displayLabel)
+    }
+
+    @Test
     fun buildSectionIndicesMapsSymbolsAndLetters() {
         val apps = listOf(
             app("1Password"),

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.18.0
+### ✨ New Features
+- **Swipe Left for Shortcuts**: Swipe a Home favorite to the left to open its app shortcuts right under it (for example your top WhatsApp chats); swipe again or tap × to hide them
+- **Next Alarm on Home**: Your next alarm now shows under the clock, beside the next calendar event; tap it to open your alarms (switch in Home screen › Calendar & Music, or long-press the clock)
+- **Smarter Search**: Drawer search now forgives typos ("whtsap" finds WhatsApp, "camrea" finds Camera), offers system settings pages ("wifi", "battery", "display"…) and can find your contacts (turn on **Search contacts** in Apps & folders › App Drawer)
+- **New App Marker**: Apps installed in the last 2 days get a small dot in the App Drawer so you can find what you just installed
+- **What's New Card**: After each update Vega shows what changed, once; reopen it any time from Backup & About › What's new
+- **More Theme Colors + Custom Picker**: 12 new theme colors, a second monochrome option ("Silver Mono") and a **custom color** swatch that opens a hue / saturation / brightness picker with hex input
+
 ## v0.17.0
 ### ✨ New Features
 - **Long-press Clock & Status to Customize**: Long-press the clock, date, weather, battery or steps on Home to open a quick sheet with clock style, time format, which status items show, status icon theme and their sizes

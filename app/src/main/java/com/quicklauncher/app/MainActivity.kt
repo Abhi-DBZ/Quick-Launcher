@@ -578,9 +578,22 @@ private fun VegaLauncherRoot(
             allApps = allApps,
             isDefaultHome = isDefaultHome,
             onRequestDefaultHome = onRequestDefaultHome,
-            onFinish = { settings.setOnboardingDone(true) }
+            onFinish = {
+                // A fresh install has nothing "new" to announce
+                settings.lastSeenVersionCode = BuildConfig.VERSION_CODE
+                settings.setOnboardingDone(true)
+            }
         )
         return
+    }
+
+    // "What's new" card: once per update, after onboarding
+    var showWhatsNew by remember { mutableStateOf(settings.lastSeenVersionCode < BuildConfig.VERSION_CODE) }
+    if (showWhatsNew) {
+        com.quicklauncher.app.ui.WhatsNewSheet(onDismiss = {
+            settings.lastSeenVersionCode = BuildConfig.VERSION_CODE
+            showWhatsNew = false
+        })
     }
 
     val backdropColor = when {

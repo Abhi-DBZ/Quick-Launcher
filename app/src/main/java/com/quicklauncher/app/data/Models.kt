@@ -204,8 +204,18 @@ data class AppEntry(
     val originalLabel: String,
     val displayLabel: String = originalLabel,
     val userSerialNumber: Long = 0L,
-    val isWorkProfile: Boolean = false
-)
+    val isWorkProfile: Boolean = false,
+    /** When the package was first installed (epoch ms), 0 if unknown. Drives the "new app" dot. */
+    val firstInstallTimeMs: Long = 0L
+) {
+    fun isRecentlyInstalled(nowMs: Long): Boolean =
+        firstInstallTimeMs > 0L && nowMs - firstInstallTimeMs in 0L until NEW_APP_WINDOW_MS
+
+    companion object {
+        /** How long a newly installed app keeps its marker in the drawer: 2 days. */
+        const val NEW_APP_WINDOW_MS = 2L * 24L * 60L * 60L * 1000L
+    }
+}
 
 data class AppShortcutItem(
     val id: String,

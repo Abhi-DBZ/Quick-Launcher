@@ -49,6 +49,10 @@ class SettingsStore(context: Context) {
     private val _musicAlbumArt = MutableStateFlow(prefs.getBoolean(KEY_MUSIC_ALBUM_ART, true))
     private val _exactAccentColors = MutableStateFlow(prefs.getBoolean(KEY_EXACT_ACCENT, false))
     private val _autoRotate = MutableStateFlow(prefs.getBoolean(KEY_AUTO_ROTATE, false))
+    private val _markNewApps = MutableStateFlow(prefs.getBoolean(KEY_MARK_NEW_APPS, true))
+    private val _showNextAlarm = MutableStateFlow(prefs.getBoolean(KEY_SHOW_NEXT_ALARM, true))
+    private val _searchContacts = MutableStateFlow(prefs.getBoolean(KEY_SEARCH_CONTACTS, false))
+    private val _searchSettings = MutableStateFlow(prefs.getBoolean(KEY_SEARCH_SETTINGS, true))
 
     private val _clockStyle = MutableStateFlow(ClockStyle.fromCode(prefs.getInt(KEY_CLOCK_STYLE, 0)))
     private val _clockFormatMode = MutableStateFlow(prefs.getInt(KEY_CLOCK_FORMAT, CLOCK_FORMAT_SYSTEM))
@@ -142,6 +146,10 @@ class SettingsStore(context: Context) {
     val musicAlbumArt: StateFlow<Boolean> = _musicAlbumArt
     val exactAccentColors: StateFlow<Boolean> = _exactAccentColors
     val autoRotate: StateFlow<Boolean> = _autoRotate
+    val markNewApps: StateFlow<Boolean> = _markNewApps
+    val showNextAlarm: StateFlow<Boolean> = _showNextAlarm
+    val searchContacts: StateFlow<Boolean> = _searchContacts
+    val searchSettings: StateFlow<Boolean> = _searchSettings
     val textAlign: StateFlow<HomeTextAlign> = _textAlign
     val clockStyle: StateFlow<ClockStyle> = _clockStyle
     val clockFormatMode: StateFlow<Int> = _clockFormatMode
@@ -339,6 +347,31 @@ class SettingsStore(context: Context) {
         _autoRotate.value = enabled
         prefs.edit().putBoolean(KEY_AUTO_ROTATE, enabled).apply()
     }
+
+    fun setMarkNewApps(enabled: Boolean) {
+        _markNewApps.value = enabled
+        prefs.edit().putBoolean(KEY_MARK_NEW_APPS, enabled).apply()
+    }
+
+    fun setShowNextAlarm(enabled: Boolean) {
+        _showNextAlarm.value = enabled
+        prefs.edit().putBoolean(KEY_SHOW_NEXT_ALARM, enabled).apply()
+    }
+
+    fun setSearchContacts(enabled: Boolean) {
+        _searchContacts.value = enabled
+        prefs.edit().putBoolean(KEY_SEARCH_CONTACTS, enabled).apply()
+    }
+
+    fun setSearchSettings(enabled: Boolean) {
+        _searchSettings.value = enabled
+        prefs.edit().putBoolean(KEY_SEARCH_SETTINGS, enabled).apply()
+    }
+
+    /** versionCode whose "What's new" card was last shown (0 = never). Not part of backups. */
+    var lastSeenVersionCode: Int
+        get() = prefs.getInt(KEY_LAST_SEEN_VERSION, 0)
+        set(value) { prefs.edit().putInt(KEY_LAST_SEEN_VERSION, value).apply() }
 
     fun setTextAlign(align: HomeTextAlign) {
         _textAlign.value = align
@@ -818,6 +851,10 @@ class SettingsStore(context: Context) {
         musicAlbumArt = _musicAlbumArt.value,
         exactAccentColors = _exactAccentColors.value,
         autoRotate = _autoRotate.value,
+        markNewApps = _markNewApps.value,
+        showNextAlarm = _showNextAlarm.value,
+        searchContacts = _searchContacts.value,
+        searchSettings = _searchSettings.value,
         textAlign = _textAlign.value,
         clockStyle = _clockStyle.value,
         clockFormatMode = _clockFormatMode.value,
@@ -889,6 +926,10 @@ class SettingsStore(context: Context) {
         setMusicAlbumArt(parsed.musicAlbumArt)
         setExactAccentColors(parsed.exactAccentColors)
         setAutoRotate(parsed.autoRotate)
+        setMarkNewApps(parsed.markNewApps)
+        setShowNextAlarm(parsed.showNextAlarm)
+        setSearchContacts(parsed.searchContacts)
+        setSearchSettings(parsed.searchSettings)
         setTextAlign(parsed.textAlign)
         setClockStyle(parsed.clockStyle)
         setClockFormatMode(parsed.clockFormatMode)
@@ -1123,6 +1164,11 @@ class SettingsStore(context: Context) {
         private const val KEY_MUSIC_ALBUM_ART = "music_album_art"
         private const val KEY_EXACT_ACCENT = "exact_accent_colors"
         private const val KEY_AUTO_ROTATE = "auto_rotate"
+        private const val KEY_MARK_NEW_APPS = "mark_new_apps"
+        private const val KEY_SHOW_NEXT_ALARM = "show_next_alarm"
+        private const val KEY_SEARCH_CONTACTS = "search_contacts"
+        private const val KEY_SEARCH_SETTINGS = "search_settings"
+        private const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
         const val MIN_FONT_SCALE = 0.05f
         const val MAX_FONT_SCALE = 2.0f
         const val MIN_STATUS_SCALE = 0.50f
@@ -1222,6 +1268,10 @@ data class SettingsSnapshot(
     val musicAlbumArt: Boolean = true,
     val exactAccentColors: Boolean = false,
     val autoRotate: Boolean = false,
+    val markNewApps: Boolean = true,
+    val showNextAlarm: Boolean = true,
+    val searchContacts: Boolean = false,
+    val searchSettings: Boolean = true,
     val textAlign: HomeTextAlign,
     val clockStyle: ClockStyle,
     val clockFormatMode: Int,
@@ -1288,6 +1338,10 @@ fun exportSettingsToJson(
     musicAlbumArt: Boolean = true,
     exactAccentColors: Boolean = false,
     autoRotate: Boolean = false,
+    markNewApps: Boolean = true,
+    showNextAlarm: Boolean = true,
+    searchContacts: Boolean = false,
+    searchSettings: Boolean = true,
     textAlign: HomeTextAlign,
     clockStyle: ClockStyle,
     clockFormatMode: Int,
@@ -1354,6 +1408,10 @@ fun exportSettingsToJson(
     root.put("musicAlbumArt", musicAlbumArt)
     root.put("exactAccentColors", exactAccentColors)
     root.put("autoRotate", autoRotate)
+    root.put("markNewApps", markNewApps)
+    root.put("showNextAlarm", showNextAlarm)
+    root.put("searchContacts", searchContacts)
+    root.put("searchSettings", searchSettings)
     root.put("textAlign", textAlign.code)
     root.put("clockStyle", clockStyle.code)
     root.put("clockFormatMode", clockFormatMode)
@@ -1491,6 +1549,10 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         musicAlbumArt = root.optBoolean("musicAlbumArt", true),
         exactAccentColors = root.optBoolean("exactAccentColors", false),
         autoRotate = root.optBoolean("autoRotate", false),
+        markNewApps = root.optBoolean("markNewApps", true),
+        showNextAlarm = root.optBoolean("showNextAlarm", true),
+        searchContacts = root.optBoolean("searchContacts", false),
+        searchSettings = root.optBoolean("searchSettings", true),
         textAlign = HomeTextAlign.fromCode(root.optInt("textAlign", 0)),
         clockStyle = ClockStyle.fromCode(root.optInt("clockStyle", 0)),
         clockFormatMode = root.optInt("clockFormatMode", SettingsStore.CLOCK_FORMAT_SYSTEM),

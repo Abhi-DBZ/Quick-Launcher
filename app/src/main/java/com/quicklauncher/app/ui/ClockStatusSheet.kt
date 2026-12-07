@@ -55,6 +55,7 @@ fun ClockStatusSheet(
     val showWeather by settings.showWeather.collectAsState()
     val showBattery by settings.showBatteryInfo.collectAsState()
     val showSteps by settings.showStepsInfo.collectAsState()
+    val showAlarm by settings.showNextAlarm.collectAsState()
     val statusTheme by settings.statusIconTheme.collectAsState()
     val clockScale by settings.clockScale.collectAsState()
     val weatherScale by settings.weatherScale.collectAsState()
@@ -117,6 +118,7 @@ fun ClockStatusSheet(
             }
             SheetSwitch("Battery", showBattery) { settings.setShowBatteryInfo(it) }
             SheetSwitch("Steps", showSteps) { settings.setShowStepsInfo(it) }
+            SheetSwitch("Next alarm", showAlarm) { settings.setShowNextAlarm(it) }
 
             SheetLabel("Status icon theme")
             ChipScroller {

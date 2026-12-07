@@ -64,6 +64,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +77,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
@@ -105,6 +107,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -163,7 +166,9 @@ import com.quicklauncher.app.core.MediaControllerHelper
 import com.quicklauncher.app.core.SystemActions
 import com.quicklauncher.app.core.WeatherParser
 import com.quicklauncher.app.core.WeatherRepository
+import com.quicklauncher.app.QuickLauncherApp
 import com.quicklauncher.app.data.AppEntry
+import com.quicklauncher.app.data.AppShortcutItem
 import com.quicklauncher.app.data.BatteryDisplayMode
 import com.quicklauncher.app.data.BatteryIconPreset
 import com.quicklauncher.app.data.CalendarEventSummary
@@ -189,7 +194,9 @@ import com.quicklauncher.app.data.WidgetEntry
 import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.service.NotificationStore
 import com.quicklauncher.app.widget.AppWidgetHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -306,6 +313,8 @@ fun HomeScreen(
     val notifPreviews by NotificationStore.previews.collectAsState()
 
     val nowMs = rememberMinuteTicker()
+    val showNextAlarm by settings.showNextAlarm.collectAsState()
+    val nextAlarmMs = rememberNextAlarmMs(enabled = showNextAlarm, nowMs = nowMs)
     val batteryStatus = rememberBatteryStatus(enabled = showBatteryInfo)
     val todaySteps = rememberTodaySteps(settings = settings, enabled = showStepsInfo)
 
@@ -881,21 +890,49 @@ fun HomeScreen(
                             }
                         }
 
+                        val agendaEvent = if (showCalendar) nextEvent else null
                         AnimatedVisibility(
-                            visible = showCalendar && nextEvent != null,
+                            visible = agendaEvent != null || nextAlarmMs != null,
                             enter = fadeIn(tween(160)) + expandVertically(tween(160)),
                             exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
                         ) {
-                            nextEvent?.let { ev ->
-                                Column(horizontalAlignment = horizontalAlignment) {
-                                    Spacer(Modifier.height(4.dp))
-                                    CalendarLine(
-                                        event = ev,
-                                        clockFormatMode = clockFormatMode,
-                                        textAlign = composeTextAlign,
-                                        scale = fontScale,
-                                        onClick = { SystemActions.openCalendarApp(context) }
-                                    )
+                            // Next alarm and next calendar event share one line under the clock
+                            Column(horizontalAlignment = horizontalAlignment) {
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = when (textAlign) {
+                                        HomeTextAlign.LEFT -> Arrangement.Start
+                                        HomeTextAlign.CENTER -> Arrangement.Center
+                                        HomeTextAlign.RIGHT -> Arrangement.End
+                                    }
+                                ) {
+                                    nextAlarmMs?.let { alarm ->
+                                        AlarmLabel(
+                                            triggerMs = alarm,
+                                            nowMs = nowMs,
+                                            clockFormatMode = clockFormatMode,
+                                            scale = fontScale,
+                                            onClick = { SystemActions.openClockApp(context) }
+                                        )
+                                    }
+                                    if (nextAlarmMs != null && agendaEvent != null) {
+                                        Text(
+                                            text = "  ·  ",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * fontScale).sp),
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                                        )
+                                    }
+                                    agendaEvent?.let { ev ->
+                                        CalendarLine(
+                                            event = ev,
+                                            clockFormatMode = clockFormatMode,
+                                            textAlign = composeTextAlign,
+                                            scale = fontScale,
+                                            onClick = { SystemActions.openCalendarApp(context) },
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1613,7 +1650,8 @@ private fun CalendarLine(
     clockFormatMode: Int,
     textAlign: TextAlign,
     scale: Float,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val is24h = when (clockFormatMode) {
@@ -1635,7 +1673,7 @@ private fun CalendarLine(
         textAlign = textAlign,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp)
@@ -1788,6 +1826,15 @@ private fun VegaAppRow(
         label = "row_swipe_x"
     )
     val swipeTriggerPx = with(LocalDensity.current) { 38.dp.toPx() }
+    // Swipe left on a favourite: its app shortcuts open inline under the row
+    var showInlineShortcuts by remember(app.componentKey) { mutableStateOf(false) }
+    var inlineShortcuts by remember(app.componentKey) { mutableStateOf<List<AppShortcutItem>?>(null) }
+    LaunchedEffect(showInlineShortcuts, app.componentKey) {
+        if (showInlineShortcuts && inlineShortcuts == null) {
+            val repo = (context.applicationContext as QuickLauncherApp).appRepository
+            inlineShortcuts = withContext(Dispatchers.IO) { repo.getShortcuts(app) }
+        }
+    }
     val rowHighlight by androidx.compose.animation.animateColorAsState(
         targetValue = if (pressed || isSelected) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -1851,6 +1898,7 @@ private fun VegaAppRow(
                         var totalDy = 0f
                         var lastPos = down.position
                         var claimingRightSwipe = false
+                        var claimingLeftSwipe = false
                         var triggered = false
 
                         while (true) {
@@ -1865,13 +1913,27 @@ private fun VegaAppRow(
                             totalDx += delta.x
                             totalDy += delta.y
 
-                            if (!claimingRightSwipe) {
-                                if (totalDx < -touchSlop || abs(totalDy) > touchSlop * 1.15f) {
+                            if (!claimingRightSwipe && !claimingLeftSwipe) {
+                                if (abs(totalDy) > touchSlop * 1.15f) {
                                     swipeOffsetX = 0f
                                     break
                                 }
                                 if (totalDx > touchSlop && totalDx > abs(totalDy) * 1.25f) {
                                     claimingRightSwipe = true
+                                } else if (totalDx < -touchSlop && -totalDx > abs(totalDy) * 1.25f) {
+                                    claimingLeftSwipe = true
+                                }
+                            }
+
+                            if (claimingLeftSwipe) {
+                                change.consume()
+                                swipeOffsetX = (totalDx * 0.6f).coerceIn(-swipeTriggerPx * 1.4f, 0f)
+                                if (!triggered && swipeOffsetX <= -swipeTriggerPx) {
+                                    triggered = true
+                                    swipeOffsetX = 0f
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    showInlineShortcuts = !showInlineShortcuts
+                                    break
                                 }
                             }
 
@@ -2214,6 +2276,89 @@ private fun VegaAppRow(
                     }
                 }
             }
+
+            AnimatedVisibility(
+                visible = showInlineShortcuts,
+                enter = fadeIn(tween(150)) + expandVertically(tween(170)),
+                exit = fadeOut(tween(110)) + shrinkVertically(tween(130))
+            ) {
+                InlineShortcutStrip(
+                    shortcuts = inlineShortcuts,
+                    fontSizeSp = fontSizeSp,
+                    onPick = { sc ->
+                        showInlineShortcuts = false
+                        val repo = (context.applicationContext as QuickLauncherApp).appRepository
+                        if (!repo.launchShortcut(sc)) {
+                            android.widget.Toast.makeText(context, "Couldn't open that shortcut", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onClose = { showInlineShortcuts = false }
+                )
+            }
+        }
+    }
+}
+
+/** App shortcuts shown inline under a favourite after a left swipe. */
+@Composable
+private fun InlineShortcutStrip(
+    shortcuts: List<AppShortcutItem>?,
+    fontSizeSp: Float,
+    onPick: (AppShortcutItem) -> Unit,
+    onClose: () -> Unit
+) {
+    val textSize = (14f * (fontSizeSp / 23f).coerceIn(0.8f, 1.3f)).sp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, top = 2.dp, bottom = 6.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        when {
+            shortcuts == null -> Text(
+                text = "Loading…",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = textSize),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            )
+            shortcuts.isEmpty() -> Text(
+                text = "No shortcuts (needs Vega as default home)",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = textSize),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            )
+            else -> shortcuts.forEach { sc ->
+                Surface(
+                    onClick = { onPick(sc) },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Text(
+                        text = sc.label,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = textSize),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 180.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+        Surface(
+            onClick = onClose,
+            shape = CircleShape,
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Hide shortcuts",
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                modifier = Modifier.padding(6.dp).size(14.dp)
+            )
         }
     }
 }
@@ -3705,3 +3850,74 @@ internal fun VegaStarGlyph(
     }
 }
 
+
+/** Trigger time of the next system alarm (epoch ms), or null; follows alarm changes live. */
+@Composable
+private fun rememberNextAlarmMs(enabled: Boolean, nowMs: Long): Long? {
+    val context = LocalContext.current
+    var version by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(context, enabled) {
+        if (!enabled) return@DisposableEffect onDispose {}
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                version++
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter(android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED))
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    return remember(enabled, version, nowMs) {
+        if (!enabled) return@remember null
+        val am = context.getSystemService(android.app.AlarmManager::class.java)
+        val trigger = runCatching { am?.nextAlarmClock?.triggerTime }.getOrNull() ?: return@remember null
+        // Only alarms in the coming week; past ones vanish on the next minute tick
+        trigger.takeIf { it > nowMs - 60_000L && it - nowMs < 7L * 24L * 60L * 60L * 1000L }
+    }
+}
+
+@Composable
+private fun AlarmLabel(
+    triggerMs: Long,
+    nowMs: Long,
+    clockFormatMode: Int,
+    scale: Float,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val is24h = when (clockFormatMode) {
+        SettingsStore.CLOCK_FORMAT_12H -> false
+        SettingsStore.CLOCK_FORMAT_24H -> true
+        else -> DateFormat.is24HourFormat(context)
+    }
+    val time = SimpleDateFormat(if (is24h) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(triggerMs))
+    // Within 24 hours the time alone is clear; further out, add the weekday
+    val label = if (triggerMs - nowMs < 24L * 60L * 60L * 1000L) {
+        time
+    } else {
+        SimpleDateFormat("EEE", Locale.getDefault()).format(Date(triggerMs)) + " " + time
+    }
+    val color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.74f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Alarm,
+            contentDescription = "Next alarm",
+            tint = color,
+            modifier = Modifier.size((14f * scale).coerceIn(9f, 26f).dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * scale).sp),
+            color = color,
+            maxLines = 1
+        )
+    }
+}

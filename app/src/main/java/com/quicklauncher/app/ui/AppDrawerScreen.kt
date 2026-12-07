@@ -18,6 +18,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,8 +55,10 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +81,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -91,15 +96,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quicklauncher.app.core.AppFilter
+import com.quicklauncher.app.core.ContactHit
+import com.quicklauncher.app.core.ContactSearch
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.QuickCalculator
+import com.quicklauncher.app.core.SettingsSearch
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.IconShape
 import com.quicklauncher.app.data.IconThemeStyle
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.service.NotificationStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 @Composable
@@ -129,12 +140,29 @@ fun AppDrawerScreen(
     val showBadges by settings.showNotificationBadges.collectAsState()
     val autoKeyboard by settings.autoKeyboardDrawer.collectAsState()
     val unreadCounts by NotificationStore.unreadPackages.collectAsState()
+    val markNewApps by settings.markNewApps.collectAsState()
+    val searchContacts by settings.searchContacts.collectAsState()
+    val searchSettings by settings.searchSettings.collectAsState()
+    val nowMs = remember(visibleApps) { System.currentTimeMillis() }
 
     var query by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(focusSearchOnOpen || autoKeyboard) }
     val filteredApps = remember(visibleApps, query) {
         AppFilter.filterApps(visibleApps, query)
     }
+    val settingsHits = remember(query, searchSettings) {
+        if (searchSettings) SettingsSearch.search(query) else emptyList()
+    }
+    var contactHits by remember { mutableStateOf<List<ContactHit>>(emptyList()) }
+    LaunchedEffect(query, searchContacts) {
+        if (!searchContacts || query.trim().length < 2) {
+            contactHits = emptyList()
+            return@LaunchedEffect
+        }
+        delay(120) // let fast typing settle before querying the contacts provider
+        contactHits = withContext(Dispatchers.IO) { ContactSearch.search(context, query) }
+    }
+    val hasExtraHits = query.isNotBlank() && (settingsHits.isNotEmpty() || contactHits.isNotEmpty())
     val calcResult = remember(query) {
         QuickCalculator.evaluate(query)
     }
@@ -186,7 +214,13 @@ fun AppDrawerScreen(
             query = ""
         } else if (filteredApps.isEmpty()) {
             keyboard?.hide()
-            onWebSearch(q)
+            val page = settingsHits.firstOrNull()
+            val contact = contactHits.firstOrNull()
+            when {
+                page != null -> SettingsSearch.open(context, page)
+                contact != null -> ContactSearch.open(context, contact)
+                else -> onWebSearch(q)
+            }
             query = ""
         } else {
             keyboard?.hide()
@@ -409,7 +443,7 @@ fun AppDrawerScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            if (filteredApps.isEmpty() && query.isNotBlank()) {
+            if (filteredApps.isEmpty() && query.isNotBlank() && !hasExtraHits) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -522,12 +556,58 @@ fun AppDrawerScreen(
                             iconShape = iconShape,
                             iconSizeDp = iconSizeDp,
                             fontSizeSp = 19f * drawerFontScale,
+                            isNew = markNewApps && app.isRecentlyInstalled(nowMs),
                             onClick = {
                                 keyboard?.hide()
                                 onLaunchApp(app)
                             },
                             onLongPress = { anchorY -> onAppLongPress(app, anchorY) }
                         )
+                    }
+
+                    if (query.isNotBlank() && settingsHits.isNotEmpty()) {
+                        item(key = "hdr_settings") { SearchSectionHeader("Settings") }
+                        items(settingsHits, key = { "set_${it.title}" }) { page ->
+                            SearchExtraRow(
+                                icon = Icons.Rounded.Settings,
+                                label = page.title,
+                                fontSizeSp = 17f * drawerFontScale,
+                                onClick = {
+                                    keyboard?.hide()
+                                    SettingsSearch.open(context, page)
+                                    query = ""
+                                }
+                            )
+                        }
+                    }
+                    if (query.isNotBlank() && contactHits.isNotEmpty()) {
+                        item(key = "hdr_contacts") { SearchSectionHeader("Contacts") }
+                        items(contactHits, key = { "con_${it.id}" }) { hit ->
+                            SearchExtraRow(
+                                icon = Icons.Rounded.Person,
+                                label = hit.name,
+                                fontSizeSp = 17f * drawerFontScale,
+                                onClick = {
+                                    keyboard?.hide()
+                                    ContactSearch.open(context, hit)
+                                    query = ""
+                                }
+                            )
+                        }
+                    }
+                    if (query.isNotBlank() && filteredApps.isEmpty()) {
+                        item(key = "web_search") {
+                            SearchExtraRow(
+                                icon = Icons.Rounded.Public,
+                                label = "Search web for \"${query.trim()}\"",
+                                fontSizeSp = 15f * drawerFontScale,
+                                onClick = {
+                                    keyboard?.hide()
+                                    onWebSearch(query.trim())
+                                    query = ""
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -581,6 +661,7 @@ fun AppDrawerScreen(
                                         iconShape = iconShape,
                                         iconSizeDp = iconSizeDp,
                                         fontSizeSp = 20f * drawerFontScale,
+                                        isNew = markNewApps && app.isRecentlyInstalled(nowMs),
                                         onClick = {},
                                         onLongPress = {}
                                     )
@@ -715,6 +796,7 @@ private fun DrawerAppRow(
     iconShape: IconShape = IconShape.DEFAULT,
     iconSizeDp: Int = 28,
     fontSizeSp: Float,
+    isNew: Boolean = false,
     onClick: () -> Unit,
     onLongPress: (Float?) -> Unit
 ) {
@@ -778,6 +860,17 @@ private fun DrawerAppRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
         )
+        if (isNew) {
+            // Recently installed (2 days): a small dot in the tertiary colour, so it reads
+            // differently from the primary-coloured unread dot
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.tertiary)
+            )
+        }
         if (app.isWorkProfile) {
             Spacer(Modifier.width(8.dp))
             Text(
@@ -795,5 +888,55 @@ private fun DrawerAppRow(
                     .background(MaterialTheme.colorScheme.primary)
             )
         }
+    }
+}
+
+@Composable
+private fun SearchSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 6.dp, top = 16.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun SearchExtraRow(
+    icon: ImageVector,
+    label: String,
+    fontSizeSp: Float,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = fontSizeSp.sp, fontWeight = FontWeight.Normal),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

@@ -10,6 +10,32 @@ val keyFile = rootProject.file("keystore/key.properties")
 val keyProps = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
 val hasKey = keyFile.exists()
 
+// In-app "What's new" card: the newest section of CHANGELOG.md (the release being built),
+// baked into BuildConfig.WHATS_NEW as a Java string literal (non-ASCII escaped as \uXXXX).
+// Note: CI reads the version with a grep on this file, so the word for it appears only once below.
+fun whatsNewLiteral(file: java.io.File): String {
+    val section = if (file.exists()) {
+        file.readLines(Charsets.UTF_8)
+            .dropWhile { !it.startsWith("## ") }
+            .drop(1)
+            .takeWhile { !it.startsWith("## ") }
+            .joinToString("\n")
+            .trim()
+    } else ""
+    val sb = StringBuilder("\"")
+    for (c in section) {
+        when {
+            c == '\\' -> sb.append("\\\\")
+            c == '"' -> sb.append("\\\"")
+            c == '\n' -> sb.append("\\n")
+            c == '\r' -> {}
+            c.code < 32 || c.code > 126 -> sb.append(String.format("\\u%04x", c.code))
+            else -> sb.append(c)
+        }
+    }
+    return sb.append("\"").toString()
+}
+
 android {
     namespace = "com.quicklauncher.app"
     compileSdk = 37
@@ -18,8 +44,9 @@ android {
         applicationId = "com.quicklauncher.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.17.0"
+        versionCode = 19
+        versionName = "0.18.0"
+        buildConfigField("String", "WHATS_NEW", whatsNewLiteral(rootProject.file("CHANGELOG.md")))
     }
 
     signingConfigs {
