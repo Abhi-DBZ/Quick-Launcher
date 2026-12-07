@@ -44,8 +44,8 @@ android {
         applicationId = "com.quicklauncher.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.22.1"
+        versionCode = 25
+        versionName = "0.22.2"
         buildConfigField("String", "WHATS_NEW", whatsNewLiteral(rootProject.file("CHANGELOG.md")))
     }
 
@@ -101,6 +101,8 @@ dependencies {
     // The code scanner pulls in an old androidx.fragment; lint (release) needs 1.3.0+ for the
     // Activity Result API, so pin a current one
     implementation("androidx.fragment:fragment-ktx:1.8.9")
+    // Updater downloads: IPv4-first DNS so a poor IPv6 route to GitHub's download host cannot stall it
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.22.2
+### 🐛 Bug Fixes
+- **Faster, Clearer Updates**: The updater now connects to GitHub's download server over IPv4 first, so it no longer sits on "Connecting…" for minutes on some mobile networks. While it works it shows the seconds spent connecting, then the percentage and megabytes downloaded
+- **No Download Button Behind the Install Prompt**: Once the update is downloaded the sheet says **Ready to install** with an **Install** button (in case you closed Android's prompt) instead of showing the changelog and Download button again; a downloaded update is reused, not downloaded twice
+
 ## v0.22.1
 ### 🎨 UI & UX Improvements
 - **Tidier Settings**: **Gestures & animations** now has three clear sections: Home screen gestures, Floating button gestures (short names: Single tap, Swipe up…) and App animations (moved here from Home screen)
