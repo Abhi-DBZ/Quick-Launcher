@@ -1,6 +1,9 @@
 # Changelog
 
 ## v0.22.0
+### 🎨 UI & UX Improvements
+- **New Floating Button Sheet**: Long-press the floating button for a compact card: your button in the middle (it changes as you pick), **Look** and **Actions** tabs (styles drawn as real buttons, all icons in two rows, your six gestures in a short list), and **Gestures** and **Settings** buttons at the bottom; Settings opens Vega's settings
+
 ### 🐛 Bug Fixes
 - **Smooth Update Download**: The in-app updater no longer freezes while downloading; the progress bar now moves smoothly, shows "Connecting…" before the download starts, and "Opening Android's installer…" while the update is handed over (that step used to lock the screen)
 - **No Leftover Press Card**: When you come back to Home, the app you opened no longer looks pressed; the press card shows while you tap and is gone on return (with "Back to app", the row now gives a small settle instead of a highlight)

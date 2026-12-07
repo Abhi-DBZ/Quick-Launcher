@@ -858,6 +858,11 @@ private fun VegaLauncherRoot(
                 drawerSlideHorizontal = false
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.GESTURES)
+            },
+            onOpenLauncherSettings = {
+                drawerSlideHorizontal = false
+                onNavigate(LauncherScreen.SETTINGS, false, false)
+                onSelectSettingsCategory(SettingsCategory.MENU)
             }
         )
     }

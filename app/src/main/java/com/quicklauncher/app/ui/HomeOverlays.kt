@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Folder
@@ -99,6 +102,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -335,13 +339,15 @@ fun HomeButtonCustomizeSheet(
     settings: SettingsStore,
     allApps: List<AppEntry>,
     onDismiss: () -> Unit,
-    onOpenGestureSettings: () -> Unit
+    onOpenGestureSettings: () -> Unit,
+    onOpenLauncherSettings: () -> Unit
 ) {
     val homeButtonStyle by settings.homeButtonStyle.collectAsState()
     val homeButtonIcon by settings.homeButtonIcon.collectAsState()
     val gestures by settings.gestures.collectAsState()
 
     var editingTrigger by remember { mutableStateOf<GestureTrigger?>(null) }
+    var tab by remember { mutableIntStateOf(lastButtonSheetTab) }
 
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
@@ -389,91 +395,201 @@ fun HomeButtonCustomizeSheet(
                     onClick = {}
                 )
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Customize Floating Button",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-                    )
-                    IconButton(onClick = { closeThen() }, modifier = Modifier.size(32.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                // Header: the button itself, centred, in the current style and icon
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        HomeButtonSwatch(style = homeButtonStyle, icon = homeButtonIcon, size = 52.dp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Floating button",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                    IconButton(
+                        onClick = { closeThen() },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(32.dp)
+                    ) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
-                Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    HomeButtonStyle.entries.forEach { style ->
-                        FilterChip(
-                            selected = style == homeButtonStyle,
-                            onClick = { settings.setHomeButtonStyle(style) },
-                            label = { Text(style.label) }
-                        )
-                    }
-                }
-
+                // Look / Actions tabs
                 Spacer(Modifier.height(12.dp))
-                Text("Icon", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(6.dp))
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .padding(3.dp)
                 ) {
-                    HomeButtonIcon.entries.forEach { icon ->
-                        FilterChip(
-                            selected = icon == homeButtonIcon,
-                            onClick = { settings.setHomeButtonIcon(icon) },
-                            label = { Text(icon.label) }
-                        )
+                    listOf("Look", "Actions").forEachIndexed { index, label ->
+                        val selected = tab == index
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clickable {
+                                    tab = index
+                                    lastButtonSheetTab = index
+                                }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
-                Text("Actions", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(4.dp))
-                GestureTrigger.entries.filter { it.isHomeButton }.forEach { trigger ->
-                    val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
-                    val summary = gestureBindingSummary(binding, allApps)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { editingTrigger = trigger }
-                            .padding(horizontal = 6.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(trigger.label, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                // Same height on both tabs, so switching never makes the card jump
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(BUTTON_SHEET_PANE_HEIGHT)
+                        .padding(top = 6.dp)
+                ) {
+                    if (tab == 0) {
+                        ButtonSheetLabel("Style")
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            HomeButtonStyle.entries.forEach { style ->
+                                val selected = style == homeButtonStyle
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { settings.setHomeButtonStyle(style) }
+                                        .padding(vertical = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .border(
+                                                width = 2.dp,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                shape = CircleShape
+                                            )
+                                            .padding(4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        HomeButtonSwatch(style = style, icon = homeButtonIcon, size = 36.dp)
+                                    }
+                                    Text(
+                                        text = BUTTON_STYLE_SHORT_LABELS[style] ?: style.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        ),
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        ButtonSheetLabel("Icon")
+                        HomeButtonIcon.entries.chunked(BUTTON_SHEET_ICONS_PER_ROW).forEach { rowIcons ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                rowIcons.forEach { icon ->
+                                    val selected = icon == homeButtonIcon
+                                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(vertical = 3.dp)
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (selected) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                                                )
+                                                .clickable { settings.setHomeButtonIcon(icon) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            HomeButtonGlyph(
+                                                icon = icon,
+                                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                size = 18.dp
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(BUTTON_SHEET_ICONS_PER_ROW - rowIcons.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    } else {
+                        val triggers = GestureTrigger.entries.filter { it.isHomeButton }
+                        triggers.forEachIndexed { index, trigger ->
+                            val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { editingTrigger = trigger }
+                                    .padding(horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    ButtonGestureGlyph(trigger)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = BUTTON_TRIGGER_SHORT_LABELS[trigger] ?: trigger.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = gestureBindingSummary(binding, allApps),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (index < triggers.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                            }
+                        }
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
+                // Gestures + Settings, on both tabs
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(onClick = { closeThen(onOpenGestureSettings) }) {
-                        Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("All gesture settings")
-                    }
+                    ButtonSheetAction(
+                        icon = Icons.Rounded.TouchApp,
+                        label = "Gestures",
+                        primary = false,
+                        modifier = Modifier.weight(1f)
+                    ) { closeThen(onOpenGestureSettings) }
+                    ButtonSheetAction(
+                        icon = Icons.Rounded.Settings,
+                        label = "Settings",
+                        primary = true,
+                        modifier = Modifier.weight(1f)
+                    ) { closeThen(onOpenLauncherSettings) }
                 }
             }
         }
@@ -485,6 +601,141 @@ fun HomeButtonCustomizeSheet(
             allApps = allApps,
             onDismiss = { editingTrigger = null },
             onSet = { binding -> settings.setGesture(trigger, binding) }
+        )
+    }
+}
+
+/** Tab the floating-button sheet opened on last (kept while Vega runs). */
+private var lastButtonSheetTab = 0
+private val BUTTON_SHEET_PANE_HEIGHT = 208.dp
+private const val BUTTON_SHEET_ICONS_PER_ROW = 5
+
+private val BUTTON_STYLE_SHORT_LABELS = mapOf(
+    HomeButtonStyle.ACCENT_FILLED to "Accent",
+    HomeButtonStyle.TONAL to "Soft tonal",
+    HomeButtonStyle.SURFACE_GLASS to "Glass",
+    HomeButtonStyle.OUTLINED to "Outline",
+    HomeButtonStyle.ICON_ONLY to "Icon only"
+)
+
+private val BUTTON_TRIGGER_SHORT_LABELS = mapOf(
+    GestureTrigger.BUTTON_TAP to "Tap",
+    GestureTrigger.BUTTON_DOUBLE_TAP to "Double tap",
+    GestureTrigger.BUTTON_SWIPE_UP to "Swipe up",
+    GestureTrigger.BUTTON_SWIPE_DOWN to "Swipe down",
+    GestureTrigger.BUTTON_SWIPE_LEFT to "Swipe left",
+    GestureTrigger.BUTTON_SWIPE_RIGHT to "Swipe right"
+)
+
+@Composable
+private fun ButtonSheetLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
+    )
+}
+
+/** The floating button drawn small, in a given style and icon (same colours as on Home). */
+@Composable
+private fun HomeButtonSwatch(style: HomeButtonStyle, icon: HomeButtonIcon, size: androidx.compose.ui.unit.Dp) {
+    val bg = when (style) {
+        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
+        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+        HomeButtonStyle.OUTLINED, HomeButtonStyle.ICON_ONLY -> Color.Transparent
+    }
+    val fg = when (style) {
+        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
+        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val border = when (style) {
+        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
+        else -> null
+    }
+    Surface(shape = CircleShape, color = bg, border = border, modifier = Modifier.size(size)) {
+        Box(contentAlignment = Alignment.Center) {
+            HomeButtonGlyph(icon = icon, tint = fg, size = size * 0.46f)
+        }
+    }
+}
+
+@Composable
+private fun HomeButtonGlyph(icon: HomeButtonIcon, tint: Color, size: androidx.compose.ui.unit.Dp) {
+    when (icon) {
+        HomeButtonIcon.VEGA_STAR -> VegaStarGlyph(tint = tint, modifier = Modifier.size(size * 1.08f))
+        HomeButtonIcon.ARROW -> ArrowGlyph(tint = tint, modifier = Modifier.size(size))
+        else -> {
+            val vector = when (icon) {
+                HomeButtonIcon.SEARCH -> Icons.Rounded.Search
+                HomeButtonIcon.APPS -> Icons.Rounded.Apps
+                HomeButtonIcon.SPARKLE -> Icons.Rounded.AutoAwesome
+                HomeButtonIcon.BOLT -> Icons.Rounded.Bolt
+                HomeButtonIcon.COMPASS -> Icons.Rounded.Explore
+                HomeButtonIcon.ADD -> Icons.Rounded.Add
+                else -> Icons.Rounded.TouchApp // Match action: follows the tap action on Home
+            }
+            Icon(vector, contentDescription = icon.label, tint = tint, modifier = Modifier.size(size))
+        }
+    }
+}
+
+/** Small picture of a button gesture: one dot, two dots, or an arrow. */
+@Composable
+private fun ButtonGestureGlyph(trigger: GestureTrigger) {
+    val tint = MaterialTheme.colorScheme.onSurface
+    when (trigger) {
+        GestureTrigger.BUTTON_TAP -> Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
+        GestureTrigger.BUTTON_DOUBLE_TAP -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+            Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+        }
+        else -> {
+            val degrees = when (trigger) {
+                GestureTrigger.BUTTON_SWIPE_DOWN -> 180f
+                GestureTrigger.BUTTON_SWIPE_LEFT -> -90f
+                GestureTrigger.BUTTON_SWIPE_RIGHT -> 90f
+                else -> 0f
+            }
+            Icon(
+                Icons.Rounded.ArrowUpward,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(14.dp).rotate(degrees)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ButtonSheetAction(
+    icon: ImageVector,
+    label: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val bg = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
+    val fg = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = fg,
+            maxLines = 1
         )
     }
 }
