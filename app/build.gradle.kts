@@ -98,6 +98,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The code scanner pulls in an old androidx.fragment; lint (release) needs 1.3.0+ for the
+    // Activity Result API, so pin a current one
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
