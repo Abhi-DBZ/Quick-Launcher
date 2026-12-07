@@ -1810,24 +1810,31 @@ private fun VegaAppRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     var rowCenterY by remember { mutableFloatStateOf(-1f) }
-    val pressScale by animateFloatAsState(
-        targetValue = when {
-            pressed -> 0.965f
-            isHighlighted -> 1.03f
-            else -> 1f
-        },
-        animationSpec = tween(durationMillis = 100),
-        label = "row_press_scale"
-    )
-    val rowHighlight by androidx.compose.animation.animateColorAsState(
-        targetValue = if (pressed || isSelected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = tween(durationMillis = 120),
-        label = "row_highlight"
-    )
+    // Press feedback. Kept as Animatables so it can be cleared at once when Home comes back:
+    // the app opens as the finger lifts, Vega stops drawing mid-fade, and the leftover fade would
+    // otherwise play on return and make the row look still pressed.
+    val pressScaleTarget = when {
+        pressed -> 0.965f
+        isHighlighted -> 1.03f
+        else -> 1f
+    }
+    val highlightTarget = if (pressed || isSelected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+    } else {
+        Color.Transparent
+    }
+    val pressScaleAnim = remember { androidx.compose.animation.core.Animatable(1f) }
+    val highlightAnim = remember { androidx.compose.animation.Animatable(Color.Transparent) }
+    LaunchedEffect(pressScaleTarget) { pressScaleAnim.animateTo(pressScaleTarget, tween(durationMillis = 100)) }
+    LaunchedEffect(highlightTarget) { highlightAnim.animateTo(highlightTarget, tween(durationMillis = 120)) }
+    LaunchedEffect(com.quicklauncher.app.core.LaunchOrigin.returnTick) {
+        if (!pressed) {
+            pressScaleAnim.snapTo(pressScaleTarget)
+            highlightAnim.snapTo(highlightTarget)
+        }
+    }
+    val pressScale = pressScaleAnim.value
+    val rowHighlight = highlightAnim.value
 
     val boxAlignment = when (horizontalAlignment) {
         Alignment.CenterHorizontally -> Alignment.Center
