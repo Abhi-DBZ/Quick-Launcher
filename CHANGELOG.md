@@ -1,6 +1,10 @@
 # Changelog
 
 ## v0.22.1
+### 🎨 UI & UX Improvements
+- **Tidier Settings**: **Gestures & animations** now has three clear sections: Home screen gestures, Floating button gestures (short names: Single tap, Swipe up…) and App animations (moved here from Home screen)
+- **About**: "Backup & About" is now **About**: app updates, What's new and the welcome guide first, then backup & restore, and a GitHub button at the bottom that opens the project page
+
 ### 🐛 Bug Fixes
 - **Round Icons in the Floating Button Sheet**: The style buttons and icon circles on the Look tab are a little smaller, so the second row of icons is no longer squeezed into ovals
 

@@ -27,7 +27,7 @@ import com.quicklauncher.app.BuildConfig
 val whatsNewNotes: String get() = BuildConfig.WHATS_NEW
 
 /**
- * "What's new" card shown once after an update (and from Settings > Backup & About),
+ * "What's new" card shown once after an update (and from Settings > About),
  * so the changes can be read without opening GitHub.
  */
 @OptIn(ExperimentalMaterial3Api::class)

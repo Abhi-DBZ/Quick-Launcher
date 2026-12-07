@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
@@ -100,6 +101,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -167,9 +170,9 @@ enum class SettingsCategory(val title: String) {
     LOOK("Look"),
     HOME_APPS("Apps & folders"),
     NOTIFICATIONS("Notifications"),
-    GESTURES("Gestures"),
+    GESTURES("Gestures & animations"),
     PERMISSIONS("Permissions"),
-    BACKUP("Backup & About")
+    BACKUP("About")
 }
 
 private enum class LookSubSection(val label: String) {
@@ -200,13 +203,13 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Exact accent color & Monet", "exact accent tint monet wallpaper colors", SettingsCategory.LOOK),
     SettingsSearchEntry("Icon pack, custom icons, shape & size", "icon pack folder shape circle squircle teardrop size resize tint", SettingsCategory.LOOK),
     SettingsSearchEntry("Home floating button theme", "floating button search circle icon style", SettingsCategory.LOOK),
-    SettingsSearchEntry("App opening & closing animations", "animation open close transition zoom slide fade grow reveal spring back to app", SettingsCategory.FEATURES),
+    SettingsSearchEntry("App opening & closing animations", "animation open close transition zoom slide fade grow reveal spring back to app", SettingsCategory.GESTURES),
     SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit move", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Home folders & shortcuts", "folder group shortcuts apps icon pack", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Hidden apps & Alphabet Wave", "hidden alphabet wave drawer keyboard", SettingsCategory.HOME_APPS),
-    SettingsSearchEntry("Swipes, double tap lock & button actions", "gestures swipe left up down double tap long press customize", SettingsCategory.GESTURES),
+    SettingsSearchEntry("Home gestures, floating button gestures & app animations", "gestures swipe left up down double tap long press customize button animation open close", SettingsCategory.GESTURES),
     SettingsSearchEntry("Default home, notifications & step permissions", "permissions default home notification lock steps activity", SettingsCategory.PERMISSIONS),
-    SettingsSearchEntry("In-app updates & JSON backup", "update release download backup export import restore guide", SettingsCategory.BACKUP)
+    SettingsSearchEntry("Updates, backup & about", "update release download backup export import restore guide about github version", SettingsCategory.BACKUP)
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -605,8 +608,8 @@ fun SettingsScreen(
                                 )
                                 CategoryMenuRow(
                                     icon = Icons.Rounded.TouchApp,
-                                    title = "Gestures",
-                                    subtitle = "Swipes, double tap lock, button actions",
+                                    title = "Gestures & animations",
+                                    subtitle = "Home gestures, floating button, app animations",
                                     showDivider = false,
                                     onClick = { onSelectCategory(SettingsCategory.GESTURES) }
                                 )
@@ -623,8 +626,8 @@ fun SettingsScreen(
                                     onClick = { onSelectCategory(SettingsCategory.PERMISSIONS) }
                                 )
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.SaveAlt,
-                                    title = "Backup & About",
+                                    icon = Icons.Rounded.Info,
+                                    title = "About",
                                     subtitle = backupSubtitle,
                                     showDivider = false,
                                     onClick = { onSelectCategory(SettingsCategory.BACKUP) }
@@ -887,29 +890,6 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-                            }
-
-                            SettingsSection("App animations") {
-                                ChipRowSetting(
-                                    title = "Opening an app",
-                                    options = OpenAnimation.entries,
-                                    selected = openAnimation,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setOpenAnimation
-                                )
-                                ChipRowSetting(
-                                    title = "Coming back to Home",
-                                    options = CloseAnimation.entries,
-                                    selected = closeAnimation,
-                                    labelOf = { it.label },
-                                    onSelect = settings::setCloseAnimation
-                                )
-                                Text(
-                                    text = "System default keeps your phone's own animations. When an app closes, your phone still moves the app window its own way; the second choice sets how Vega's Home comes back.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                                )
                             }
                         }
 
@@ -1309,30 +1289,55 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.GESTURES -> {
-                            listOf(
-                                "Home Screen Gestures" to false,
-                                "Floating Button Actions" to true
-                            ).forEach { (sectionTitle, forButton) ->
-                                SettingsSection(sectionTitle) {
-                                    GestureTrigger.entries
-                                        .filter { it.isHomeButton == forButton }
-                                        .forEach { trigger ->
-                                            val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
-                                            val desc = gestureBindingSummary(binding, allApps)
-                                            SettingRow(
-                                                title = trigger.label,
-                                                subtitle = desc,
-                                                onClick = { editingGesture = trigger }
-                                            )
-                                        }
-                                    if (forButton) {
-                                        SettingRow(
-                                            title = "Button icon & theme",
-                                            subtitle = "${homeButtonIcon.label} · ${homeButtonStyle.label}",
-                                            onClick = { onSelectCategory(SettingsCategory.LOOK) }
-                                        )
-                                    }
+                            // 1. Gestures on empty Home space
+                            SettingsSection("Home screen gestures") {
+                                GestureTrigger.entries.filter { !it.isHomeButton }.forEach { trigger ->
+                                    val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
+                                    SettingRow(
+                                        title = trigger.label,
+                                        subtitle = gestureBindingSummary(binding, allApps),
+                                        onClick = { editingGesture = trigger }
+                                    )
                                 }
+                            }
+                            // 2. Gestures on the floating button
+                            SettingsSection("Floating button gestures") {
+                                GestureTrigger.entries.filter { it.isHomeButton }.forEach { trigger ->
+                                    val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
+                                    SettingRow(
+                                        title = trigger.label.removePrefix("Button ").replaceFirstChar { it.uppercase() },
+                                        subtitle = gestureBindingSummary(binding, allApps),
+                                        onClick = { editingGesture = trigger }
+                                    )
+                                }
+                                SettingRow(
+                                    title = "Button icon & style",
+                                    subtitle = "${homeButtonIcon.label} · ${homeButtonStyle.label}",
+                                    onClick = { onSelectCategory(SettingsCategory.LOOK) }
+                                )
+                            }
+                            // 3. How apps open and how Home comes back
+                            SettingsSection("App animations") {
+                                ChipRowSetting(
+                                    title = "Opening an app",
+                                    options = OpenAnimation.entries,
+                                    selected = openAnimation,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setOpenAnimation
+                                )
+                                ChipRowSetting(
+                                    title = "Coming back to Home",
+                                    options = CloseAnimation.entries,
+                                    selected = closeAnimation,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setCloseAnimation
+                                )
+                                Text(
+                                    text = "System default keeps your phone's own animations. When an app closes, your phone still moves the app window its own way; the second choice sets how Vega's Home comes back.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
                             }
                         }
 
@@ -1379,7 +1384,7 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.BACKUP -> {
-                            SettingsSection("App Updates") {
+                            SettingsSection("App") {
                                 val updateSubtitle = when (val u = updateState) {
                                     is UpdateState.Idle -> "Tap to check GitHub Releases for a newer version"
                                     is UpdateState.Checking -> "Checking for updates…"
@@ -1399,20 +1404,6 @@ fun SettingsScreen(
                                         }
                                     }
                                 )
-                            }
-                            SettingsSection("Backup & Restore") {
-                                SettingRow(
-                                    title = "Export settings backup (JSON)",
-                                    subtitle = "Saves favorites, hidden apps, custom names, gestures & look",
-                                    onClick = onExportBackup
-                                )
-                                SettingRow(
-                                    title = "Restore settings backup (JSON)",
-                                    subtitle = "Load a previously exported Vega Launcher JSON file",
-                                    onClick = onImportBackup
-                                )
-                            }
-                            SettingsSection("About") {
                                 SettingRow(
                                     title = "What's new",
                                     subtitle = "Changes in v${BuildConfig.VERSION_NAME}",
@@ -1426,12 +1417,20 @@ fun SettingsScreen(
                                         onBack()
                                     }
                                 )
+                            }
+                            SettingsSection("Backup & restore") {
                                 SettingRow(
-                                    title = "Vega Launcher",
-                                    subtitle = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                    onClick = {}
+                                    title = "Export settings backup (JSON)",
+                                    subtitle = "Saves favorites, hidden apps, custom names, gestures & look",
+                                    onClick = onExportBackup
+                                )
+                                SettingRow(
+                                    title = "Restore settings backup (JSON)",
+                                    subtitle = "Load a previously exported Vega Launcher JSON file",
+                                    onClick = onImportBackup
                                 )
                             }
+                            AboutFooter()
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -2996,3 +2995,45 @@ private fun LiveThemePreviewCard(
 }
 
 
+
+/** Bottom of Settings > About: GitHub mark (opens the project page), version and author. */
+@Composable
+private fun AboutFooter() {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable { runCatching { uriHandler.openUri(VEGA_GITHUB_URL) } }
+                .semantics { contentDescription = "Open Vega Launcher on GitHub" },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = androidx.compose.ui.res.painterResource(com.quicklauncher.app.R.drawable.ic_github_mark),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Vega Launcher v${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = "Made by Abhi-DBZ · open source on GitHub",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private const val VEGA_GITHUB_URL = "https://github.com/Abhi-DBZ/Vega-Launcher"
