@@ -370,6 +370,15 @@ fun SettingsScreen(
                 label = "settings_category_nav"
             ) { activeCat ->
               Column(modifier = Modifier.fillMaxSize()) {
+                // Sample folder for the live preview and the folder-icon preview further down
+                val samplePreviewFolder = remember(folders) {
+                    folders.firstOrNull() ?: HomeFolder(
+                        id = "preview_folder",
+                        name = "Work",
+                        appKeys = emptyList(),
+                        iconGlyph = FolderIconGlyph.FOLDER
+                    )
+                }
                 if (activeCat == SettingsCategory.LOOK) {
                     // Live preview + section chips stay pinned while the settings below scroll
                     Column(
@@ -378,14 +387,6 @@ fun SettingsScreen(
                             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                    val samplePreviewFolder = remember(folders) {
-                        folders.firstOrNull() ?: HomeFolder(
-                            id = "preview_folder",
-                            name = "Work",
-                            appKeys = emptyList(),
-                            iconGlyph = FolderIconGlyph.FOLDER
-                        )
-                    }
                     LiveThemePreviewCard(
                         clockStyle = clockStyle,
                         clockFormatMode = clockFormatMode,
