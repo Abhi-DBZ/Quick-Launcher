@@ -45,9 +45,9 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** Gap between the A-Z rail and the screen edge: about 5% of the screen width. */
+/** Gap between the A-Z letters and the screen edge: about 4% of the screen width. */
 @Composable
-fun alphabetWaveEdgeInset(): Dp = (LocalConfiguration.current.screenWidthDp * 0.05f).dp
+fun alphabetWaveEdgeInset(): Dp = (LocalConfiguration.current.screenWidthDp * 0.04f).dp
 
 /** Fixed A-Z rail length, identical on Home and in the App Drawer whatever the favourites count. */
 @Composable
@@ -96,10 +96,10 @@ fun BoxScope.AlphabetWave(
     Column(
         modifier = modifier
             .align(Alignment.TopEnd)
-            .padding(top = topOffset, end = edgeInset)
+            .padding(top = topOffset)
             .height(railHeight)
-            .width(46.dp)
-            .padding(end = 4.dp)
+            // Touch area runs from the letters all the way to the screen edge
+            .width(46.dp + edgeInset)
             .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
             .pointerInput(letters, railHeightPx) {
                 awaitEachGesture {
@@ -171,7 +171,7 @@ fun BoxScope.AlphabetWave(
                     )
                 },
                 modifier = Modifier
-                    .padding(end = 6.dp)
+                    .padding(end = 10.dp + edgeInset)
                     .graphicsLayer {
                         translationX = -maxBulgePx * smoothInfluence
                         val s = 1f + smoothInfluence * 0.95f

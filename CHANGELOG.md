@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.17.0
+### ✨ New Features
+- **Long-press Clock & Status to Customize**: Long-press the clock, date, weather, battery or steps on Home to open a quick sheet with clock style, time format, which status items show, status icon theme and their sizes
+
+### 🎨 UI & UX Improvements
+- **70% Favorite Rows**: App and folder rows answer taps and long presses across 70% of the favorites column (following your Home alignment); long-press the remaining strip to open the Home settings sheet
+- **A–Z Bar Closer to the Edge**: Moved the A–Z bar a little further right, and its touch area now runs all the way to the screen edge
+
 ## v0.16.0
 ### ✨ New Features
 - **Arrow Button Icon**: New Windows Phone style **Arrow** icon for the Home floating button

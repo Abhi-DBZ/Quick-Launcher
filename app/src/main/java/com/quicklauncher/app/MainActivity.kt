@@ -406,6 +406,7 @@ private fun VegaLauncherRoot(
     var selectedAppForSheet by remember { mutableStateOf<Pair<AppEntry, Float?>?>(null) }
     var showHomeQuickMenu by remember { mutableStateOf(false) }
     var showButtonCustomize by remember { mutableStateOf(false) }
+    var showClockStatusSheet by remember { mutableStateOf(false) }
     var openedFolderId by remember { mutableStateOf<String?>(null) }
     var openedFolderAnchorY by remember { mutableStateOf<Float?>(null) }
     var editingFolderId by remember { mutableStateOf<String?>(null) }
@@ -662,6 +663,7 @@ private fun VegaLauncherRoot(
                     },
                     onEditFolder = { folder -> editingFolderId = folder.id },
                     onCustomizeFloatingButton = { showButtonCustomize = true },
+                    onCustomizeClockStatus = { showClockStatusSheet = true },
                     onManageWidgets = {
                         drawerSlideHorizontal = false
                         onNavigate(LauncherScreen.SETTINGS, false, false)
@@ -800,6 +802,18 @@ private fun VegaLauncherRoot(
                 drawerSlideHorizontal = false
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.GESTURES)
+            }
+        )
+    }
+
+    if (showClockStatusSheet) {
+        com.quicklauncher.app.ui.ClockStatusSheet(
+            settings = settings,
+            onDismiss = { showClockStatusSheet = false },
+            onOpenAllSettings = {
+                drawerSlideHorizontal = false
+                onNavigate(LauncherScreen.SETTINGS, false, false)
+                onSelectSettingsCategory(SettingsCategory.FEATURES)
             }
         )
     }

@@ -2096,7 +2096,7 @@ private fun SettingsSection(
     }
 }
 
-private data class SizeEditorItem(
+internal data class SizeEditorItem(
     val label: String,
     val value: Float,
     val onChange: (Float) -> Unit,
@@ -2106,7 +2106,7 @@ private data class SizeEditorItem(
 /** One slider for several size settings: pick an item chip, then drag. Keeps the Look page short. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactSizeEditor(items: List<SizeEditorItem>) {
+internal fun CompactSizeEditor(items: List<SizeEditorItem>) {
     var selected by remember { mutableIntStateOf(0) }
     val item = items[selected.coerceIn(0, items.lastIndex)]
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {

@@ -125,6 +125,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -205,6 +206,7 @@ private sealed interface HomeListItem {
 
 private data class BatteryStatus(val percent: Int, val isCharging: Boolean)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     settings: SettingsStore,
@@ -225,6 +227,7 @@ fun HomeScreen(
     onOpenFolder: (HomeFolder, Float?) -> Unit,
     onEditFolder: (HomeFolder) -> Unit,
     onCustomizeFloatingButton: () -> Unit,
+    onCustomizeClockStatus: () -> Unit = {},
     onManageWidgets: () -> Unit,
     onWidgetLongPress: (WidgetEntry) -> Unit = {},
     onGesture: (GestureTrigger) -> Unit,
@@ -723,7 +726,11 @@ fun HomeScreen(
                                 scale = clockScale,
                                 textAlign = composeTextAlign,
                                 onClockClick = { SystemActions.openClockApp(context) },
-                                onDateClick = { SystemActions.openCalendarApp(context) }
+                                onDateClick = { SystemActions.openCalendarApp(context) },
+                                onLongPress = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    onCustomizeClockStatus()
+                                }
                             )
                         }
 
@@ -737,6 +744,10 @@ fun HomeScreen(
                             exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
                         ) {
                             val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f)
+                            val statusLongPress = {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                onCustomizeClockStatus()
+                            }
                             val dotSep = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.36f)
                             // Weather, Battery and Steps each have their own size slider
                             val stripFontSize = (13.5f * maxOf(weatherScale, batteryScale, stepsScale)).sp
@@ -772,9 +783,12 @@ fun HomeScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .clickable {
-                                                        if (tempText != null) onRefreshWeather() else onOpenWeatherSettings()
-                                                    }
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (tempText != null) onRefreshWeather() else onOpenWeatherSettings()
+                                                        },
+                                                        onLongClick = statusLongPress
+                                                    )
                                                     .padding(vertical = 1.dp, horizontal = 2.dp)
                                             ) {
                                                 weatherData?.let { data ->
@@ -799,7 +813,13 @@ fun HomeScreen(
                                         }
                                         StatusItemType.BATTERY -> {
                                             batteryStatus?.let { bat ->
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .combinedClickable(onClick = {}, onLongClick = statusLongPress)
+                                                        .padding(vertical = 1.dp, horizontal = 2.dp)
+                                                ) {
                                                     if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
                                                         BatteryPresetIcon(
                                                             percent = bat.percent,
@@ -832,7 +852,13 @@ fun HomeScreen(
                                                 } else {
                                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
                                                 }
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .combinedClickable(onClick = {}, onLongClick = statusLongPress)
+                                                        .padding(vertical = 1.dp, horizontal = 2.dp)
+                                                ) {
                                                     StepsPresetIcon(
                                                         preset = stepsIconPreset,
                                                         tint = stepsColor,
@@ -1143,6 +1169,7 @@ private fun weatherIconForCode(code: Int): ImageVector = when (code) {
     else -> Icons.Rounded.Cloud
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ClockHeader(
     nowMs: Long,
@@ -1152,7 +1179,8 @@ internal fun ClockHeader(
     textAlign: TextAlign,
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
-    compactPreview: Boolean = false
+    compactPreview: Boolean = false,
+    onLongPress: (() -> Unit)? = null
 ) {
     if (style == ClockStyle.HIDDEN) {
         if (compactPreview) {
@@ -1192,8 +1220,8 @@ internal fun ClockHeader(
     val primary = MaterialTheme.colorScheme.primary
     val onBg = MaterialTheme.colorScheme.onBackground
     val muted = onBg.copy(alpha = 0.76f)
-    val clickClockMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClockClick)
-    val clickDateMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDateClick)
+    val clickClockMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = onClockClick, onLongClick = onLongPress)
+    val clickDateMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onDateClick, onLongClick = onLongPress)
 
     when (style) {
         ClockStyle.DIGITAL -> {
@@ -1789,14 +1817,11 @@ private fun VegaAppRow(
         label = "notif_chevron_rot"
     )
 
-    val halfScreenWidth = (LocalConfiguration.current.screenWidthDp / 2).dp
     val rowWidthModifier = if (fullWidthClick || inlinePreview != null) {
         Modifier.fillMaxWidth()
     } else if (halfWidthClick) {
-        // Tap / long-press area covers half the screen; the rest still opens the Home settings sheet
-        Modifier
-            .wrapContentWidth()
-            .widthIn(min = halfScreenWidth)
+        // Tap / long-press area covers 70% of the favourites column; the rest opens the Home settings sheet
+        Modifier.minWidthFraction(FAVORITE_ROW_FRACTION)
     } else {
         Modifier
             .wrapContentWidth()
@@ -2260,8 +2285,7 @@ private fun HomeFolderRow(
     ) {
         Row(
             modifier = Modifier
-                .wrapContentWidth()
-                .widthIn(min = (LocalConfiguration.current.screenWidthDp / 2).dp)
+                .minWidthFraction(FAVORITE_ROW_FRACTION)
                 .clip(RoundedCornerShape(10.dp))
                 .background(folderHighlight)
                 .combinedClickable(
@@ -2429,7 +2453,7 @@ private fun SingleWidgetCard(
         },
         update = { container ->
             widgetHelper.findHostView(container)?.let { hostView ->
-                val sideMargins = if (fillScreen) 8 else if (showHomeWave) 72 + (container.resources.configuration.screenWidthDp * 0.05f).toInt() else 48
+                val sideMargins = if (fillScreen) 8 else if (showHomeWave) 72 + (container.resources.configuration.screenWidthDp * 0.04f).toInt() else 48
                 val widthDp = container.resources.configuration.screenWidthDp - sideMargins
                 widgetHelper.updateWidgetSize(hostView, widthDp.coerceAtLeast(200), entry.heightDp)
             }
@@ -3583,6 +3607,20 @@ private fun HomeFloatingActionButton(
             }
         }
     }
+}
+
+/** Share of the favourites column that a Home app or folder row answers taps and long presses in. */
+private const val FAVORITE_ROW_FRACTION = 0.70f
+
+/** At least [fraction] of the available width, wider when the content needs it. */
+private fun Modifier.minWidthFraction(fraction: Float): Modifier = layout { measurable, constraints ->
+    val minW = if (constraints.hasBoundedWidth) {
+        (constraints.maxWidth * fraction).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+    } else {
+        constraints.minWidth
+    }
+    val placeable = measurable.measure(constraints.copy(minWidth = minW))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** Windows Phone style bare arrow pointer (option B): a shaft with an open head, round caps. */
