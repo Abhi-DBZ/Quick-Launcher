@@ -453,5 +453,6 @@ data class MediaPlaybackState(
     val title: String,
     val artist: String,
     val isPlaying: Boolean,
-    val packageName: String
+    val packageName: String,
+    val albumArt: android.graphics.Bitmap? = null
 )

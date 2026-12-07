@@ -46,6 +46,7 @@ class SettingsStore(context: Context) {
         prefs.getFloat(KEY_STEPS_SCALE, _clockScale.value).coerceIn(MIN_STATUS_SCALE, MAX_STATUS_SCALE)
     )
     private val _musicPillBackground = MutableStateFlow(prefs.getBoolean(KEY_MUSIC_PILL_BG, true))
+    private val _musicAlbumArt = MutableStateFlow(prefs.getBoolean(KEY_MUSIC_ALBUM_ART, true))
     private val _exactAccentColors = MutableStateFlow(prefs.getBoolean(KEY_EXACT_ACCENT, false))
     private val _autoRotate = MutableStateFlow(prefs.getBoolean(KEY_AUTO_ROTATE, false))
 
@@ -138,6 +139,7 @@ class SettingsStore(context: Context) {
     val batteryScale: StateFlow<Float> = _batteryScale
     val stepsScale: StateFlow<Float> = _stepsScale
     val musicPillBackground: StateFlow<Boolean> = _musicPillBackground
+    val musicAlbumArt: StateFlow<Boolean> = _musicAlbumArt
     val exactAccentColors: StateFlow<Boolean> = _exactAccentColors
     val autoRotate: StateFlow<Boolean> = _autoRotate
     val textAlign: StateFlow<HomeTextAlign> = _textAlign
@@ -321,6 +323,11 @@ class SettingsStore(context: Context) {
     fun setMusicPillBackground(enabled: Boolean) {
         _musicPillBackground.value = enabled
         prefs.edit().putBoolean(KEY_MUSIC_PILL_BG, enabled).apply()
+    }
+
+    fun setMusicAlbumArt(enabled: Boolean) {
+        _musicAlbumArt.value = enabled
+        prefs.edit().putBoolean(KEY_MUSIC_ALBUM_ART, enabled).apply()
     }
 
     fun setExactAccentColors(enabled: Boolean) {
@@ -808,6 +815,7 @@ class SettingsStore(context: Context) {
         batteryScale = _batteryScale.value,
         stepsScale = _stepsScale.value,
         musicPillBackground = _musicPillBackground.value,
+        musicAlbumArt = _musicAlbumArt.value,
         exactAccentColors = _exactAccentColors.value,
         autoRotate = _autoRotate.value,
         textAlign = _textAlign.value,
@@ -878,6 +886,7 @@ class SettingsStore(context: Context) {
         setBatteryScale(parsed.batteryScale)
         setStepsScale(parsed.stepsScale)
         setMusicPillBackground(parsed.musicPillBackground)
+        setMusicAlbumArt(parsed.musicAlbumArt)
         setExactAccentColors(parsed.exactAccentColors)
         setAutoRotate(parsed.autoRotate)
         setTextAlign(parsed.textAlign)
@@ -1111,6 +1120,7 @@ class SettingsStore(context: Context) {
         private const val KEY_BATTERY_SCALE = "battery_scale"
         private const val KEY_STEPS_SCALE = "steps_scale"
         private const val KEY_MUSIC_PILL_BG = "music_pill_bg"
+        private const val KEY_MUSIC_ALBUM_ART = "music_album_art"
         private const val KEY_EXACT_ACCENT = "exact_accent_colors"
         private const val KEY_AUTO_ROTATE = "auto_rotate"
         const val MIN_FONT_SCALE = 0.05f
@@ -1207,6 +1217,7 @@ data class SettingsSnapshot(
     val batteryScale: Float = clockScale,
     val stepsScale: Float = clockScale,
     val musicPillBackground: Boolean = true,
+    val musicAlbumArt: Boolean = true,
     val exactAccentColors: Boolean = false,
     val autoRotate: Boolean = false,
     val textAlign: HomeTextAlign,
@@ -1272,6 +1283,7 @@ fun exportSettingsToJson(
     batteryScale: Float = clockScale,
     stepsScale: Float = clockScale,
     musicPillBackground: Boolean = true,
+    musicAlbumArt: Boolean = true,
     exactAccentColors: Boolean = false,
     autoRotate: Boolean = false,
     textAlign: HomeTextAlign,
@@ -1337,6 +1349,7 @@ fun exportSettingsToJson(
     root.put("batteryScale", batteryScale.toDouble())
     root.put("stepsScale", stepsScale.toDouble())
     root.put("musicPillBackground", musicPillBackground)
+    root.put("musicAlbumArt", musicAlbumArt)
     root.put("exactAccentColors", exactAccentColors)
     root.put("autoRotate", autoRotate)
     root.put("textAlign", textAlign.code)
@@ -1473,6 +1486,7 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         stepsScale = root.optDouble("stepsScale", parsedClockScale.toDouble()).toFloat()
             .coerceIn(SettingsStore.MIN_STATUS_SCALE, SettingsStore.MAX_STATUS_SCALE),
         musicPillBackground = root.optBoolean("musicPillBackground", true),
+        musicAlbumArt = root.optBoolean("musicAlbumArt", true),
         exactAccentColors = root.optBoolean("exactAccentColors", false),
         autoRotate = root.optBoolean("autoRotate", false),
         textAlign = HomeTextAlign.fromCode(root.optInt("textAlign", 0)),

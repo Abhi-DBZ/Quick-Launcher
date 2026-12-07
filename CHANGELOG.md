@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.15.0
+### ✨ New Features
+- **Album Art in the Music Bar**: The song's cover now shows in the Home player, with an **Album art** switch to hide it
+- **Compact Size Editor**: All size settings (Home apps, Drawer apps, Clock, Weather, Battery, Steps) now share one slider: tap a chip to pick what to resize, with a quick Reset
+
+### 🎨 UI & UX Improvements
+- **Reorganized Settings**: Menu grouped into *Personalize* (Home screen, Look, Apps & folders), *Behavior* (Notifications, Gestures) and *System* (Permissions, Backup & About); every section sits on a soft rounded card
+- **Home screen** settings now hold everything about the Home layout: Clock (format, placement, style), Status line (icon theme, battery, steps, order), Weather, Calendar & Music and Widgets
+- **Look** is split into Colors & Theme, Wallpaper & Display (wallpaper, tint, status bar, auto-rotate), Text & Sizes, Icons and Floating Button
+- **Notifications** have their own page
+- **Half-width Favorite Rows**: App and folder rows on Home respond across half the screen width, so long-pressing the empty right side of the favorites area opens the Home settings sheet again
+
 ## v0.14.0
 ### ✨ New Features
 - **Interactive Music Player**: Tap the Home player to open the playing app, close it with the new **×** button (it comes back when a new track plays), and track changes now update live

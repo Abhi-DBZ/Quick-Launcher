@@ -121,6 +121,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -131,6 +134,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -258,6 +262,7 @@ fun HomeScreen(
     val showCalendar by settings.showCalendarEvent.collectAsState()
     val showMusic by settings.showMusicControls.collectAsState()
     val musicPillBackground by settings.musicPillBackground.collectAsState()
+    val musicAlbumArt by settings.musicAlbumArt.collectAsState()
     val drawerFontScale by settings.drawerFontScale.collectAsState()
     val weatherScale by settings.weatherScale.collectAsState()
     val batteryScale by settings.batteryScale.collectAsState()
@@ -878,6 +883,7 @@ fun HomeScreen(
                                 MusicControlsLine(
                                     playback = pb,
                                     showPill = musicPillBackground,
+                                    showAlbumArt = musicAlbumArt,
                                     onOpen = { mediaHelper.openPlayer() },
                                     onClose = { mediaHelper.dismiss() },
                                     onPrevious = { mediaHelper.previous() },
@@ -960,7 +966,7 @@ fun HomeScreen(
                                                 fontSizeSp = 23f * fontScale,
                                                 horizontalAlignment = horizontalAlignment,
                                                 textAlign = composeTextAlign,
-                                                fullWidthClick = true,
+                                                halfWidthClick = true,
                                                 onClick = { onLaunchApp(app) },
                                                 onPopup = { anchorY -> onAppPopup(app, anchorY) },
                                                 onPreviewClick = { preview ->
@@ -1609,6 +1615,7 @@ private fun CalendarLine(
 private fun MusicControlsLine(
     playback: MediaPlaybackState,
     showPill: Boolean,
+    showAlbumArt: Boolean = true,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onPrevious: () -> Unit,
@@ -1642,13 +1649,27 @@ private fun MusicControlsLine(
             ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
+            val art = playback.albumArt
+            if (showAlbumArt && art != null) {
+                val artBitmap = remember(art) { art.asImageBitmap() }
+                Image(
+                    bitmap = artBitmap,
+                    contentDescription = "Album art",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+                Spacer(Modifier.width(10.dp))
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = playback.title,
@@ -1708,6 +1729,7 @@ private fun VegaAppRow(
     horizontalAlignment: Alignment.Horizontal,
     textAlign: TextAlign,
     fullWidthClick: Boolean = false,
+    halfWidthClick: Boolean = false,
     onClick: () -> Unit,
     onPopup: (Float?) -> Unit,
     onPreviewClick: (NotificationPreview) -> Unit,
@@ -1764,8 +1786,14 @@ private fun VegaAppRow(
         label = "notif_chevron_rot"
     )
 
+    val halfScreenWidth = (LocalConfiguration.current.screenWidthDp / 2).dp
     val rowWidthModifier = if (fullWidthClick || inlinePreview != null) {
         Modifier.fillMaxWidth()
+    } else if (halfWidthClick) {
+        // Tap / long-press area covers half the screen; the rest still opens the Home settings sheet
+        Modifier
+            .wrapContentWidth()
+            .widthIn(min = halfScreenWidth)
     } else {
         Modifier
             .wrapContentWidth()
@@ -1838,7 +1866,7 @@ private fun VegaAppRow(
             if (inlinePreview == null) {
                 Row(
                     modifier = Modifier
-                        .then(if (fullWidthClick) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                        .then(if (fullWidthClick || halfWidthClick) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                         .clip(RoundedCornerShape(10.dp))
                         .background(rowHighlight)
                         .combinedClickable(
@@ -2229,7 +2257,8 @@ private fun HomeFolderRow(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .wrapContentWidth()
+                .widthIn(min = (LocalConfiguration.current.screenWidthDp / 2).dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(folderHighlight)
                 .combinedClickable(

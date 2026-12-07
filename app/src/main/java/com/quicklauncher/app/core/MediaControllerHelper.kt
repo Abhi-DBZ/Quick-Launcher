@@ -88,7 +88,10 @@ class MediaControllerHelper(private val context: Context) {
             title = title.ifBlank { "Playing" },
             artist = artist,
             isPlaying = isPlaying,
-            packageName = chosen.packageName
+            packageName = chosen.packageName,
+            albumArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         )
     }
 

@@ -48,6 +48,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -152,9 +155,10 @@ import kotlin.math.roundToInt
 
 enum class SettingsCategory(val title: String) {
     MENU("Settings"),
-    FEATURES("Features"),
+    FEATURES("Home screen"),
     LOOK("Look"),
-    HOME_APPS("Home & Apps"),
+    HOME_APPS("Apps & folders"),
+    NOTIFICATIONS("Notifications"),
     GESTURES("Gestures"),
     PERMISSIONS("Permissions"),
     BACKUP("Backup & About")
@@ -163,7 +167,7 @@ enum class SettingsCategory(val title: String) {
 private enum class LookSubSection(val label: String) {
     ALL("All"),
     COLORS("Colors"),
-    TEXT_CLOCK("Text & Clock"),
+    TEXT_CLOCK("Text & sizes"),
     ICONS("Icons"),
     BUTTON("Button")
 }
@@ -178,12 +182,14 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Time format & clock placement", "clock time date 12h 24h position above apps top", SettingsCategory.FEATURES),
     SettingsSearchEntry("Battery percentage, daily steps & bar order", "battery steps counter order percent only icon", SettingsCategory.FEATURES),
     SettingsSearchEntry("Weather forecast, city & GPS", "weather temperature forecast city gps celsius fahrenheit", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Calendar next event & music controls", "calendar agenda music media controls", SettingsCategory.FEATURES),
-    SettingsSearchEntry("Inline notifications & quick dismiss", "notifications preview reply dismiss badges dots", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Calendar next event & music player", "calendar agenda music media controls album art player background", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Clock style & status icon theme", "clock style status icon theme weather color", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Inline notifications & quick dismiss", "notifications preview reply dismiss badges dots", SettingsCategory.NOTIFICATIONS),
     SettingsSearchEntry("Home widgets, replace clock & fill screen", "widget add pin stack resize move replace clock fill screen", SettingsCategory.FEATURES),
     SettingsSearchEntry("Theme, Monet wallpaper colors & OxygenOS Red", "theme dark light amoled black monet monochrome oxygenos red color", SettingsCategory.LOOK),
-    SettingsSearchEntry("Clock style, status icon theme & size sliders", "clock style status icon theme weather battery steps color slider font size app name drawer text size", SettingsCategory.LOOK),
-    SettingsSearchEntry("Auto-rotate & exact accent color", "auto rotate rotation portrait landscape exact accent tint monet", SettingsCategory.LOOK),
+    SettingsSearchEntry("Text sizes: app names, clock, weather, battery, steps", "font size slider app name drawer text size clock weather battery steps alignment", SettingsCategory.LOOK),
+    SettingsSearchEntry("Wallpaper, status bar & auto-rotate", "wallpaper tint scrim status bar hide auto rotate rotation portrait landscape", SettingsCategory.LOOK),
+    SettingsSearchEntry("Exact accent color & Monet", "exact accent tint monet wallpaper colors", SettingsCategory.LOOK),
     SettingsSearchEntry("Icon pack, custom icons, shape & size", "icon pack folder shape circle squircle teardrop size resize tint", SettingsCategory.LOOK),
     SettingsSearchEntry("Home floating button theme", "floating button search circle icon style", SettingsCategory.LOOK),
     SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit move", SettingsCategory.HOME_APPS),
@@ -238,6 +244,7 @@ fun SettingsScreen(
     val batteryScale by settings.batteryScale.collectAsState()
     val stepsScale by settings.stepsScale.collectAsState()
     val musicPillBackground by settings.musicPillBackground.collectAsState()
+    val musicAlbumArt by settings.musicAlbumArt.collectAsState()
     val exactAccentColors by settings.exactAccentColors.collectAsState()
     val autoRotate by settings.autoRotate.collectAsState()
     val textAlign by settings.textAlign.collectAsState()
@@ -477,34 +484,51 @@ fun SettingsScreen(
                                 }
                             }
 
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            val backupSubtitle = when (val u = updateState) {
+                                is UpdateState.Available -> "Update available: v${u.release.version}"
+                                is UpdateState.Downloading -> "Downloading update…"
+                                else -> "Updates · JSON backup · v${BuildConfig.VERSION_NAME}"
+                            }
+                            MenuGroup("Personalize") {
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.AutoAwesome,
-                                    title = "Features",
-                                    subtitle = "Clock, paired status icons, weather, calendar, widgets",
+                                    icon = Icons.Rounded.Home,
+                                    title = "Home screen",
+                                    subtitle = "Clock, status line, weather, music, widgets",
                                     onClick = { onSelectCategory(SettingsCategory.FEATURES) }
                                 )
                                 CategoryMenuRow(
                                     icon = Icons.Rounded.Palette,
                                     title = "Look",
-                                    subtitle = "${themeMode.label} · ${iconShape.label} (${iconSizeDp} dp) · Live preview",
+                                    subtitle = "${themeMode.label} theme · text sizes · icons · button",
                                     onClick = {
                                         lookSubSection = LookSubSection.ALL
                                         onSelectCategory(SettingsCategory.LOOK)
                                     }
                                 )
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.Home,
-                                    title = "Home & Apps",
+                                    icon = Icons.Rounded.Apps,
+                                    title = "Apps & folders",
                                     subtitle = "${favoriteApps.size} favorites · ${folders.size} folders · ${hiddenApps.size} hidden",
+                                    showDivider = false,
                                     onClick = { onSelectCategory(SettingsCategory.HOME_APPS) }
+                                )
+                            }
+                            MenuGroup("Behavior") {
+                                CategoryMenuRow(
+                                    icon = Icons.Rounded.Notifications,
+                                    title = "Notifications",
+                                    subtitle = if (notifAccessGranted) "Unread dots & inline previews" else "Access off — tap to set up",
+                                    onClick = { onSelectCategory(SettingsCategory.NOTIFICATIONS) }
                                 )
                                 CategoryMenuRow(
                                     icon = Icons.Rounded.TouchApp,
                                     title = "Gestures",
-                                    subtitle = "Swipes, double tap lock, home button actions",
+                                    subtitle = "Swipes, double tap lock, button actions",
+                                    showDivider = false,
                                     onClick = { onSelectCategory(SettingsCategory.GESTURES) }
                                 )
+                            }
+                            MenuGroup("System") {
                                 CategoryMenuRow(
                                     icon = Icons.Rounded.VerifiedUser,
                                     title = "Permissions",
@@ -515,11 +539,6 @@ fun SettingsScreen(
                                     },
                                     onClick = { onSelectCategory(SettingsCategory.PERMISSIONS) }
                                 )
-                                val backupSubtitle = when (val u = updateState) {
-                                    is UpdateState.Available -> "Update available: v${u.release.version}"
-                                    is UpdateState.Downloading -> "Downloading update…"
-                                    else -> "In-app updates · JSON backup · v${BuildConfig.VERSION_NAME}"
-                                }
                                 CategoryMenuRow(
                                     icon = Icons.Rounded.SaveAlt,
                                     title = "Backup & About",
@@ -531,7 +550,7 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.FEATURES -> {
-                            SettingsSection("Clock & Status Data") {
+                            SettingsSection("Clock") {
                                 val formats = listOf(
                                     SettingsStore.CLOCK_FORMAT_SYSTEM to "System",
                                     SettingsStore.CLOCK_FORMAT_12H to "12h",
@@ -550,6 +569,54 @@ fun SettingsScreen(
                                     selected = headerPosition,
                                     labelOf = { it.label },
                                     onSelect = settings::setHeaderPosition
+                                )
+                                SettingRow(
+                                    title = "Clock style",
+                                    subtitle = "${clockStyle.label} — tap to preview & pick",
+                                    onClick = { showClockStylePicker = true }
+                                )
+                            }
+
+                            SettingsSection("Status line") {
+                                StatusPresetSettingRow(
+                                    title = "Status icon theme",
+                                    subtitle = statusIconTheme.label,
+                                    onClick = { showStatusThemePicker = true },
+                                    preview = {
+                                        val isMono = statusIconTheme.isMonochrome || !weatherColorIcon
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            WeatherPresetIcon(
+                                                code = 2,
+                                                preset = statusIconTheme.weather,
+                                                colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            BatteryPresetIcon(
+                                                percent = 78,
+                                                isCharging = false,
+                                                preset = statusIconTheme.battery,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                monochrome = isMono,
+                                                modifier = Modifier.size(width = 18.dp, height = 11.dp)
+                                            )
+                                            StepsPresetIcon(
+                                                preset = statusIconTheme.steps,
+                                                tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                                SwitchSetting(
+                                    title = "Color weather icons",
+                                    subtitle = "Multi-color weather artwork (monochrome when off)",
+                                    checked = weatherColorIcon,
+                                    onCheckedChange = settings::setWeatherColorIcon
                                 )
                                 SwitchSetting(
                                     title = "Battery percentage",
@@ -665,34 +732,11 @@ fun SettingsScreen(
                                         checked = musicPillBackground,
                                         onCheckedChange = settings::setMusicPillBackground
                                     )
-                                }
-                            }
-
-                            SettingsSection("Notifications") {
-                                if (!notifAccessGranted) {
-                                    SettingRow(
-                                        title = "Enable Notification Access",
-                                        subtitle = "Needed locally on-device for unread dots & home previews",
-                                        onClick = { SystemActions.openNotificationListenerSettings(context) }
-                                    )
-                                }
-                                SwitchSetting(
-                                    title = "Unread dots beside apps",
-                                    subtitle = "Shows a subtle dot next to apps with notifications",
-                                    checked = showBadges,
-                                    onCheckedChange = settings::setShowNotificationBadges
-                                )
-                                SwitchSetting(
-                                    title = "Home notification previews",
-                                    subtitle = "Shows latest unread message inline on home",
-                                    checked = showNotifPreview,
-                                    onCheckedChange = settings::setShowNotificationPreview
-                                )
-                                if (showNotifPreview) {
-                                    SettingRow(
-                                        title = "Selected preview apps",
-                                        subtitle = if (notifPreviewApps.isEmpty()) "All favorite apps" else "${notifPreviewApps.size} selected",
-                                        onClick = { showNotifAppsDialog = true }
+                                    SwitchSetting(
+                                        title = "Album art",
+                                        subtitle = "Show the song's cover in the music bar",
+                                        checked = musicAlbumArt,
+                                        onCheckedChange = settings::setMusicAlbumArt
                                     )
                                 }
                             }
@@ -933,6 +977,8 @@ fun SettingsScreen(
                                         checked = pureBlack,
                                         onCheckedChange = settings::setPureBlack
                                     )
+                                }
+                                SettingsSection("Wallpaper & Display") {
                                     SwitchSetting(
                                         title = "Show system wallpaper",
                                         subtitle = "Transparent home over your wallpaper",
@@ -968,52 +1014,7 @@ fun SettingsScreen(
                             }
 
                             if (lookSubSection == LookSubSection.ALL || lookSubSection == LookSubSection.TEXT_CLOCK) {
-                                SettingsSection("Clock, Status & Typography") {
-                                    SettingRow(
-                                        title = "Clock style",
-                                        subtitle = "${clockStyle.label} — tap to preview & pick",
-                                        onClick = { showClockStylePicker = true }
-                                    )
-                                    StatusPresetSettingRow(
-                                        title = "Status icon theme",
-                                        subtitle = statusIconTheme.label,
-                                        onClick = { showStatusThemePicker = true },
-                                        preview = {
-                                            val isMono = statusIconTheme.isMonochrome || !weatherColorIcon
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                WeatherPresetIcon(
-                                                    code = 2,
-                                                    preset = statusIconTheme.weather,
-                                                    colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                BatteryPresetIcon(
-                                                    percent = 78,
-                                                    isCharging = false,
-                                                    preset = statusIconTheme.battery,
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                    monochrome = isMono,
-                                                    modifier = Modifier.size(width = 18.dp, height = 11.dp)
-                                                )
-                                                StepsPresetIcon(
-                                                    preset = statusIconTheme.steps,
-                                                    tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        }
-                                    )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
-                                    SwitchSetting(
-                                        title = "Color weather icons",
-                                        subtitle = "Multi-color weather artwork (monochrome when off)",
-                                        checked = weatherColorIcon,
-                                        onCheckedChange = settings::setWeatherColorIcon
-                                    )
+                                SettingsSection("Text & Sizes") {
                                     ChipRowSetting(
                                         title = "Font family",
                                         options = AppFontFamily.entries,
@@ -1021,44 +1022,16 @@ fun SettingsScreen(
                                         labelOf = { it.label },
                                         onSelect = settings::setFontFamily
                                     )
-                                    SizeSliderSetting(
-                                        title = "Home app name size",
-                                        value = fontScale,
-                                        onValueChange = settings::setFontScale,
-                                        valueRange = SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE
+                                    CompactSizeEditor(
+                                        items = listOf(
+                                            SizeEditorItem("Home apps", fontScale, settings::setFontScale, SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE),
+                                            SizeEditorItem("Drawer apps", drawerFontScale, settings::setDrawerFontScale, SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE),
+                                            SizeEditorItem("Clock", clockScale, settings::setClockScale, 0.70f..1.80f),
+                                            SizeEditorItem("Weather", weatherScale, settings::setWeatherScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE),
+                                            SizeEditorItem("Battery", batteryScale, settings::setBatteryScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE),
+                                            SizeEditorItem("Steps", stepsScale, settings::setStepsScale, SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE)
+                                        )
                                     )
-                                    SizeSliderSetting(
-                                        title = "App drawer name size",
-                                        value = drawerFontScale,
-                                        onValueChange = settings::setDrawerFontScale,
-                                        valueRange = SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE
-                                    )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
-                                    SizeSliderSetting(
-                                        title = "Clock size",
-                                        value = clockScale,
-                                        onValueChange = settings::setClockScale,
-                                        valueRange = 0.70f..1.80f
-                                    )
-                                    SizeSliderSetting(
-                                        title = "Weather size",
-                                        value = weatherScale,
-                                        onValueChange = settings::setWeatherScale,
-                                        valueRange = SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE
-                                    )
-                                    SizeSliderSetting(
-                                        title = "Battery size",
-                                        value = batteryScale,
-                                        onValueChange = settings::setBatteryScale,
-                                        valueRange = SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE
-                                    )
-                                    SizeSliderSetting(
-                                        title = "Steps size",
-                                        value = stepsScale,
-                                        onValueChange = settings::setStepsScale,
-                                        valueRange = SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE
-                                    )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     ChipRowSetting(
                                         title = "Home alignment",
                                         options = HomeTextAlign.entries,
@@ -1279,6 +1252,38 @@ fun SettingsScreen(
                                     onClick = { showHiddenAppsDialog = true }
                                 )
                             }
+                        }
+
+                        SettingsCategory.NOTIFICATIONS -> {
+                            SettingsSection("Notifications") {
+                                if (!notifAccessGranted) {
+                                    SettingRow(
+                                        title = "Enable Notification Access",
+                                        subtitle = "Needed locally on-device for unread dots & home previews",
+                                        onClick = { SystemActions.openNotificationListenerSettings(context) }
+                                    )
+                                }
+                                SwitchSetting(
+                                    title = "Unread dots beside apps",
+                                    subtitle = "Shows a subtle dot next to apps with notifications",
+                                    checked = showBadges,
+                                    onCheckedChange = settings::setShowNotificationBadges
+                                )
+                                SwitchSetting(
+                                    title = "Home notification previews",
+                                    subtitle = "Shows latest unread message inline on home",
+                                    checked = showNotifPreview,
+                                    onCheckedChange = settings::setShowNotificationPreview
+                                )
+                                if (showNotifPreview) {
+                                    SettingRow(
+                                        title = "Selected preview apps",
+                                        subtitle = if (notifPreviewApps.isEmpty()) "All favorite apps" else "${notifPreviewApps.size} selected",
+                                        onClick = { showNotifAppsDialog = true }
+                                    )
+                                }
+                            }
+
                         }
 
                         SettingsCategory.GESTURES -> {
@@ -2124,6 +2129,16 @@ private fun PermissionRow(
 }
 
 @Composable
+private fun MenuGroup(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) = SettingsSection(title, content)
+
+/**
+ * A titled group of settings on a soft rounded card. Rows draw their own bottom divider, so the
+ * card hides the last 1 dp: the final row's divider is clipped instead of showing at the edge.
+ */
+@Composable
 private fun SettingsSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
@@ -2133,13 +2148,80 @@ private fun SettingsSection(
             text = title,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 8.dp)
         )
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            content = content
-        )
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val trim = 1.dp.roundToPx()
+                        val h = (placeable.height - trim).coerceAtLeast(0)
+                        layout(placeable.width, h) { placeable.place(0, 0) }
+                    },
+                content = content
+            )
+        }
     }
+}
+
+private data class SizeEditorItem(
+    val label: String,
+    val value: Float,
+    val onChange: (Float) -> Unit,
+    val range: ClosedFloatingPointRange<Float>
+)
+
+/** One slider for several size settings: pick an item chip, then drag. Keeps the Look page short. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun CompactSizeEditor(items: List<SizeEditorItem>) {
+    var selected by remember { mutableIntStateOf(0) }
+    val item = items[selected.coerceIn(0, items.lastIndex)]
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(text = "Sizes", style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items.forEachIndexed { idx, entry ->
+                FilterChip(
+                    selected = idx == selected,
+                    onClick = { selected = idx },
+                    label = { Text("${entry.label} ${(entry.value * 100).roundToInt()}%", maxLines = 1) },
+                    shape = CircleShape
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.width(92.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Slider(
+                value = item.value,
+                onValueChange = item.onChange,
+                valueRange = item.range,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { item.onChange(1f.coerceIn(item.range)) }) {
+                Text("Reset")
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
 }
 
 @Composable
