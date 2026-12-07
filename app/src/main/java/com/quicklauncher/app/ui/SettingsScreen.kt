@@ -300,7 +300,6 @@ fun SettingsScreen(
     var showNotifAppsDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureTrigger?>(null) }
-    var pickingAppForGesture by remember { mutableStateOf<GestureTrigger?>(null) }
 
     val updateState by appUpdater.state.collectAsState()
     val notifAccessGranted = NotificationStore.isAccessGranted(context)
@@ -1296,13 +1295,7 @@ fun SettingsScreen(
                                         .filter { it.isHomeButton == forButton }
                                         .forEach { trigger ->
                                             val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
-                                            val desc = if (binding.action == GestureActionType.LAUNCH_APP) {
-                                                val appName = allApps.firstOrNull { it.componentKey == binding.appKey }?.displayLabel
-                                                    ?: "Choose app"
-                                                "Launch $appName"
-                                            } else {
-                                                binding.action.label
-                                            }
+                                            val desc = gestureBindingSummary(binding, allApps)
                                             SettingRow(
                                                 title = trigger.label,
                                                 subtitle = desc,
@@ -1901,82 +1894,13 @@ fun SettingsScreen(
         )
     }
 
-    // Gesture action dialog
+    // Gesture action dialog (plain action, launch app, or an app's shortcut)
     editingGesture?.let { trigger ->
-        AlertDialog(
-            onDismissRequest = { editingGesture = null },
-            title = { Text(trigger.label) },
-            text = {
-                Column {
-                    GestureActionType.entries.forEach { actionType ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (actionType == GestureActionType.LAUNCH_APP) {
-                                        editingGesture = null
-                                        pickingAppForGesture = trigger
-                                    } else {
-                                        settings.setGesture(trigger, GestureBinding(actionType))
-                                        editingGesture = null
-                                    }
-                                }
-                                .padding(vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(actionType.label)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { editingGesture = null }) { Text("Cancel") }
-            }
-        )
-    }
-
-    // Gesture app picker dialog
-    pickingAppForGesture?.let { trigger ->
-        var appSearch by remember { mutableStateOf("") }
-        val filtered = remember(allApps, appSearch) {
-            if (appSearch.isBlank()) allApps
-            else allApps.filter { it.displayLabel.contains(appSearch, ignoreCase = true) }
-        }
-        AlertDialog(
-            onDismissRequest = { pickingAppForGesture = null },
-            title = { Text("Pick app for ${trigger.label}") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = appSearch,
-                        onValueChange = { appSearch = it },
-                        singleLine = true,
-                        placeholder = { Text("Search apps…") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        items(filtered, key = { it.componentKey }) { app ->
-                            Text(
-                                text = app.displayLabel,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        settings.setGesture(
-                                            trigger,
-                                            GestureBinding(GestureActionType.LAUNCH_APP, app.componentKey)
-                                        )
-                                        pickingAppForGesture = null
-                                    }
-                                    .padding(vertical = 11.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { pickingAppForGesture = null }) { Text("Cancel") }
-            }
+        GestureActionDialog(
+            trigger = trigger,
+            allApps = allApps,
+            onDismiss = { editingGesture = null },
+            onSet = { binding -> settings.setGesture(trigger, binding) }
         )
     }
 
@@ -3004,6 +2928,7 @@ private fun LiveThemePreviewCard(
                                 HomeButtonIcon.COMPASS -> Icon(Icons.Rounded.Explore, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
                                 HomeButtonIcon.ADD -> Icon(Icons.Rounded.Add, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
                                 HomeButtonIcon.MATCH_ACTION -> Icon(Icons.Rounded.Search, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
+                                HomeButtonIcon.ARROW -> ArrowGlyph(tint = fabFg, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

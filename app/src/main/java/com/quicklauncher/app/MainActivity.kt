@@ -498,6 +498,7 @@ private fun VegaLauncherRoot(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     fun handleGesture(trigger: GestureTrigger) {
         val binding = gestures[trigger] ?: return
         when (binding.action) {
@@ -527,8 +528,47 @@ private fun VegaLauncherRoot(
                     app.appRepository.launchApp(target)
                 }
             }
+            GestureActionType.APP_SHORTCUT -> {
+                val sc = com.quicklauncher.app.ui.ShortcutBindingCodec.decode(binding.appKey)
+                if (sc == null || !app.appRepository.launchShortcut(sc)) {
+                    android.widget.Toast.makeText(app, "Shortcut unavailable — pick it again in Gestures", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            GestureActionType.SCAN_BARCODE -> com.quicklauncher.app.core.BarcodeScanner.scan(context)
             GestureActionType.NONE -> Unit
         }
+    }
+
+    val scanResult by com.quicklauncher.app.core.BarcodeScanner.result.collectAsState()
+    scanResult?.let { text ->
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { com.quicklauncher.app.core.BarcodeScanner.clearResult() },
+            title = { Text("Scanned code") },
+            text = {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 12,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                    com.quicklauncher.app.core.BarcodeScanner.clearResult()
+                }) { Text("Copy") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    com.quicklauncher.app.core.BarcodeScanner.openUri(
+                        context,
+                        "https://www.google.com/search?q=" + android.net.Uri.encode(text)
+                    )
+                    com.quicklauncher.app.core.BarcodeScanner.clearResult()
+                }) { Text("Search web") }
+            }
+        )
     }
 
     if (!onboardingDone) {

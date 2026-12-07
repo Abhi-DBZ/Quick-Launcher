@@ -36,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -79,6 +80,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Folder
@@ -126,6 +128,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -3370,8 +3373,14 @@ private fun HomeFloatingActionButton(
     val view = LocalView.current
     val swipeThresholdPx = with(LocalDensity.current) { 26.dp.toPx() }
     var dragY by remember { mutableFloatStateOf(0f) }
+    var dragX by remember { mutableFloatStateOf(0f) }
     var pressed by remember { mutableStateOf(false) }
 
+    val animDragX by animateFloatAsState(
+        targetValue = dragX,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+        label = "home_fab_drag_x"
+    )
     val animDragY by animateFloatAsState(
         targetValue = dragY,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
@@ -3420,38 +3429,45 @@ private fun HomeFloatingActionButton(
         shadowElevation = elevation,
         tonalElevation = if (style == HomeButtonStyle.SURFACE_GLASS || style == HomeButtonStyle.TONAL) 4.dp else 0.dp,
         modifier = modifier
-            .offset { IntOffset(0, animDragY.roundToInt()) }
+            .offset { IntOffset(animDragX.roundToInt(), animDragY.roundToInt()) }
             .graphicsLayer {
                 scaleX = animScale
                 scaleY = animScale
             }
-            .pointerInput(swipeThresholdPx, swipeUpBinding, swipeDownBinding) {
+            .pointerInput(swipeThresholdPx) {
+                // Swipe up / down / left / right on the button, whichever axis moved most
+                var accumDx = 0f
                 var accumDy = 0f
                 var dragTriggered = false
-                detectVerticalDragGestures(
+                detectDragGestures(
                     onDragStart = {
+                        accumDx = 0f
                         accumDy = 0f
                         dragTriggered = false
                         pressed = false
                     },
                     onDragEnd = {
+                        dragX = 0f
                         dragY = 0f
-                        accumDy = 0f
                     },
                     onDragCancel = {
+                        dragX = 0f
                         dragY = 0f
-                        accumDy = 0f
                     },
-                    onVerticalDrag = { change, dragAmount ->
+                    onDrag = { change, dragAmount ->
                         change.consume()
-                        accumDy += dragAmount
-                        dragY = (accumDy * 0.38f).coerceIn(-36f, 36f)
-                        if (!dragTriggered && abs(accumDy) >= swipeThresholdPx) {
+                        accumDx += dragAmount.x
+                        accumDy += dragAmount.y
+                        val horizontal = abs(accumDx) > abs(accumDy)
+                        dragX = if (horizontal) (accumDx * 0.38f).coerceIn(-36f, 36f) else 0f
+                        dragY = if (horizontal) 0f else (accumDy * 0.38f).coerceIn(-36f, 36f)
+                        if (!dragTriggered && maxOf(abs(accumDx), abs(accumDy)) >= swipeThresholdPx) {
                             dragTriggered = true
-                            val trigger = if (accumDy < 0f) {
-                                GestureTrigger.BUTTON_SWIPE_UP
-                            } else {
-                                GestureTrigger.BUTTON_SWIPE_DOWN
+                            val trigger = when {
+                                horizontal && accumDx < 0f -> GestureTrigger.BUTTON_SWIPE_LEFT
+                                horizontal -> GestureTrigger.BUTTON_SWIPE_RIGHT
+                                accumDy < 0f -> GestureTrigger.BUTTON_SWIPE_UP
+                                else -> GestureTrigger.BUTTON_SWIPE_DOWN
                             }
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onGesture(trigger)
@@ -3524,6 +3540,12 @@ private fun HomeFloatingActionButton(
                         iconShape = iconShape
                     )
                 }
+                iconChoice == HomeButtonIcon.ARROW -> {
+                    ArrowGlyph(
+                        tint = contentColor,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
                 iconChoice == HomeButtonIcon.VEGA_STAR -> {
                     VegaStarGlyph(
                         tint = contentColor,
@@ -3539,6 +3561,7 @@ private fun HomeFloatingActionButton(
                         HomeButtonIcon.COMPASS -> Icons.Rounded.Explore
                         HomeButtonIcon.ADD -> Icons.Rounded.Add
                         HomeButtonIcon.VEGA_STAR -> Icons.Rounded.AutoAwesome
+                        HomeButtonIcon.ARROW -> Icons.Rounded.Search
                         HomeButtonIcon.MATCH_ACTION -> when (tapBinding?.action) {
                             GestureActionType.APP_DRAWER -> Icons.Rounded.Apps
                             GestureActionType.SETTINGS -> Icons.Rounded.Settings
@@ -3546,6 +3569,7 @@ private fun HomeFloatingActionButton(
                             GestureActionType.LOCK_SCREEN -> Icons.Rounded.Lock
                             GestureActionType.BLACKOUT_SLEEP -> Icons.Rounded.AutoAwesome
                             GestureActionType.LAUNCH_APP -> Icons.Rounded.Bolt
+                            GestureActionType.SCAN_BARCODE -> Icons.Rounded.QrCodeScanner
                             else -> Icons.Rounded.Search
                         }
                     }
@@ -3558,6 +3582,30 @@ private fun HomeFloatingActionButton(
                 }
             }
         }
+    }
+}
+
+/** Windows Phone style bare arrow pointer (option B): a shaft with an open head, round caps. */
+@Composable
+internal fun ArrowGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        fun x(v: Float) = v / 48f * size.width
+        fun y(v: Float) = v / 48f * size.height
+        val sw = 4f / 48f * size.width
+        drawLine(tint, Offset(x(8f), y(24f)), Offset(x(38f), y(24f)), strokeWidth = sw, cap = StrokeCap.Round)
+        val head = Path().apply {
+            moveTo(x(27f), y(12f))
+            lineTo(x(39f), y(24f))
+            lineTo(x(27f), y(36f))
+        }
+        drawPath(
+            head,
+            color = tint,
+            style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
     }
 }
 

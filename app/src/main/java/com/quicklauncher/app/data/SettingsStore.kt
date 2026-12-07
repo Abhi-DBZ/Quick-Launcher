@@ -1139,6 +1139,8 @@ class SettingsStore(context: Context) {
             GestureTrigger.BUTTON_DOUBLE_TAP to GestureBinding(GestureActionType.SETTINGS),
             GestureTrigger.BUTTON_SWIPE_UP to GestureBinding(GestureActionType.APP_DRAWER),
             GestureTrigger.BUTTON_SWIPE_DOWN to GestureBinding(GestureActionType.NOTIFICATIONS),
+            GestureTrigger.BUTTON_SWIPE_LEFT to GestureBinding(GestureActionType.NONE),
+            GestureTrigger.BUTTON_SWIPE_RIGHT to GestureBinding(GestureActionType.NONE),
         )
     }
 }

@@ -146,7 +146,8 @@ enum class HomeButtonIcon(val code: Int, val label: String) {
     BOLT(4, "Wind Bolt"),
     COMPASS(5, "Compass"),
     ADD(6, "Plus"),
-    MATCH_ACTION(7, "Match Action");
+    MATCH_ACTION(7, "Match Action"),
+    ARROW(8, "Arrow");
 
     companion object {
         fun fromCode(code: Int): HomeButtonIcon = entries.firstOrNull { it.code == code } ?: VEGA_STAR
@@ -167,7 +168,9 @@ enum class GestureTrigger(
     BUTTON_TAP("button_tap", "Button single tap", isHomeButton = true),
     BUTTON_DOUBLE_TAP("button_double_tap", "Button double tap", isHomeButton = true),
     BUTTON_SWIPE_UP("button_swipe_up", "Button swipe up", isHomeButton = true),
-    BUTTON_SWIPE_DOWN("button_swipe_down", "Button swipe down", isHomeButton = true)
+    BUTTON_SWIPE_DOWN("button_swipe_down", "Button swipe down", isHomeButton = true),
+    BUTTON_SWIPE_LEFT("button_swipe_left", "Button swipe left", isHomeButton = true),
+    BUTTON_SWIPE_RIGHT("button_swipe_right", "Button swipe right", isHomeButton = true)
 }
 
 enum class GestureActionType(val code: String, val label: String) {
@@ -179,6 +182,8 @@ enum class GestureActionType(val code: String, val label: String) {
     SETTINGS("settings", "Open settings"),
     SEARCH("search", "Open drawer & search"),
     LAUNCH_APP("launch_app", "Launch app"),
+    APP_SHORTCUT("app_shortcut", "App shortcut"),
+    SCAN_BARCODE("scan_barcode", "Scan barcode / QR code"),
     NONE("none", "Do nothing");
 
     companion object {

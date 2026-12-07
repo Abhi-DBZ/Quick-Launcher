@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.16.0
+### ✨ New Features
+- **Arrow Button Icon**: New Windows Phone style **Arrow** icon for the Home floating button
+- **Button Swipe Left & Right**: The floating button now also takes left and right swipes, each with its own action
+- **Barcode / QR Scanner Action**: Set any gesture or button action to **Scan barcode / QR code**; links open straight away, other codes show with Copy and Search web (uses Google's scanner, no camera permission needed)
+- **App Shortcut Action**: Set any gesture or button action to one specific **App shortcut** (for example a chat, a camera mode or a payment screen): pick the app, then its shortcut
+
 ## v0.15.0
 ### ✨ New Features
 - **Album Art in the Music Bar**: The song's cover now shows in the Home player, with an **Album art** switch to hide it

@@ -342,7 +342,6 @@ fun HomeButtonCustomizeSheet(
     val gestures by settings.gestures.collectAsState()
 
     var editingTrigger by remember { mutableStateOf<GestureTrigger?>(null) }
-    var pickingAppForTrigger by remember { mutableStateOf<GestureTrigger?>(null) }
 
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
@@ -446,12 +445,7 @@ fun HomeButtonCustomizeSheet(
                 Spacer(Modifier.height(4.dp))
                 GestureTrigger.entries.filter { it.isHomeButton }.forEach { trigger ->
                     val binding = gestures[trigger] ?: GestureBinding(GestureActionType.NONE)
-                    val summary = if (binding.action == GestureActionType.LAUNCH_APP) {
-                        val name = allApps.firstOrNull { it.componentKey == binding.appKey }?.displayLabel ?: "Choose app"
-                        "Launch $name"
-                    } else {
-                        binding.action.label
-                    }
+                    val summary = gestureBindingSummary(binding, allApps)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -486,75 +480,11 @@ fun HomeButtonCustomizeSheet(
     }
 
     editingTrigger?.let { trigger ->
-        AlertDialog(
-            onDismissRequest = { editingTrigger = null },
-            title = { Text(trigger.label) },
-            text = {
-                Column {
-                    GestureActionType.entries.forEach { actionType ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (actionType == GestureActionType.LAUNCH_APP) {
-                                        editingTrigger = null
-                                        pickingAppForTrigger = trigger
-                                    } else {
-                                        settings.setGesture(trigger, GestureBinding(actionType))
-                                        editingTrigger = null
-                                    }
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(actionType.label)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { editingTrigger = null }) { Text("Cancel") }
-            }
-        )
-    }
-
-    pickingAppForTrigger?.let { trigger ->
-        var q by remember { mutableStateOf("") }
-        val filtered = remember(allApps, q) {
-            if (q.isBlank()) allApps else allApps.filter { it.displayLabel.contains(q, ignoreCase = true) }
-        }
-        AlertDialog(
-            onDismissRequest = { pickingAppForTrigger = null },
-            title = { Text("Pick app for ${trigger.label}") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = q,
-                        onValueChange = { q = it },
-                        singleLine = true,
-                        placeholder = { Text("Search apps…") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                        items(filtered, key = { it.componentKey }) { app ->
-                            Text(
-                                text = app.displayLabel,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        settings.setGesture(trigger, GestureBinding(GestureActionType.LAUNCH_APP, app.componentKey))
-                                        pickingAppForTrigger = null
-                                    }
-                                    .padding(vertical = 10.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { pickingAppForTrigger = null }) { Text("Cancel") }
-            }
+        GestureActionDialog(
+            trigger = trigger,
+            allApps = allApps,
+            onDismiss = { editingTrigger = null },
+            onSet = { binding -> settings.setGesture(trigger, binding) }
         )
     }
 }
