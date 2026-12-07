@@ -131,6 +131,8 @@ import com.quicklauncher.app.core.SystemActions
 import com.quicklauncher.app.core.UpdateState
 import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
+import com.quicklauncher.app.data.CloseAnimation
+import com.quicklauncher.app.data.OpenAnimation
 import com.quicklauncher.app.data.AppFontFamily
 import com.quicklauncher.app.data.BatteryDisplayMode
 import com.quicklauncher.app.data.CityResult
@@ -198,6 +200,7 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Exact accent color & Monet", "exact accent tint monet wallpaper colors", SettingsCategory.LOOK),
     SettingsSearchEntry("Icon pack, custom icons, shape & size", "icon pack folder shape circle squircle teardrop size resize tint", SettingsCategory.LOOK),
     SettingsSearchEntry("Home floating button theme", "floating button search circle icon style", SettingsCategory.LOOK),
+    SettingsSearchEntry("App opening & closing animations", "animation open close transition zoom slide fade grow reveal spring back to app", SettingsCategory.FEATURES),
     SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit move", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Home folders & shortcuts", "folder group shortcuts apps icon pack", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Hidden apps & Alphabet Wave", "hidden alphabet wave drawer keyboard", SettingsCategory.HOME_APPS),
@@ -247,6 +250,8 @@ fun SettingsScreen(
     val clockScale by settings.clockScale.collectAsState()
     val drawerFontScale by settings.drawerFontScale.collectAsState()
     val weatherScale by settings.weatherScale.collectAsState()
+    val openAnimation by settings.openAnimation.collectAsState()
+    val closeAnimation by settings.closeAnimation.collectAsState()
     val musicPillBackground by settings.musicPillBackground.collectAsState()
     val musicAlbumArt by settings.musicAlbumArt.collectAsState()
     val exactAccentColors by settings.exactAccentColors.collectAsState()
@@ -882,6 +887,29 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            SettingsSection("App animations") {
+                                ChipRowSetting(
+                                    title = "Opening an app",
+                                    options = OpenAnimation.entries,
+                                    selected = openAnimation,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setOpenAnimation
+                                )
+                                ChipRowSetting(
+                                    title = "Coming back to Home",
+                                    options = CloseAnimation.entries,
+                                    selected = closeAnimation,
+                                    labelOf = { it.label },
+                                    onSelect = settings::setCloseAnimation
+                                )
+                                Text(
+                                    text = "System default keeps your phone's own animations. When an app closes, your phone still moves the app window its own way; the second choice sets how Vega's Home comes back.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
                             }
                         }
 

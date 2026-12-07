@@ -820,6 +820,7 @@ private fun DrawerAppRow(
             .onGloballyPositioned { coords ->
                 rowCenterY = coords.boundsInWindow().center.y
             }
+            .launchOrigin(app.componentKey)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

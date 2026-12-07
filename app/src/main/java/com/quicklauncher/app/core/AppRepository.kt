@@ -7,8 +7,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
@@ -194,17 +196,24 @@ class AppRepository(
     fun findByPackageName(packageName: String): AppEntry? =
         allApps.value.firstOrNull { it.packageName == packageName }
 
+    /**
+     * Set by MainActivity: the on-screen bounds the app opens from and the ActivityOptions for the
+     * chosen opening animation (both null for the system default).
+     */
+    var launchOptionsProvider: (() -> Pair<Rect?, Bundle?>)? = null
+
     fun launchApp(entry: AppEntry): Boolean {
         val user = userManager.getUserForSerialNumber(entry.userSerialNumber) ?: Process.myUserHandle()
         val cn = ComponentName(entry.packageName, entry.activityName)
+        val (bounds, options) = launchOptionsProvider?.invoke() ?: (null to null)
         return runCatching {
-            launcherApps.startMainActivity(cn, user, null, null)
+            launcherApps.startMainActivity(cn, user, bounds, options)
             true
         }.getOrElse {
             runCatching {
                 val intent = context.packageManager.getLaunchIntentForPackage(entry.packageName) ?: return false
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
+                context.startActivity(intent, options)
                 true
             }.getOrDefault(false)
         }
@@ -240,8 +249,9 @@ class AppRepository(
     fun launchShortcut(shortcut: AppShortcutItem): Boolean {
         if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return false
         val user = userManager.getUserForSerialNumber(shortcut.userSerialNumber) ?: Process.myUserHandle()
+        val (bounds, options) = launchOptionsProvider?.invoke() ?: (null to null)
         return runCatching {
-            launcherApps.startShortcut(shortcut.packageName, shortcut.id, null, null, user)
+            launcherApps.startShortcut(shortcut.packageName, shortcut.id, bounds, options, user)
             true
         }.getOrDefault(false)
     }

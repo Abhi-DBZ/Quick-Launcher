@@ -1,9 +1,11 @@
 package com.quicklauncher.app
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -49,11 +51,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.quicklauncher.app.core.LaunchOrigin
 import com.quicklauncher.app.core.SystemActions
 import com.quicklauncher.app.data.AppEntry
+import com.quicklauncher.app.data.CloseAnimation
 import com.quicklauncher.app.data.GestureActionType
 import com.quicklauncher.app.data.GestureTrigger
 import com.quicklauncher.app.data.HomeFolder
+import com.quicklauncher.app.data.OpenAnimation
 import com.quicklauncher.app.service.NotificationStore
 import com.quicklauncher.app.ui.AppActionSheet
 import com.quicklauncher.app.ui.AppDrawerScreen
@@ -66,6 +71,7 @@ import com.quicklauncher.app.ui.OnboardingScreen
 import com.quicklauncher.app.ui.QuickLauncherTheme
 import com.quicklauncher.app.ui.SettingsCategory
 import com.quicklauncher.app.ui.SettingsScreen
+import com.quicklauncher.app.ui.homeReturnAnimation
 import com.quicklauncher.app.ui.WidgetActionSheet
 import com.quicklauncher.app.ui.WidgetPickerSheet
 import com.quicklauncher.app.ui.rememberIsDarkTheme
@@ -172,6 +178,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         isDefaultHome = SystemActions.isDefaultHome(this)
+        launcherApp.appRepository.launchOptionsProvider = ::buildLaunchOptions
 
         setContent {
             val app = launcherApp
@@ -279,6 +286,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onRestart() {
+        super.onRestart()
+        LaunchOrigin.onReturnedHome(glow = launcherApp.settings.closeAnimation.value == CloseAnimation.BACK_TO_APP)
+    }
+
+    override fun onDestroy() {
+        launcherApp.appRepository.launchOptionsProvider = null
+        super.onDestroy()
+    }
+
+    /** Opening animation for an app Vega starts: where it opens from and the ActivityOptions. */
+    private fun buildLaunchOptions(): Pair<Rect?, Bundle?> {
+        val origin = LaunchOrigin.takeLaunchBounds()
+        val style = launcherApp.settings.openAnimation.value
+        if (style == OpenAnimation.SYSTEM) return null to null
+        val decor = window.decorView
+        val half = (40 * resources.displayMetrics.density).toInt()
+        val r = origin ?: Rect(decor.width / 2 - half, decor.height / 2 - half, decor.width / 2 + half, decor.height / 2 + half)
+        val onScreen = IntArray(2).also { decor.getLocationOnScreen(it) }
+        val screenBounds = Rect(r).apply { offset(onScreen[0], onScreen[1]) }
+        val options = runCatching {
+            when (style) {
+                OpenAnimation.GROW -> ActivityOptions.makeScaleUpAnimation(decor, r.left, r.top, r.width(), r.height())
+                OpenAnimation.REVEAL -> ActivityOptions.makeClipRevealAnimation(decor, r.left, r.top, r.width(), r.height())
+                OpenAnimation.ZOOM -> ActivityOptions.makeCustomAnimation(this, R.anim.vega_open_zoom, R.anim.vega_hold)
+                OpenAnimation.SLIDE_UP -> ActivityOptions.makeCustomAnimation(this, R.anim.vega_open_slide_up, R.anim.vega_hold)
+                OpenAnimation.SLIDE_SIDE -> ActivityOptions.makeCustomAnimation(this, R.anim.vega_open_slide_side, R.anim.vega_exit_side)
+                OpenAnimation.FADE -> ActivityOptions.makeCustomAnimation(this, R.anim.vega_open_fade, R.anim.vega_hold)
+                OpenAnimation.SYSTEM -> null
+            }?.toBundle()
+        }.getOrNull()
+        return screenBounds to options
+    }
+
     override fun onStart() {
         super.onStart()
         com.quicklauncher.app.core.AppUpdater.isForeground = true
@@ -379,6 +420,7 @@ private fun VegaLauncherRoot(
     val settings = app.settings
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val closeAnimation by settings.closeAnimation.collectAsState()
 
     val onboardingDone by settings.onboardingDone.collectAsState()
     val allApps by app.appRepository.allApps.collectAsState()
@@ -616,6 +658,7 @@ private fun VegaLauncherRoot(
     ) {
         AnimatedContent(
             targetState = screen,
+            modifier = Modifier.homeReturnAnimation(closeAnimation),
             transitionSpec = {
                 when {
                     targetState == LauncherScreen.DRAWER && initialState == LauncherScreen.HOME && drawerSlideHorizontal -> {

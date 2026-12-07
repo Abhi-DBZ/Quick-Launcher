@@ -138,6 +138,36 @@ enum class HomeButtonStyle(val code: Int, val label: String) {
     }
 }
 
+/** How an app appears when it is opened from Vega. SYSTEM keeps the phone's own animation. */
+enum class OpenAnimation(val code: Int, val label: String) {
+    SYSTEM(0, "System default"),
+    GROW(1, "Grow from app"),
+    REVEAL(2, "Reveal from app"),
+    ZOOM(3, "Zoom in"),
+    SLIDE_UP(4, "Slide up"),
+    SLIDE_SIDE(5, "Slide from side"),
+    FADE(6, "Fade");
+
+    companion object {
+        fun fromCode(code: Int): OpenAnimation = entries.firstOrNull { it.code == code } ?: SYSTEM
+    }
+}
+
+/** How Vega's Home comes back after an app closes. SYSTEM adds nothing to the phone's own animation. */
+enum class CloseAnimation(val code: Int, val label: String) {
+    SYSTEM(0, "System default"),
+    BACK_TO_APP(1, "Back to app"),
+    ZOOM_IN(2, "Zoom in"),
+    ZOOM_OUT(3, "Zoom out"),
+    SLIDE_UP(4, "Slide up"),
+    FADE(5, "Fade"),
+    SPRING(6, "Spring");
+
+    companion object {
+        fun fromCode(code: Int): CloseAnimation = entries.firstOrNull { it.code == code } ?: SYSTEM
+    }
+}
+
 enum class HomeButtonIcon(val code: Int, val label: String) {
     VEGA_STAR(0, "Vega Star"),
     SEARCH(1, "Search"),

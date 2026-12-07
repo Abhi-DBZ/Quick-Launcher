@@ -1874,7 +1874,9 @@ private fun VegaAppRow(
         contentAlignment = boxAlignment
     ) {
         Column(
-            modifier = rowWidthModifier,
+            modifier = rowWidthModifier
+                .launchOrigin(app.componentKey)
+                .returnGlow(app.componentKey, MaterialTheme.colorScheme.primary),
             horizontalAlignment = horizontalAlignment
         ) {
             if (inlinePreview == null) {

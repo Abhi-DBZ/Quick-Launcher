@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.21.0
+### ✨ New Features
+- **App Animations**: Choose how apps open and how Home comes back, in Home screen › App animations. Both start on **System default**, so nothing changes until you pick
+  - **Opening an app**: Grow from app, Reveal from app (both start at the row you tapped), Zoom in, Slide up, Slide from side, Fade
+  - **Coming back to Home**: Back to app (Home zooms in from the row you opened and that row lights up for a moment), Zoom in, Zoom out, Slide up, Fade, Spring
+  - Your phone still moves the closing app window its own way; the second choice sets how Vega's Home comes back underneath it
+
 ## v0.20.0
 ### 🎨 UI & UX Improvements
 - **One Size for Status Icons**: Weather, battery and steps now share a single **Status icons** size (in Look › Sizes and the long-press clock sheet), so the status line stays even; the clock keeps its own size

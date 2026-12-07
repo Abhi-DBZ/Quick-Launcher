@@ -91,6 +91,8 @@ class SettingsStore(context: Context) {
     private val _showHomeAlphabetWave = MutableStateFlow(prefs.getBoolean(KEY_HOME_WAVE, true))
     private val _hideStatusBar = MutableStateFlow(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
     private val _homeButtonStyle = MutableStateFlow(HomeButtonStyle.fromCode(prefs.getInt(KEY_HOME_BUTTON_STYLE, HomeButtonStyle.TONAL.code)))
+    private val _openAnimation = MutableStateFlow(OpenAnimation.fromCode(prefs.getInt(KEY_OPEN_ANIMATION, OpenAnimation.SYSTEM.code)))
+    private val _closeAnimation = MutableStateFlow(CloseAnimation.fromCode(prefs.getInt(KEY_CLOSE_ANIMATION, CloseAnimation.SYSTEM.code)))
     private val _homeButtonIcon = MutableStateFlow(HomeButtonIcon.fromCode(prefs.getInt(KEY_HOME_BUTTON_ICON, HomeButtonIcon.VEGA_STAR.code)))
     private val initialIconTheme = if (prefs.contains(KEY_ICON_THEME_STYLE)) {
         IconThemeStyle.fromCode(prefs.getInt(KEY_ICON_THEME_STYLE, IconThemeStyle.ORIGINAL.code))
@@ -181,6 +183,8 @@ class SettingsStore(context: Context) {
     val showHomeAlphabetWave: StateFlow<Boolean> = _showHomeAlphabetWave
     val hideStatusBar: StateFlow<Boolean> = _hideStatusBar
     val homeButtonStyle: StateFlow<HomeButtonStyle> = _homeButtonStyle
+    val openAnimation: StateFlow<OpenAnimation> = _openAnimation
+    val closeAnimation: StateFlow<CloseAnimation> = _closeAnimation
     val homeButtonIcon: StateFlow<HomeButtonIcon> = _homeButtonIcon
     val iconThemeStyle: StateFlow<IconThemeStyle> = _iconThemeStyle
     val monochromeAppIcons: StateFlow<Boolean> = _monochromeAppIcons
@@ -598,6 +602,16 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_HIDE_STATUS_BAR, hide).apply()
     }
 
+    fun setOpenAnimation(value: OpenAnimation) {
+        _openAnimation.value = value
+        prefs.edit().putInt(KEY_OPEN_ANIMATION, value.code).apply()
+    }
+
+    fun setCloseAnimation(value: CloseAnimation) {
+        _closeAnimation.value = value
+        prefs.edit().putInt(KEY_CLOSE_ANIMATION, value.code).apply()
+    }
+
     fun setHomeButtonStyle(style: HomeButtonStyle) {
         _homeButtonStyle.value = style
         prefs.edit().putInt(KEY_HOME_BUTTON_STYLE, style.code).apply()
@@ -873,6 +887,8 @@ class SettingsStore(context: Context) {
         iconSizeDp = _iconSizeDp.value,
         iconPackPackage = _iconPackPackage.value,
         homeButtonStyle = _homeButtonStyle.value,
+        openAnimation = _openAnimation.value,
+        closeAnimation = _closeAnimation.value,
         homeButtonIcon = _homeButtonIcon.value,
         autoKeyboardDrawer = _autoKeyboardDrawer.value,
         showWeather = _showWeather.value,
@@ -952,6 +968,8 @@ class SettingsStore(context: Context) {
         setIconSizeDp(parsed.iconSizeDp)
         setIconPackPackage(parsed.iconPackPackage)
         setHomeButtonStyle(parsed.homeButtonStyle)
+        setOpenAnimation(parsed.openAnimation)
+        setCloseAnimation(parsed.closeAnimation)
         setHomeButtonIcon(parsed.homeButtonIcon)
         setAutoKeyboardDrawer(parsed.autoKeyboardDrawer)
         setShowWeather(parsed.showWeather)
@@ -1140,6 +1158,8 @@ class SettingsStore(context: Context) {
         private const val KEY_HOME_WAVE = "home_alphabet_wave"
         private const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
         private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
+        private const val KEY_OPEN_ANIMATION = "open_animation"
+        private const val KEY_CLOSE_ANIMATION = "close_animation"
         private const val KEY_HOME_BUTTON_ICON = "home_button_icon"
         private const val KEY_MONO_APP_ICONS = "mono_app_icons"
         private const val KEY_ICON_THEME_STYLE = "icon_theme_style"
@@ -1290,6 +1310,8 @@ data class SettingsSnapshot(
     val iconSizeDp: Int = 28,
     val iconPackPackage: String,
     val homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
+    val openAnimation: OpenAnimation = OpenAnimation.SYSTEM,
+    val closeAnimation: CloseAnimation = CloseAnimation.SYSTEM,
     val homeButtonIcon: HomeButtonIcon = HomeButtonIcon.VEGA_STAR,
     val autoKeyboardDrawer: Boolean,
     val showWeather: Boolean,
@@ -1360,6 +1382,8 @@ fun exportSettingsToJson(
     iconSizeDp: Int = 28,
     iconPackPackage: String,
     homeButtonStyle: HomeButtonStyle = HomeButtonStyle.TONAL,
+    openAnimation: OpenAnimation = OpenAnimation.SYSTEM,
+    closeAnimation: CloseAnimation = CloseAnimation.SYSTEM,
     homeButtonIcon: HomeButtonIcon = HomeButtonIcon.VEGA_STAR,
     autoKeyboardDrawer: Boolean,
     showWeather: Boolean,
@@ -1430,6 +1454,8 @@ fun exportSettingsToJson(
     root.put("iconSizeDp", iconSizeDp)
     root.put("iconPackPackage", iconPackPackage)
     root.put("homeButtonStyle", homeButtonStyle.code)
+    root.put("openAnimation", openAnimation.code)
+    root.put("closeAnimation", closeAnimation.code)
     root.put("homeButtonIcon", homeButtonIcon.code)
     root.put("autoKeyboardDrawer", autoKeyboardDrawer)
     root.put("showWeather", showWeather)
@@ -1571,6 +1597,8 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         iconSizeDp = root.optInt("iconSizeDp", 28).coerceIn(20, 44),
         iconPackPackage = root.optString("iconPackPackage", ""),
         homeButtonStyle = HomeButtonStyle.fromCode(root.optInt("homeButtonStyle", HomeButtonStyle.TONAL.code)),
+        openAnimation = OpenAnimation.fromCode(root.optInt("openAnimation", OpenAnimation.SYSTEM.code)),
+        closeAnimation = CloseAnimation.fromCode(root.optInt("closeAnimation", CloseAnimation.SYSTEM.code)),
         homeButtonIcon = HomeButtonIcon.fromCode(root.optInt("homeButtonIcon", HomeButtonIcon.VEGA_STAR.code)),
         autoKeyboardDrawer = root.optBoolean("autoKeyboardDrawer", false),
         showWeather = root.optBoolean("showWeather", true),

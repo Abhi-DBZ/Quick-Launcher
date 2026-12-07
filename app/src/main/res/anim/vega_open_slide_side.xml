@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Opening animation "Slide from side": the app slides in from the right -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/fast_out_slow_in">
+    <translate android:fromXDelta="100%" android:toXDelta="0" android:duration="380" />
+</set>
