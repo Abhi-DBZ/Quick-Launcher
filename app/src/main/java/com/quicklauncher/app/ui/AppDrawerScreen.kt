@@ -125,7 +125,7 @@ fun AppDrawerScreen(
     val iconSizeDp by settings.iconSizeDp.collectAsState()
     val iconPackPackage by settings.iconPackPackage.collectAsState()
     val homeButtonStyle by settings.homeButtonStyle.collectAsState()
-    val fontScale by settings.fontScale.collectAsState()
+    val drawerFontScale by settings.drawerFontScale.collectAsState()
     val showBadges by settings.showNotificationBadges.collectAsState()
     val autoKeyboard by settings.autoKeyboardDrawer.collectAsState()
     val unreadCounts by NotificationStore.unreadPackages.collectAsState()
@@ -462,7 +462,7 @@ fun AppDrawerScreen(
                     state = listState,
                     contentPadding = PaddingValues(
                         start = 24.dp,
-                        end = if (query.isBlank()) 48.dp else 24.dp,
+                        end = if (query.isBlank()) alphabetWaveGutter() else 24.dp,
                         top = if (searchExpanded) 4.dp else 14.dp,
                         bottom = if (searchExpanded) 24.dp else 128.dp
                     ),
@@ -521,7 +521,7 @@ fun AppDrawerScreen(
                             iconThemeStyle = iconThemeStyle,
                             iconShape = iconShape,
                             iconSizeDp = iconSizeDp,
-                            fontSizeSp = 19f * fontScale,
+                            fontSizeSp = 19f * drawerFontScale,
                             onClick = {
                                 keyboard?.hide()
                                 onLaunchApp(app)
@@ -542,7 +542,7 @@ fun AppDrawerScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(start = 28.dp, end = 64.dp, top = 16.dp, bottom = 32.dp),
+                            .padding(start = 28.dp, end = 16.dp + alphabetWaveGutter(), top = 16.dp, bottom = 32.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Column(
@@ -580,7 +580,7 @@ fun AppDrawerScreen(
                                         iconThemeStyle = iconThemeStyle,
                                         iconShape = iconShape,
                                         iconSizeDp = iconSizeDp,
-                                        fontSizeSp = 20f * fontScale,
+                                        fontSizeSp = 20f * drawerFontScale,
                                         onClick = {},
                                         onLongPress = {}
                                     )
@@ -599,7 +599,7 @@ fun AppDrawerScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 48.dp)
+                        .padding(top = 8.dp, end = alphabetWaveGutter())
                 ) {
                     Box(
                         modifier = Modifier.size(32.dp),
@@ -646,7 +646,7 @@ fun AppDrawerScreen(
                         activeLetter = null
                         pointerY = -1f
                     },
-                    modifier = Modifier.padding(top = 12.dp, bottom = if (searchExpanded) 18.dp else 120.dp)
+                    topOffset = 12.dp
                 )
             }
 

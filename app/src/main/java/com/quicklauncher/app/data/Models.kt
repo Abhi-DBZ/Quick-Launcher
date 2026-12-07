@@ -333,7 +333,17 @@ enum class WeatherIconPreset(val code: Int, val label: String) {
     ORB(6, "Solar Orb"),
     BADGE(7, "Sky Badge"),
     CRISP(8, "Geo Crisp"),
-    MONO_INK(9, "Monochrome");
+    MONO_INK(9, "Monochrome"),
+    NEON(10, "Neon"),
+    PASTEL(11, "Pastel"),
+    SUNSET(12, "Sunset"),
+    BOLD_LINE(13, "Bold Line"),
+    DOT_RAYS(14, "Dot Rays"),
+    RAYS(15, "Sun Rays"),
+    RING_BADGE(16, "Ring Badge"),
+    FROSTED(17, "Frosted"),
+    OCEAN(18, "Ocean"),
+    MONO_SOLID(19, "Mono Solid");
 
     companion object {
         fun fromCode(code: Int): WeatherIconPreset = entries.firstOrNull { it.code == code } ?: LAYERED
@@ -350,7 +360,17 @@ enum class BatteryIconPreset(val code: Int, val label: String) {
     PULSE(6, "Power Pulse"),
     SHIELD(7, "Shield"),
     ECO_LEAF(8, "Eco Leaf"),
-    GAUGE_ARC(9, "Speed Arc");
+    GAUGE_ARC(9, "Speed Arc"),
+    NEON_GLOW(10, "Neon Glow"),
+    SOFT_PILL(11, "Soft Pill"),
+    HALF_DIAL(12, "Half Dial"),
+    BOLD_FRAME(13, "Bold Frame"),
+    DOT_ROW(14, "Dot Row"),
+    SEGMENT_5(15, "5 Segments"),
+    RING_TILE(16, "Ring Tile"),
+    FROSTED(17, "Frosted"),
+    PROGRESS_LINE(18, "Progress Line"),
+    SOLID_CELL(19, "Solid Cell");
 
     companion object {
         fun fromCode(code: Int): BatteryIconPreset = entries.firstOrNull { it.code == code } ?: CAPSULE
@@ -367,7 +387,17 @@ enum class StepsIconPreset(val code: Int, val label: String) {
     TRAIL(6, "Trail Boot"),
     CHEVRON(7, "Forward"),
     BADGE(8, "Goal Star"),
-    DOTS(9, "Pace Dots");
+    DOTS(9, "Pace Dots"),
+    NEON_GLOW(10, "Neon Soles"),
+    SOFT_PILL(11, "Soft Pill"),
+    HALF_DIAL(12, "Half Dial"),
+    BOLD_OUTLINE(13, "Bold Outline"),
+    DOT_TRAIL(14, "Dot Trail"),
+    STRIDE_BARS(15, "Stride Bars"),
+    RING_TILE(16, "Ring Tile"),
+    FROSTED(17, "Frosted"),
+    WALKER(18, "Walker"),
+    SOLID_FOOT(19, "Solid Foot");
 
     companion object {
         fun fromCode(code: Int): StepsIconPreset = entries.firstOrNull { it.code == code } ?: SOLES
@@ -375,7 +405,7 @@ enum class StepsIconPreset(val code: Int, val label: String) {
 }
 
 /**
- * Unified 10 status bar icon themes pairing coordinated Weather, Battery, and Steps styles.
+ * Unified 20 status bar icon themes pairing coordinated Weather, Battery, and Steps styles.
  */
 enum class StatusIconTheme(
     val code: Int,
@@ -393,7 +423,20 @@ enum class StatusIconTheme(
     ORBIT_GAUGE(6, "Orbit Gauge", WeatherIconPreset.ORB, BatteryIconPreset.GAUGE_ARC, StepsIconPreset.CHEVRON),
     SKY_BADGE(7, "Sky Badge", WeatherIconPreset.BADGE, BatteryIconPreset.SHIELD, StepsIconPreset.DOTS),
     GEO_CRISP(8, "Geo Crisp", WeatherIconPreset.CRISP, BatteryIconPreset.PULSE, StepsIconPreset.TRAIL),
-    MONOCHROME_INK(9, "Monochrome", WeatherIconPreset.MONO_INK, BatteryIconPreset.ECO_LEAF, StepsIconPreset.FOOTPRINT);
+    MONOCHROME_INK(9, "Monochrome", WeatherIconPreset.MONO_INK, BatteryIconPreset.ECO_LEAF, StepsIconPreset.FOOTPRINT),
+    NEON_NIGHT(10, "Neon Night", WeatherIconPreset.NEON, BatteryIconPreset.NEON_GLOW, StepsIconPreset.NEON_GLOW),
+    PASTEL_DREAM(11, "Pastel Dream", WeatherIconPreset.PASTEL, BatteryIconPreset.SOFT_PILL, StepsIconPreset.SOFT_PILL),
+    SUNSET_DIAL(12, "Sunset Dial", WeatherIconPreset.SUNSET, BatteryIconPreset.HALF_DIAL, StepsIconPreset.HALF_DIAL),
+    BOLD_OUTLINE(13, "Bold Outline", WeatherIconPreset.BOLD_LINE, BatteryIconPreset.BOLD_FRAME, StepsIconPreset.BOLD_OUTLINE),
+    DOT_MATRIX(14, "Dot Matrix", WeatherIconPreset.DOT_RAYS, BatteryIconPreset.DOT_ROW, StepsIconPreset.DOT_TRAIL),
+    SUN_RAYS(15, "Sun Rays", WeatherIconPreset.RAYS, BatteryIconPreset.SEGMENT_5, StepsIconPreset.STRIDE_BARS),
+    RING_BADGE(16, "Ring Badge", WeatherIconPreset.RING_BADGE, BatteryIconPreset.RING_TILE, StepsIconPreset.RING_TILE),
+    FROSTED_GLASS(17, "Frosted Glass", WeatherIconPreset.FROSTED, BatteryIconPreset.FROSTED, StepsIconPreset.FROSTED),
+    OCEAN_CALM(18, "Ocean Calm", WeatherIconPreset.OCEAN, BatteryIconPreset.PROGRESS_LINE, StepsIconPreset.WALKER),
+    MONO_SOLID(19, "Mono Solid", WeatherIconPreset.MONO_SOLID, BatteryIconPreset.SOLID_CELL, StepsIconPreset.SOLID_FOOT);
+
+    /** Themes that always draw Weather, Battery and Steps in a single ink colour. */
+    val isMonochrome: Boolean get() = this == MONOCHROME_INK || this == MONO_SOLID
 
     companion object {
         fun fromCode(code: Int): StatusIconTheme = entries.firstOrNull { it.code == code } ?: SOFT_IOS

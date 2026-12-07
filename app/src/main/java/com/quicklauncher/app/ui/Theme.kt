@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -72,6 +74,36 @@ private fun ColorScheme.withPureBlack(): ColorScheme = copy(
     surfaceContainerHighest = Color(0xFF24242A)
 )
 
+/**
+ * Uses the picked accent colour exactly as chosen (no Material tonal softening) on neutral,
+ * untinted surfaces, so e.g. OxygenOS Red stays a true red instead of a pastel pink.
+ */
+private fun exactAccentScheme(accent: Color, dark: Boolean): ColorScheme {
+    val neutral = dynamicColorScheme(
+        seedColor = Color(0xFF808080),
+        isDark = dark,
+        isAmoled = false,
+        style = PaletteStyle.Monochrome
+    )
+    val onAccent = if (accent.luminance() > 0.45f) Color(0xFF111114) else Color.White
+    val container = accent.copy(alpha = if (dark) 0.34f else 0.22f).compositeOver(neutral.surface)
+    val onContainer = if (dark) Color(0xFFF4F4F6) else Color(0xFF141417)
+    return neutral.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
+        inversePrimary = accent,
+        secondary = accent,
+        onSecondary = onAccent,
+        secondaryContainer = container,
+        onSecondaryContainer = onContainer,
+        tertiary = accent,
+        onTertiary = onAccent,
+        surfaceTint = Color.Transparent
+    )
+}
+
 fun AppFontFamily.toComposeFontFamily(): FontFamily = when (this) {
     AppFontFamily.SYSTEM -> FontFamily.Default
     AppFontFamily.SANS -> FontFamily.SansSerif
@@ -116,6 +148,7 @@ fun QuickLauncherTheme(
     val dark = rememberIsDarkTheme(settings)
     val dynamic by settings.dynamicColor.collectAsState()
     val seed by settings.seedColor.collectAsState()
+    val exactAccent by settings.exactAccentColors.collectAsState()
     val pureBlack by settings.pureBlack.collectAsState()
     val fontChoice by settings.fontFamily.collectAsState()
     val customAppIcons by settings.customAppIcons.collectAsState()
@@ -131,7 +164,9 @@ fun QuickLauncherTheme(
                 isAmoled = false,
                 style = if (seed == MONO_SEED) PaletteStyle.Monochrome else PaletteStyle.TonalSpot
             )
-            if (seed == MONO_SEED) {
+            if (exactAccent && seed != MONO_SEED) {
+                exactAccentScheme(Color(seed), dark)
+            } else if (seed == MONO_SEED) {
                 if (dark) {
                     base.copy(
                         primary = Color(0xFFF3F3F6),

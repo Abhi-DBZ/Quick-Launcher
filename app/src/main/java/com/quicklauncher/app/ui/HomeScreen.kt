@@ -212,6 +212,7 @@ fun HomeScreen(
     browsingAlphabet: Boolean,
     onBrowsingAlphabetChange: (Boolean) -> Unit,
     onRequestDefaultHome: () -> Unit,
+    selectedAppKey: String? = null,
     onLaunchApp: (AppEntry) -> Unit,
     onAppPopup: (AppEntry, Float?) -> Unit,
     onOpenFolder: (HomeFolder, Float?) -> Unit,
@@ -256,6 +257,11 @@ fun HomeScreen(
     val stepsIconPreset = statusIconTheme.steps
     val showCalendar by settings.showCalendarEvent.collectAsState()
     val showMusic by settings.showMusicControls.collectAsState()
+    val musicPillBackground by settings.musicPillBackground.collectAsState()
+    val drawerFontScale by settings.drawerFontScale.collectAsState()
+    val weatherScale by settings.weatherScale.collectAsState()
+    val batteryScale by settings.batteryScale.collectAsState()
+    val stepsScale by settings.stepsScale.collectAsState()
     val showBadges by settings.showNotificationBadges.collectAsState()
     val showNotifPreview by settings.showNotificationPreview.collectAsState()
     val selectedPreviewApps by settings.notificationPreviewApps.collectAsState()
@@ -471,9 +477,10 @@ fun HomeScreen(
     ) {
         // Main Home content OR in-place Alphabet Browse view
         val anyFillScreenWidget = widgets.isNotEmpty() && (widgetFillScreen || widgets.any { it.fillScreen })
+        val waveGutter = alphabetWaveGutter()
         val innerHorizontalPad = Modifier.padding(
             start = 24.dp,
-            end = if (showHomeWave) 48.dp else 24.dp
+            end = if (showHomeWave) waveGutter else 24.dp
         )
 
         AnimatedContent(
@@ -488,7 +495,7 @@ fun HomeScreen(
                     if (browsingAlphabet || !anyFillScreenWidget) {
                         Modifier.padding(
                             start = 24.dp,
-                            end = if (showHomeWave) 48.dp else 24.dp,
+                            end = if (showHomeWave) waveGutter else 24.dp,
                             top = 18.dp,
                             bottom = 14.dp
                         )
@@ -588,7 +595,7 @@ fun HomeScreen(
                                     iconThemeStyle = iconThemeStyle,
                                     iconShape = iconShape,
                                     iconSizeDp = iconSizeDp,
-                                    fontSizeSp = 20f * fontScale,
+                                    fontSizeSp = 20f * drawerFontScale,
                                     horizontalAlignment = Alignment.Start,
                                     textAlign = TextAlign.Start,
                                     fullWidthClick = true,
@@ -650,7 +657,7 @@ fun HomeScreen(
                                                 iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape,
                                                 iconSizeDp = iconSizeDp,
-                                                fontSizeSp = 20f * fontScale,
+                                                fontSizeSp = 20f * drawerFontScale,
                                                 horizontalAlignment = Alignment.Start,
                                                 textAlign = TextAlign.Start,
                                                 fullWidthClick = true,
@@ -723,7 +730,8 @@ fun HomeScreen(
                         ) {
                             val muted = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.80f)
                             val dotSep = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.36f)
-                            val stripFontSize = (13.5f * clockScale).sp
+                            // Weather, Battery and Steps each have their own size slider
+                            val stripFontSize = (13.5f * maxOf(weatherScale, batteryScale, stepsScale)).sp
                             val iconScale = clockScale.coerceIn(0.75f, 1.75f)
                             val visibleTypes = statusOrder.filter { type ->
                                 when (type) {
@@ -765,16 +773,16 @@ fun HomeScreen(
                                                     WeatherPresetIcon(
                                                         code = data.weatherCode,
                                                         preset = weatherIconPreset,
-                                                        colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
+                                                        colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
                                                         tint = muted,
-                                                        modifier = Modifier.size((16f * iconScale).dp)
+                                                        modifier = Modifier.size((16f * weatherScale.coerceIn(0.5f, 2.2f)).dp)
                                                     )
-                                                    Spacer(Modifier.width((3f * iconScale).dp))
+                                                    Spacer(Modifier.width((3f * weatherScale.coerceIn(0.5f, 2.2f)).dp))
                                                 }
                                                 Text(
                                                     text = tempText ?: "Set weather",
                                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontSize = stripFontSize,
+                                                        fontSize = (13.5f * weatherScale).sp,
                                                         fontWeight = FontWeight.Medium
                                                     ),
                                                     color = if (tempText != null) muted else muted.copy(alpha = 0.55f)
@@ -790,18 +798,18 @@ fun HomeScreen(
                                                             isCharging = bat.isCharging,
                                                             preset = batteryIconPreset,
                                                             tint = muted,
-                                                            monochrome = statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon,
+                                                            monochrome = statusIconTheme.isMonochrome || !weatherColorIcon,
                                                             modifier = Modifier.size(
-                                                                width = (18f * iconScale).dp,
-                                                                height = (12f * iconScale).dp
+                                                                width = (18f * batteryScale.coerceIn(0.5f, 2.2f)).dp,
+                                                                height = (12f * batteryScale.coerceIn(0.5f, 2.2f)).dp
                                                             )
                                                         )
-                                                        Spacer(Modifier.width((3f * iconScale).dp))
+                                                        Spacer(Modifier.width((3f * batteryScale.coerceIn(0.5f, 2.2f)).dp))
                                                     }
                                                     Text(
                                                         text = "${bat.percent}%",
                                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                                            fontSize = stripFontSize,
+                                                            fontSize = (13.5f * batteryScale).sp,
                                                             fontWeight = FontWeight.Medium
                                                         ),
                                                         color = muted
@@ -811,7 +819,7 @@ fun HomeScreen(
                                         }
                                         StatusItemType.STEPS -> {
                                             todaySteps?.let { steps ->
-                                                val stepsColor = if (statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon) {
+                                                val stepsColor = if (statusIconTheme.isMonochrome || !weatherColorIcon) {
                                                     muted
                                                 } else {
                                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
@@ -820,13 +828,13 @@ fun HomeScreen(
                                                     StepsPresetIcon(
                                                         preset = stepsIconPreset,
                                                         tint = stepsColor,
-                                                        modifier = Modifier.size((14f * iconScale).dp)
+                                                        modifier = Modifier.size((14f * stepsScale.coerceIn(0.5f, 2.2f)).dp)
                                                     )
-                                                    Spacer(Modifier.width((3f * iconScale).dp))
+                                                    Spacer(Modifier.width((3f * stepsScale.coerceIn(0.5f, 2.2f)).dp))
                                                     Text(
                                                         text = NumberFormat.getIntegerInstance().format(steps),
                                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                                            fontSize = stripFontSize,
+                                                            fontSize = (13.5f * stepsScale).sp,
                                                             fontWeight = FontWeight.Medium
                                                         ),
                                                         color = muted
@@ -869,6 +877,9 @@ fun HomeScreen(
                                 Spacer(Modifier.height(14.dp))
                                 MusicControlsLine(
                                     playback = pb,
+                                    showPill = musicPillBackground,
+                                    onOpen = { mediaHelper.openPlayer() },
+                                    onClose = { mediaHelper.dismiss() },
                                     onPrevious = { mediaHelper.previous() },
                                     onPlayPause = { mediaHelper.playPause() },
                                     onNext = { mediaHelper.next() }
@@ -925,7 +936,7 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = horizontalAlignment,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(0.dp)
                             ) {
                                 homeItems.forEach { item ->
                                     when (item) {
@@ -945,10 +956,11 @@ fun HomeScreen(
                                                 iconThemeStyle = iconThemeStyle,
                                                 iconShape = iconShape,
                                                 iconSizeDp = iconSizeDp,
+                                                isSelected = selectedAppKey == app.componentKey,
                                                 fontSizeSp = 23f * fontScale,
                                                 horizontalAlignment = horizontalAlignment,
                                                 textAlign = composeTextAlign,
-                                                fullWidthClick = false,
+                                                fullWidthClick = true,
                                                 onClick = { onLaunchApp(app) },
                                                 onPopup = { anchorY -> onAppPopup(app, anchorY) },
                                                 onPreviewClick = { preview ->
@@ -1037,7 +1049,7 @@ fun HomeScreen(
         // Right-edge Alphabet Wave aligned to where the Home app list starts
         if (showHomeWave && visibleApps.isNotEmpty()) {
             val bottomReservePx = with(density) { 124.dp.toPx() }
-            val minWaveHeightPx = with(density) { 210.dp.toPx() }
+            val minWaveHeightPx = with(density) { alphabetWaveRailHeight().toPx() }
             val minTopPx = with(density) { 64.dp.toPx() }
             val fallbackTopPx = with(density) { 280.dp.toPx() }
             val maxTopPx = (outerHeightPx - bottomReservePx - minWaveHeightPx).coerceAtLeast(minTopPx)
@@ -1083,7 +1095,7 @@ fun HomeScreen(
                     wavePointerY = -1f
                     lockedWaveTopPx = -1f
                 },
-                modifier = Modifier.padding(top = waveTopDp, bottom = 120.dp)
+                topOffset = waveTopDp
             )
         }
 
@@ -1596,17 +1608,38 @@ private fun CalendarLine(
 @Composable
 private fun MusicControlsLine(
     playback: MediaPlaybackState,
+    showPill: Boolean,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit
 ) {
+    // Explicit colours: a translucent Surface colour is not a theme colour, so Compose would
+    // otherwise fall back to the default (black) content colour and the text turns unreadable.
+    val textColor = if (showPill) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onBackground
+    val subColor = textColor.copy(alpha = 0.74f)
+    val controlColor = textColor.copy(alpha = 0.92f)
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-        modifier = Modifier.fillMaxWidth()
+        color = if (showPill) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
+        } else {
+            Color.Transparent
+        },
+        contentColor = textColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpen)
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(
+                start = if (showPill) 12.dp else 2.dp,
+                end = if (showPill) 2.dp else 0.dp,
+                top = 6.dp,
+                bottom = 6.dp
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -1619,7 +1652,8 @@ private fun MusicControlsLine(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = playback.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = textColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1627,24 +1661,28 @@ private fun MusicControlsLine(
                     Text(
                         text = playback.artist,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = subColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
             IconButton(onClick = onPrevious, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = controlColor, modifier = Modifier.size(18.dp))
             }
             IconButton(onClick = onPlayPause, modifier = Modifier.size(34.dp)) {
                 Icon(
                     if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (playback.isPlaying) "Pause" else "Play",
+                    tint = controlColor,
                     modifier = Modifier.size(20.dp)
                 )
             }
             IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = controlColor, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close player", tint = subColor, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -1656,6 +1694,7 @@ private fun VegaAppRow(
     app: AppEntry,
     unreadCount: Int,
     isHighlighted: Boolean = false,
+    isSelected: Boolean = false,
     inlinePreview: NotificationPreview?,
     nowMs: Long = System.currentTimeMillis(),
     showIcon: Boolean,
@@ -1696,6 +1735,15 @@ private fun VegaAppRow(
         label = "row_swipe_x"
     )
     val swipeTriggerPx = with(LocalDensity.current) { 38.dp.toPx() }
+    val rowHighlight by androidx.compose.animation.animateColorAsState(
+        targetValue = if (pressed || isSelected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "row_highlight"
+    )
 
     val boxAlignment = when (horizontalAlignment) {
         Alignment.CenterHorizontally -> Alignment.Center
@@ -1792,6 +1840,7 @@ private fun VegaAppRow(
                     modifier = Modifier
                         .then(if (fullWidthClick) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                         .clip(RoundedCornerShape(10.dp))
+                        .background(rowHighlight)
                         .combinedClickable(
                             interactionSource = interactionSource,
                             indication = null,
@@ -1801,7 +1850,7 @@ private fun VegaAppRow(
                                 onPopup(rowCenterY.takeIf { it >= 0f })
                             }
                         )
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                        .padding(vertical = 9.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = arrangement
                 ) {
@@ -1853,6 +1902,7 @@ private fun VegaAppRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
+                        .background(rowHighlight)
                         .combinedClickable(
                             interactionSource = interactionSource,
                             indication = null,
@@ -2148,6 +2198,11 @@ private fun HomeFolderRow(
         animationSpec = tween(durationMillis = 100),
         label = "folder_row_scale"
     )
+    val folderHighlight by androidx.compose.animation.animateColorAsState(
+        targetValue = if (pressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 120),
+        label = "folder_row_highlight"
+    )
     val boxAlignment = when (horizontalAlignment) {
         Alignment.CenterHorizontally -> Alignment.Center
         Alignment.End -> Alignment.CenterEnd
@@ -2174,9 +2229,9 @@ private fun HomeFolderRow(
     ) {
         Row(
             modifier = Modifier
-                .wrapContentWidth()
-                .widthIn(min = 112.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
+                .background(folderHighlight)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -2186,7 +2241,7 @@ private fun HomeFolderRow(
                         onLongPress()
                     }
                 )
-                .padding(vertical = 8.dp, horizontal = 4.dp),
+                .padding(vertical = 9.dp, horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = arrangement
         ) {
@@ -2342,7 +2397,7 @@ private fun SingleWidgetCard(
         },
         update = { container ->
             widgetHelper.findHostView(container)?.let { hostView ->
-                val sideMargins = if (fillScreen) 8 else if (showHomeWave) 72 else 48
+                val sideMargins = if (fillScreen) 8 else if (showHomeWave) 72 + (container.resources.configuration.screenWidthDp * 0.05f).toInt() else 48
                 val widthDp = container.resources.configuration.screenWidthDp - sideMargins
                 widgetHelper.updateWidgetSize(hostView, widthDp.coerceAtLeast(200), entry.heightDp)
             }
@@ -2364,7 +2419,7 @@ internal fun BatteryPresetIcon(
     monochrome: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val isPureMono = monochrome || preset == BatteryIconPreset.ECO_LEAF
+    val isPureMono = monochrome || preset == BatteryIconPreset.ECO_LEAF || preset == BatteryIconPreset.SOLID_CELL
     val fillColor = when {
         isPureMono -> tint.copy(alpha = 0.92f)
         isCharging -> Color(0xFF34C759)
@@ -2591,6 +2646,140 @@ internal fun BatteryPresetIcon(
             }
             // Monochrome Ink: 100% pure single-ink capsule battery (zero green/yellow/red color!)
             BatteryIconPreset.ECO_LEAF -> drawBatteryOutlineCapsule(swFrac = 0.13f, filledInner = true)
+            // Neon Night: glowing outline capsule
+            BatteryIconPreset.NEON_GLOW -> {
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        listOf(fillColor.copy(alpha = 0.30f), Color.Transparent),
+                        center = Offset(w * 0.45f, h * 0.5f),
+                        radius = w * 0.6f
+                    ),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(h * 0.5f, h * 0.5f)
+                )
+                drawBatteryOutlineCapsule(swFrac = 0.10f, filledInner = true)
+            }
+            // Pastel Dream: soft rounded pill with full track
+            BatteryIconPreset.SOFT_PILL -> {
+                val r = h * 0.5f
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.20f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                drawRoundRect(
+                    color = fillColor.copy(alpha = 0.85f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size((w * ratio).coerceAtLeast(h), h),
+                    cornerRadius = CornerRadius(r, r)
+                )
+            }
+            // Sunset Dial: 180° half dial
+            BatteryIconPreset.HALF_DIAL -> {
+                val d = minOf(w, h * 2f)
+                val sw = (d * 0.14f).coerceAtLeast(1.6f)
+                val topLeft = Offset((w - d) / 2f + sw / 2f, sw / 2f)
+                val arcSize = Size((d - sw).coerceAtLeast(2f), (d - sw).coerceAtLeast(2f))
+                drawArc(tint.copy(alpha = 0.24f), 180f, 180f, false, topLeft, arcSize, style = Stroke(width = sw, cap = StrokeCap.Round))
+                drawArc(fillColor, 180f, 180f * ratio, false, topLeft, arcSize, style = Stroke(width = sw, cap = StrokeCap.Round))
+            }
+            // Bold Outline: thick frame with fill
+            BatteryIconPreset.BOLD_FRAME -> drawBatteryOutlineCapsule(swFrac = 0.20f, filledInner = true)
+            // Dot Matrix: row of five dots
+            BatteryIconPreset.DOT_ROW -> {
+                val count = 5
+                val active = ((percent + 19) / 20).coerceIn(1, count)
+                val r = minOf(h * 0.34f, w / (count * 2.6f))
+                val gap = (w - r * 2f * count) / (count - 1).coerceAtLeast(1)
+                repeat(count) { i ->
+                    drawCircle(
+                        color = if (i < active) fillColor else tint.copy(alpha = 0.24f),
+                        radius = r,
+                        center = Offset(r + i * (r * 2f + gap), h / 2f)
+                    )
+                }
+            }
+            // Sun Rays: capsule with five segments
+            BatteryIconPreset.SEGMENT_5 -> drawBatteryOutlineCapsule(swFrac = 0.12f, filledInner = false, barCount = 5)
+            // Ring Badge: outlined circle tile with level ring inside
+            BatteryIconPreset.RING_TILE -> {
+                val d = minOf(w, h)
+                val c = Offset(w / 2f, h / 2f)
+                drawCircle(color = tint.copy(alpha = 0.55f), radius = d / 2f - 0.8f, center = c, style = Stroke(width = 1.3f))
+                val inner = d * 0.62f
+                val sw = (d * 0.14f).coerceAtLeast(1.4f)
+                drawArc(
+                    color = fillColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * ratio,
+                    useCenter = false,
+                    topLeft = Offset(c.x - inner / 2f, c.y - inner / 2f),
+                    size = Size(inner, inner),
+                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                )
+            }
+            // Frosted Glass: translucent capsule with a highlight line
+            BatteryIconPreset.FROSTED -> {
+                val r = h * 0.32f
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.18f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(w * 0.90f, h),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                drawRoundRect(
+                    color = fillColor.copy(alpha = 0.55f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size((w * 0.90f * ratio).coerceAtLeast(r * 2f), h),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.45f),
+                    start = Offset(w * 0.12f, h * 0.24f),
+                    end = Offset(w * 0.70f, h * 0.24f),
+                    strokeWidth = (h * 0.10f).coerceAtLeast(1f),
+                    cap = StrokeCap.Round
+                )
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.40f),
+                    topLeft = Offset(w * 0.93f, h * 0.30f),
+                    size = Size(w * 0.07f, h * 0.40f),
+                    cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                )
+            }
+            // Ocean Calm: thin progress line
+            BatteryIconPreset.PROGRESS_LINE -> {
+                val sw = (h * 0.26f).coerceAtLeast(1.6f)
+                val y = h / 2f
+                drawLine(tint.copy(alpha = 0.24f), Offset(sw / 2f, y), Offset(w - sw / 2f, y), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(fillColor, Offset(sw / 2f, y), Offset(sw / 2f + (w - sw) * ratio, y), strokeWidth = sw, cap = StrokeCap.Round)
+            }
+            // Mono Solid: solid ink cell, the empty part cut out
+            BatteryIconPreset.SOLID_CELL -> {
+                val capW = w * 0.09f
+                val bodyW = w - capW - w * 0.04f
+                val r = h * 0.28f
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.30f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(bodyW, h),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.95f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size((bodyW * ratio).coerceAtLeast(r * 2f), h),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.80f),
+                    topLeft = Offset(bodyW + w * 0.03f, h * 0.30f),
+                    size = Size(capW, h * 0.40f),
+                    cornerRadius = CornerRadius(capW * 0.5f, capW * 0.5f)
+                )
+            }
         }
     }
 }
@@ -2722,6 +2911,92 @@ internal fun StepsPresetIcon(
             }
             // Monochrome Ink: uniform pure monochrome dual soles matching monochrome weather & battery
             StepsIconPreset.FOOTPRINT -> drawDualSoles(outlined = true, mono = true)
+            // Neon Night: outlined soles with a glow
+            StepsIconPreset.NEON_GLOW -> {
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(tint.copy(alpha = 0.30f), Color.Transparent), center = Offset(w * 0.5f, h * 0.5f), radius = w * 0.7f),
+                    radius = w * 0.7f,
+                    center = Offset(w * 0.5f, h * 0.5f)
+                )
+                drawDualSoles(outlined = true)
+            }
+            // Pastel Dream: soles on a soft pill
+            StepsIconPreset.SOFT_PILL -> {
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.20f),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(w * 0.5f, w * 0.5f)
+                )
+                drawOval(color = tint, topLeft = Offset(w * 0.27f, h * 0.24f), size = Size(w * 0.18f, h * 0.32f))
+                drawOval(color = tint, topLeft = Offset(w * 0.54f, h * 0.38f), size = Size(w * 0.18f, h * 0.32f))
+            }
+            // Sunset Dial: half dial with a centre dot
+            StepsIconPreset.HALF_DIAL -> {
+                val sw = (w * 0.15f).coerceAtLeast(1.6f)
+                val topLeft = Offset(sw / 2f, h * 0.18f)
+                val arcSize = Size((w - sw).coerceAtLeast(2f), (w - sw).coerceAtLeast(2f))
+                drawArc(tint.copy(alpha = 0.24f), 180f, 180f, false, topLeft, arcSize, style = Stroke(width = sw, cap = StrokeCap.Round))
+                drawArc(tint, 180f, 120f, false, topLeft, arcSize, style = Stroke(width = sw, cap = StrokeCap.Round))
+                drawCircle(color = tint, radius = w * 0.11f, center = Offset(w * 0.5f, h * 0.70f))
+            }
+            // Bold Outline: thick outlined soles
+            StepsIconPreset.BOLD_OUTLINE -> {
+                val sw = (w * 0.16f).coerceAtLeast(1.8f)
+                drawOval(color = tint, topLeft = Offset(w * 0.12f, h * 0.10f), size = Size(w * 0.30f, h * 0.46f), style = Stroke(width = sw))
+                drawOval(color = tint, topLeft = Offset(w * 0.56f, h * 0.30f), size = Size(w * 0.30f, h * 0.46f), style = Stroke(width = sw))
+            }
+            // Dot Matrix: diagonal trail of dots
+            StepsIconPreset.DOT_TRAIL -> {
+                listOf(
+                    Offset(0.18f, 0.82f), Offset(0.40f, 0.66f), Offset(0.30f, 0.44f),
+                    Offset(0.56f, 0.30f), Offset(0.80f, 0.16f)
+                ).forEachIndexed { i, o ->
+                    drawCircle(
+                        color = tint.copy(alpha = 0.45f + i * 0.13f),
+                        radius = w * (0.08f + i * 0.012f),
+                        center = Offset(w * o.x, h * o.y)
+                    )
+                }
+            }
+            // Sun Rays: five rising stride bars
+            StepsIconPreset.STRIDE_BARS -> {
+                val sw = (w * 0.12f).coerceAtLeast(1.4f)
+                listOf(0.30f, 0.50f, 0.42f, 0.70f, 0.88f).forEachIndexed { idx, r ->
+                    val x = w * (0.12f + idx * 0.19f)
+                    drawLine(tint, Offset(x, h * 0.90f), Offset(x, h * (0.90f - r * 0.80f)), strokeWidth = sw, cap = StrokeCap.Round)
+                }
+            }
+            // Ring Badge: outlined circle with soles inside
+            StepsIconPreset.RING_TILE -> {
+                drawCircle(color = tint.copy(alpha = 0.55f), radius = w * 0.48f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = 1.3f))
+                drawOval(color = tint, topLeft = Offset(w * 0.28f, h * 0.24f), size = Size(w * 0.17f, h * 0.31f))
+                drawOval(color = tint, topLeft = Offset(w * 0.54f, h * 0.38f), size = Size(w * 0.17f, h * 0.31f))
+            }
+            // Frosted Glass: translucent soles with a white highlight
+            StepsIconPreset.FROSTED -> {
+                drawOval(color = tint.copy(alpha = 0.55f), topLeft = Offset(w * 0.13f, h * 0.08f), size = Size(w * 0.30f, h * 0.48f))
+                drawOval(color = tint.copy(alpha = 0.55f), topLeft = Offset(w * 0.55f, h * 0.28f), size = Size(w * 0.30f, h * 0.48f))
+                drawOval(color = Color.White.copy(alpha = 0.45f), topLeft = Offset(w * 0.19f, h * 0.14f), size = Size(w * 0.10f, h * 0.16f))
+                drawOval(color = Color.White.copy(alpha = 0.45f), topLeft = Offset(w * 0.61f, h * 0.34f), size = Size(w * 0.10f, h * 0.16f))
+            }
+            // Ocean Calm: simple walking figure
+            StepsIconPreset.WALKER -> {
+                val sw = (w * 0.12f).coerceAtLeast(1.4f)
+                drawCircle(color = tint, radius = w * 0.11f, center = Offset(w * 0.52f, h * 0.15f))
+                drawLine(tint, Offset(w * 0.50f, h * 0.32f), Offset(w * 0.48f, h * 0.60f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.49f, h * 0.40f), Offset(w * 0.30f, h * 0.54f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.49f, h * 0.40f), Offset(w * 0.68f, h * 0.52f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.48f, h * 0.60f), Offset(w * 0.34f, h * 0.88f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.48f, h * 0.60f), Offset(w * 0.64f, h * 0.88f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+            }
+            // Mono Solid: one solid footprint with toes
+            StepsIconPreset.SOLID_FOOT -> {
+                drawOval(color = tint, topLeft = Offset(w * 0.30f, h * 0.30f), size = Size(w * 0.40f, h * 0.62f))
+                listOf(0.32f, 0.44f, 0.56f, 0.67f).forEachIndexed { i, x ->
+                    drawCircle(color = tint, radius = w * (0.075f - i * 0.008f), center = Offset(w * x, h * (0.16f + i * 0.03f)))
+                }
+            }
         }
     }
 }
@@ -2743,16 +3018,40 @@ internal fun WeatherPresetIcon(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val useColor = colorMode && preset != WeatherIconPreset.MONO_INK
-        val sunCore = if (useColor) Color(0xFFFFCA28) else tint
-        val sunWarm = if (useColor) Color(0xFFFF8F00) else tint.copy(alpha = 0.82f)
-        val cloudTop = if (useColor) Color(0xFFF5FAFF) else tint.copy(alpha = 0.94f)
-        val cloudBot = if (useColor) Color(0xFFCFD8DC) else tint.copy(alpha = 0.72f)
-        val rainCol = if (useColor) Color(0xFF38BDF8) else tint.copy(alpha = 0.88f)
-        val boltCol = if (useColor) Color(0xFFFFD54F) else tint
-        val snowCol = if (useColor) Color(0xFFA5F3FC) else tint
+        val useColor = colorMode && preset != WeatherIconPreset.MONO_INK && preset != WeatherIconPreset.MONO_SOLID
+        // Colour palette per preset: sun core, sun warm, cloud top, cloud bottom, rain, bolt, snow
+        val palette: List<Long> = when (preset) {
+            WeatherIconPreset.PASTEL -> listOf(0xFFFFE08A, 0xFFFFB4A2, 0xFFFFFFFF, 0xFFE3E8F4, 0xFFA5C8FF, 0xFFFFE59A, 0xFFD7F1FF)
+            WeatherIconPreset.SUNSET -> listOf(0xFFFFB347, 0xFFFF5E62, 0xFFFFD6E0, 0xFFC79BD0, 0xFF9B8CFF, 0xFFFFC857, 0xFFFFD6E8)
+            WeatherIconPreset.OCEAN -> listOf(0xFF7DD3FC, 0xFF0EA5E9, 0xFFE0F2FE, 0xFF93C5FD, 0xFF38BDF8, 0xFF67E8F9, 0xFFBAE6FD)
+            WeatherIconPreset.NEON -> listOf(0xFFFFEA00, 0xFFFF9100, 0xFF00E5FF, 0xFF00B8D4, 0xFFFF2BD6, 0xFFFFEA00, 0xFF00E5FF)
+            else -> listOf(0xFFFFCA28, 0xFFFF8F00, 0xFFF5FAFF, 0xFFCFD8DC, 0xFF38BDF8, 0xFFFFD54F, 0xFFA5F3FC)
+        }
+        val sunCore = if (useColor) Color(palette[0]) else tint
+        val sunWarm = if (useColor) Color(palette[1]) else tint.copy(alpha = 0.82f)
+        val cloudTop = if (useColor) Color(palette[2]) else tint.copy(alpha = 0.94f)
+        val cloudBot = if (useColor) Color(palette[3]) else tint.copy(alpha = 0.72f)
+        val rainCol = if (useColor) Color(palette[4]) else tint.copy(alpha = 0.88f)
+        val boltCol = if (useColor) Color(palette[5]) else tint
+        val snowCol = if (useColor) Color(palette[6]) else tint
+        val isStrokePreset = preset == WeatherIconPreset.THIN_LINE || preset == WeatherIconPreset.MONO_INK ||
+            preset == WeatherIconPreset.NEON || preset == WeatherIconPreset.BOLD_LINE
+        val strokeMul = if (preset == WeatherIconPreset.BOLD_LINE) 1.7f else 1f
+        val isFlatPreset = preset == WeatherIconPreset.FLAT || preset == WeatherIconPreset.SOLID ||
+            preset == WeatherIconPreset.CRISP || preset == WeatherIconPreset.RAYS ||
+            preset == WeatherIconPreset.OCEAN || preset == WeatherIconPreset.MONO_SOLID ||
+            preset == WeatherIconPreset.DOT_RAYS
+        val isBadged = preset == WeatherIconPreset.BADGE || preset == WeatherIconPreset.DUOTONE ||
+            preset == WeatherIconPreset.RING_BADGE
 
-        if (preset == WeatherIconPreset.BADGE) {
+        if (preset == WeatherIconPreset.RING_BADGE) {
+            drawCircle(
+                color = tint.copy(alpha = 0.55f),
+                radius = w * 0.48f,
+                center = Offset(w * 0.5f, h * 0.5f),
+                style = Stroke(width = (w * 0.06f).coerceAtLeast(1.1f))
+            )
+        } else if (preset == WeatherIconPreset.BADGE) {
             drawRoundRect(
                 color = tint.copy(alpha = 0.16f),
                 topLeft = Offset(0f, 0f),
@@ -2767,7 +3066,7 @@ internal fun WeatherPresetIcon(
             )
         }
 
-        val scale = if (preset == WeatherIconPreset.BADGE || preset == WeatherIconPreset.DUOTONE) 0.76f else 1f
+        val scale = if (isBadged) 0.76f else 1f
         val offX = w * (1f - scale) / 2f
         val offY = h * (1f - scale) / 2f
         fun px(x: Float) = offX + w * x * scale
@@ -2776,13 +3075,17 @@ internal fun WeatherPresetIcon(
         fun drawCloud(cx: Float, cy: Float, cScale: Float = 1f) {
             val cw = w * cScale * scale
             val ch = h * cScale * scale
-            val strokeOnly = preset == WeatherIconPreset.THIN_LINE || preset == WeatherIconPreset.MONO_INK
-            val flatSolid = preset == WeatherIconPreset.FLAT || preset == WeatherIconPreset.SOLID || preset == WeatherIconPreset.CRISP
-            val alphaMul = if (preset == WeatherIconPreset.DUOTONE) 0.86f else 1f
+            val strokeOnly = isStrokePreset
+            val flatSolid = isFlatPreset
+            val alphaMul = when (preset) {
+                WeatherIconPreset.DUOTONE -> 0.86f
+                WeatherIconPreset.FROSTED -> 0.62f
+                else -> 1f
+            }
             val brush = Brush.verticalGradient(listOf(cloudTop.copy(alpha = cloudTop.alpha * alphaMul), cloudBot.copy(alpha = cloudBot.alpha * alphaMul)))
 
             if (strokeOnly) {
-                val sw = (w * 0.10f).coerceAtLeast(1.3f)
+                val sw = (w * 0.10f * strokeMul).coerceAtLeast(1.3f)
                 drawRoundRect(
                     color = cloudTop,
                     topLeft = Offset(px(cx) - cw * 0.34f, py(cy) - ch * 0.04f),
@@ -2800,21 +3103,30 @@ internal fun WeatherPresetIcon(
                 drawCircle(brush = brush, radius = cw * 0.22f, center = Offset(px(cx) - cw * 0.18f, py(cy) + ch * 0.04f))
                 drawCircle(brush = brush, radius = cw * 0.26f, center = Offset(px(cx) + cw * 0.03f, py(cy) - ch * 0.04f))
                 drawRoundRect(brush = brush, topLeft = Offset(px(cx) - cw * 0.36f, py(cy)), size = Size(cw * 0.62f, ch * 0.26f), cornerRadius = CornerRadius(cw * 0.14f, cw * 0.14f))
+                if (preset == WeatherIconPreset.FROSTED) {
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.55f),
+                        start = Offset(px(cx) - cw * 0.12f, py(cy) - ch * 0.14f),
+                        end = Offset(px(cx) + cw * 0.10f, py(cy) - ch * 0.18f),
+                        strokeWidth = (w * 0.06f).coerceAtLeast(1f),
+                        cap = StrokeCap.Round
+                    )
+                }
             }
         }
 
         fun drawSun(cx: Float, cy: Float, rFrac: Float) {
             val c = Offset(px(cx), py(cy))
             val r = w * rFrac * scale
-            if (preset == WeatherIconPreset.GLOW || preset == WeatherIconPreset.LAYERED) {
+            if (preset == WeatherIconPreset.GLOW || preset == WeatherIconPreset.LAYERED || preset == WeatherIconPreset.NEON) {
                 drawCircle(
                     brush = Brush.radialGradient(listOf(sunCore.copy(alpha = 0.34f), Color.Transparent), center = c, radius = r * 1.55f),
                     radius = r * 1.50f,
                     center = c
                 )
             }
-            if (preset == WeatherIconPreset.THIN_LINE || preset == WeatherIconPreset.MONO_INK) {
-                drawCircle(color = sunCore, radius = r * 0.82f, center = c, style = Stroke(width = (w * 0.10f).coerceAtLeast(1.3f)))
+            if (isStrokePreset) {
+                drawCircle(color = sunCore, radius = r * 0.82f, center = c, style = Stroke(width = (w * 0.10f * strokeMul).coerceAtLeast(1.3f)))
             } else if (preset == WeatherIconPreset.ORB) {
                 drawCircle(
                     color = sunCore.copy(alpha = 0.26f),
@@ -2827,8 +3139,11 @@ internal fun WeatherPresetIcon(
                     radius = r * 0.92f,
                     center = c
                 )
-            } else if (preset == WeatherIconPreset.FLAT || preset == WeatherIconPreset.SOLID) {
-                drawCircle(color = sunCore, radius = r, center = c)
+            } else if (isFlatPreset && preset != WeatherIconPreset.CRISP) {
+                drawCircle(color = sunCore, radius = if (preset == WeatherIconPreset.RAYS || preset == WeatherIconPreset.DOT_RAYS) r * 0.78f else r, center = c)
+            } else if (preset == WeatherIconPreset.FROSTED) {
+                drawCircle(color = sunCore.copy(alpha = 0.62f), radius = r, center = c)
+                drawCircle(color = Color.White.copy(alpha = 0.5f), radius = r * 0.32f, center = Offset(c.x - r * 0.35f, c.y - r * 0.35f))
             } else {
                 drawCircle(
                     brush = Brush.radialGradient(listOf(sunCore, sunWarm), center = Offset(c.x - r * 0.18f, c.y - r * 0.18f), radius = r * 1.15f),
@@ -2836,7 +3151,18 @@ internal fun WeatherPresetIcon(
                     center = c
                 )
             }
-            if (preset == WeatherIconPreset.CRISP && isClear) {
+            if (preset == WeatherIconPreset.DOT_RAYS) {
+                repeat(8) { i ->
+                    val ang = Math.toRadians((i * 45).toDouble())
+                    val rr = r * 1.32f
+                    drawCircle(
+                        color = sunCore,
+                        radius = (w * 0.045f * scale).coerceAtLeast(0.9f),
+                        center = Offset(c.x + (rr * cos(ang)).toFloat(), c.y + (rr * sin(ang)).toFloat())
+                    )
+                }
+            }
+            if ((preset == WeatherIconPreset.CRISP && isClear) || preset == WeatherIconPreset.RAYS) {
                 repeat(8) { i ->
                     val ang = Math.toRadians((i * 45).toDouble())
                     val r1 = r * 1.15f

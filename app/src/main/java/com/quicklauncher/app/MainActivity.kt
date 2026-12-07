@@ -177,6 +177,16 @@ class MainActivity : ComponentActivity() {
             val app = launcherApp
             val settings = app.settings
             val hideStatusBar by settings.hideStatusBar.collectAsState()
+            val autoRotate by settings.autoRotate.collectAsState()
+
+            LaunchedEffect(autoRotate) {
+                // Locked to portrait the system never offers its "rotate" button over the launcher
+                requestedOrientation = if (autoRotate) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                } else {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+            }
 
             LaunchedEffect(hideStatusBar, currentScreen) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -603,6 +613,7 @@ private fun VegaLauncherRoot(
                     browsingAlphabet = browsingAlphabet,
                     onBrowsingAlphabetChange = onBrowsingAlphabetChange,
                     onRequestDefaultHome = onRequestDefaultHome,
+                    selectedAppKey = selectedAppForSheet?.first?.componentKey,
                     onLaunchApp = { entry -> app.appRepository.launchApp(entry) },
                     onAppPopup = { entry, anchorY -> selectedAppForSheet = entry to anchorY },
                     onOpenFolder = { folder, anchorY ->

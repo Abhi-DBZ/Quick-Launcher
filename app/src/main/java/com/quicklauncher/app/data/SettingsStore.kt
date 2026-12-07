@@ -26,13 +26,28 @@ class SettingsStore(context: Context) {
     private val _textSize = MutableStateFlow(TextSizeScale.fromCode(prefs.getInt(KEY_TEXT_SIZE, 1)))
     private val _fontScale = MutableStateFlow(
         if (prefs.contains(KEY_FONT_SCALE)) {
-            prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.75f, 1.55f)
+            prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
         } else {
             _textSize.value.multiplier
         }
     )
     private val _clockScale = MutableStateFlow(prefs.getFloat(KEY_CLOCK_SCALE, 1.0f).coerceIn(0.70f, 1.80f))
     private val _textAlign = MutableStateFlow(HomeTextAlign.fromCode(prefs.getInt(KEY_TEXT_ALIGN, 0)))
+    private val _drawerFontScale = MutableStateFlow(
+        prefs.getFloat(KEY_DRAWER_FONT_SCALE, _fontScale.value).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
+    )
+    private val _weatherScale = MutableStateFlow(
+        prefs.getFloat(KEY_WEATHER_SCALE, _clockScale.value).coerceIn(MIN_STATUS_SCALE, MAX_STATUS_SCALE)
+    )
+    private val _batteryScale = MutableStateFlow(
+        prefs.getFloat(KEY_BATTERY_SCALE, _clockScale.value).coerceIn(MIN_STATUS_SCALE, MAX_STATUS_SCALE)
+    )
+    private val _stepsScale = MutableStateFlow(
+        prefs.getFloat(KEY_STEPS_SCALE, _clockScale.value).coerceIn(MIN_STATUS_SCALE, MAX_STATUS_SCALE)
+    )
+    private val _musicPillBackground = MutableStateFlow(prefs.getBoolean(KEY_MUSIC_PILL_BG, true))
+    private val _exactAccentColors = MutableStateFlow(prefs.getBoolean(KEY_EXACT_ACCENT, false))
+    private val _autoRotate = MutableStateFlow(prefs.getBoolean(KEY_AUTO_ROTATE, false))
 
     private val _clockStyle = MutableStateFlow(ClockStyle.fromCode(prefs.getInt(KEY_CLOCK_STYLE, 0)))
     private val _clockFormatMode = MutableStateFlow(prefs.getInt(KEY_CLOCK_FORMAT, CLOCK_FORMAT_SYSTEM))
@@ -118,6 +133,13 @@ class SettingsStore(context: Context) {
     val textSize: StateFlow<TextSizeScale> = _textSize
     val fontScale: StateFlow<Float> = _fontScale
     val clockScale: StateFlow<Float> = _clockScale
+    val drawerFontScale: StateFlow<Float> = _drawerFontScale
+    val weatherScale: StateFlow<Float> = _weatherScale
+    val batteryScale: StateFlow<Float> = _batteryScale
+    val stepsScale: StateFlow<Float> = _stepsScale
+    val musicPillBackground: StateFlow<Boolean> = _musicPillBackground
+    val exactAccentColors: StateFlow<Boolean> = _exactAccentColors
+    val autoRotate: StateFlow<Boolean> = _autoRotate
     val textAlign: StateFlow<HomeTextAlign> = _textAlign
     val clockStyle: StateFlow<ClockStyle> = _clockStyle
     val clockFormatMode: StateFlow<Int> = _clockFormatMode
@@ -256,7 +278,7 @@ class SettingsStore(context: Context) {
     }
 
     fun setFontScale(scale: Float) {
-        val clamped = scale.coerceIn(0.75f, 1.55f)
+        val clamped = scale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
         _fontScale.value = clamped
         val nearest = TextSizeScale.entries.minByOrNull { kotlin.math.abs(it.multiplier - clamped) } ?: TextSizeScale.MEDIUM
         _textSize.value = nearest
@@ -270,6 +292,45 @@ class SettingsStore(context: Context) {
         val clamped = scale.coerceIn(0.70f, 1.80f)
         _clockScale.value = clamped
         prefs.edit().putFloat(KEY_CLOCK_SCALE, clamped).apply()
+    }
+
+    fun setDrawerFontScale(scale: Float) {
+        val clamped = scale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
+        _drawerFontScale.value = clamped
+        prefs.edit().putFloat(KEY_DRAWER_FONT_SCALE, clamped).apply()
+    }
+
+    fun setWeatherScale(scale: Float) {
+        val clamped = scale.coerceIn(MIN_STATUS_SCALE, MAX_STATUS_SCALE)
+        _weatherScale.value = clamped
+        prefs.edit().putFloat(KEY_WEATHER_SCALE, clamped).apply()
+    }
+
+    fun setBatteryScale(scale: Float) {
+        val clamped = scale.coerceIn(MIN_STATUS_SCALE, MAX_STATUS_SCALE)
+        _batteryScale.value = clamped
+        prefs.edit().putFloat(KEY_BATTERY_SCALE, clamped).apply()
+    }
+
+    fun setStepsScale(scale: Float) {
+        val clamped = scale.coerceIn(MIN_STATUS_SCALE, MAX_STATUS_SCALE)
+        _stepsScale.value = clamped
+        prefs.edit().putFloat(KEY_STEPS_SCALE, clamped).apply()
+    }
+
+    fun setMusicPillBackground(enabled: Boolean) {
+        _musicPillBackground.value = enabled
+        prefs.edit().putBoolean(KEY_MUSIC_PILL_BG, enabled).apply()
+    }
+
+    fun setExactAccentColors(enabled: Boolean) {
+        _exactAccentColors.value = enabled
+        prefs.edit().putBoolean(KEY_EXACT_ACCENT, enabled).apply()
+    }
+
+    fun setAutoRotate(enabled: Boolean) {
+        _autoRotate.value = enabled
+        prefs.edit().putBoolean(KEY_AUTO_ROTATE, enabled).apply()
     }
 
     fun setTextAlign(align: HomeTextAlign) {
@@ -742,6 +803,13 @@ class SettingsStore(context: Context) {
         textSize = _textSize.value,
         fontScale = _fontScale.value,
         clockScale = _clockScale.value,
+        drawerFontScale = _drawerFontScale.value,
+        weatherScale = _weatherScale.value,
+        batteryScale = _batteryScale.value,
+        stepsScale = _stepsScale.value,
+        musicPillBackground = _musicPillBackground.value,
+        exactAccentColors = _exactAccentColors.value,
+        autoRotate = _autoRotate.value,
         textAlign = _textAlign.value,
         clockStyle = _clockStyle.value,
         clockFormatMode = _clockFormatMode.value,
@@ -805,6 +873,13 @@ class SettingsStore(context: Context) {
         setTextSize(parsed.textSize)
         setFontScale(parsed.fontScale)
         setClockScale(parsed.clockScale)
+        setDrawerFontScale(parsed.drawerFontScale)
+        setWeatherScale(parsed.weatherScale)
+        setBatteryScale(parsed.batteryScale)
+        setStepsScale(parsed.stepsScale)
+        setMusicPillBackground(parsed.musicPillBackground)
+        setExactAccentColors(parsed.exactAccentColors)
+        setAutoRotate(parsed.autoRotate)
         setTextAlign(parsed.textAlign)
         setClockStyle(parsed.clockStyle)
         setClockFormatMode(parsed.clockFormatMode)
@@ -1031,6 +1106,17 @@ class SettingsStore(context: Context) {
         private const val KEY_STATUS_ICON_THEME = "status_icon_theme"
         private const val KEY_FONT_SCALE = "font_scale"
         private const val KEY_CLOCK_SCALE = "clock_scale"
+        private const val KEY_DRAWER_FONT_SCALE = "drawer_font_scale"
+        private const val KEY_WEATHER_SCALE = "weather_scale"
+        private const val KEY_BATTERY_SCALE = "battery_scale"
+        private const val KEY_STEPS_SCALE = "steps_scale"
+        private const val KEY_MUSIC_PILL_BG = "music_pill_bg"
+        private const val KEY_EXACT_ACCENT = "exact_accent_colors"
+        private const val KEY_AUTO_ROTATE = "auto_rotate"
+        const val MIN_FONT_SCALE = 0.05f
+        const val MAX_FONT_SCALE = 2.0f
+        const val MIN_STATUS_SCALE = 0.50f
+        const val MAX_STATUS_SCALE = 2.20f
 
         fun defaultGestures(): Map<GestureTrigger, GestureBinding> = mapOf(
             GestureTrigger.SWIPE_UP to GestureBinding(GestureActionType.SEARCH),
@@ -1116,6 +1202,13 @@ data class SettingsSnapshot(
     val textSize: TextSizeScale,
     val fontScale: Float = textSize.multiplier,
     val clockScale: Float = 1.0f,
+    val drawerFontScale: Float = fontScale,
+    val weatherScale: Float = clockScale,
+    val batteryScale: Float = clockScale,
+    val stepsScale: Float = clockScale,
+    val musicPillBackground: Boolean = true,
+    val exactAccentColors: Boolean = false,
+    val autoRotate: Boolean = false,
     val textAlign: HomeTextAlign,
     val clockStyle: ClockStyle,
     val clockFormatMode: Int,
@@ -1174,6 +1267,13 @@ fun exportSettingsToJson(
     textSize: TextSizeScale,
     fontScale: Float = textSize.multiplier,
     clockScale: Float = 1.0f,
+    drawerFontScale: Float = fontScale,
+    weatherScale: Float = clockScale,
+    batteryScale: Float = clockScale,
+    stepsScale: Float = clockScale,
+    musicPillBackground: Boolean = true,
+    exactAccentColors: Boolean = false,
+    autoRotate: Boolean = false,
     textAlign: HomeTextAlign,
     clockStyle: ClockStyle,
     clockFormatMode: Int,
@@ -1232,6 +1332,13 @@ fun exportSettingsToJson(
     root.put("textSize", textSize.code)
     root.put("fontScale", fontScale.toDouble())
     root.put("clockScale", clockScale.toDouble())
+    root.put("drawerFontScale", drawerFontScale.toDouble())
+    root.put("weatherScale", weatherScale.toDouble())
+    root.put("batteryScale", batteryScale.toDouble())
+    root.put("stepsScale", stepsScale.toDouble())
+    root.put("musicPillBackground", musicPillBackground)
+    root.put("exactAccentColors", exactAccentColors)
+    root.put("autoRotate", autoRotate)
     root.put("textAlign", textAlign.code)
     root.put("clockStyle", clockStyle.code)
     root.put("clockFormatMode", clockFormatMode)
@@ -1330,7 +1437,7 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
 
     val parsedTextSize = TextSizeScale.fromCode(root.optInt("textSize", 1))
     val parsedFontScale = if (root.has("fontScale")) {
-        root.optDouble("fontScale", parsedTextSize.multiplier.toDouble()).toFloat().coerceIn(0.75f, 1.55f)
+        root.optDouble("fontScale", parsedTextSize.multiplier.toDouble()).toFloat().coerceIn(SettingsStore.MIN_FONT_SCALE, SettingsStore.MAX_FONT_SCALE)
     } else {
         parsedTextSize.multiplier
     }
@@ -1357,6 +1464,17 @@ fun parseSettingsFromJson(jsonText: String): SettingsSnapshot? = runCatching {
         textSize = parsedTextSize,
         fontScale = parsedFontScale,
         clockScale = parsedClockScale,
+        drawerFontScale = root.optDouble("drawerFontScale", parsedFontScale.toDouble()).toFloat()
+            .coerceIn(SettingsStore.MIN_FONT_SCALE, SettingsStore.MAX_FONT_SCALE),
+        weatherScale = root.optDouble("weatherScale", parsedClockScale.toDouble()).toFloat()
+            .coerceIn(SettingsStore.MIN_STATUS_SCALE, SettingsStore.MAX_STATUS_SCALE),
+        batteryScale = root.optDouble("batteryScale", parsedClockScale.toDouble()).toFloat()
+            .coerceIn(SettingsStore.MIN_STATUS_SCALE, SettingsStore.MAX_STATUS_SCALE),
+        stepsScale = root.optDouble("stepsScale", parsedClockScale.toDouble()).toFloat()
+            .coerceIn(SettingsStore.MIN_STATUS_SCALE, SettingsStore.MAX_STATUS_SCALE),
+        musicPillBackground = root.optBoolean("musicPillBackground", true),
+        exactAccentColors = root.optBoolean("exactAccentColors", false),
+        autoRotate = root.optBoolean("autoRotate", false),
         textAlign = HomeTextAlign.fromCode(root.optInt("textAlign", 0)),
         clockStyle = ClockStyle.fromCode(root.optInt("clockStyle", 0)),
         clockFormatMode = root.optInt("clockFormatMode", SettingsStore.CLOCK_FORMAT_SYSTEM),

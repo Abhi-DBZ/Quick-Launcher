@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,19 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
+
+/** Gap between the A-Z rail and the screen edge: about 5% of the screen width. */
+@Composable
+fun alphabetWaveEdgeInset(): Dp = (LocalConfiguration.current.screenWidthDp * 0.05f).dp
+
+/** Fixed A-Z rail length, identical on Home and in the App Drawer whatever the favourites count. */
+@Composable
+fun alphabetWaveRailHeight(): Dp =
+    (LocalConfiguration.current.screenHeightDp * 0.58f).coerceIn(300f, 520f).dp
+
+/** Horizontal space lists must leave free on the right for the rail. */
+@Composable
+fun alphabetWaveGutter(): Dp = 48.dp + alphabetWaveEdgeInset()
 
 /**
  * Shared right-edge Alphabet Wave rail + thumb-tracking letter bubble.
@@ -55,6 +70,7 @@ fun BoxScope.AlphabetWave(
     pointerY: Float,
     minimalIdle: Boolean = false,
     idleAlpha: Float = 0.72f,
+    topOffset: Dp = 0.dp,
     onScrub: (letter: Char, y: Float, isDrag: Boolean) -> Unit,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier
@@ -65,7 +81,10 @@ fun BoxScope.AlphabetWave(
     val waveCutoffPx = with(density) { 130.dp.toPx() }
     val maxBulgePx = with(density) { 56.dp.toPx() }
     val bubbleSizePx = with(density) { 62.dp.toPx() }
-    val bubbleOffsetX = with(density) { 112.dp.toPx() }
+    val edgeInset = alphabetWaveEdgeInset()
+    val railHeight = alphabetWaveRailHeight()
+    val bubbleOffsetX = with(density) { (112.dp + edgeInset).toPx() }
+    val topOffsetPx = with(density) { topOffset.toPx() }
 
     val isScrubbing = pointerY >= 0f && activeLetter != null
     val railAlpha by animateFloatAsState(
@@ -76,8 +95,9 @@ fun BoxScope.AlphabetWave(
 
     Column(
         modifier = modifier
-            .align(Alignment.CenterEnd)
-            .fillMaxHeight()
+            .align(Alignment.TopEnd)
+            .padding(top = topOffset, end = edgeInset)
+            .height(railHeight)
             .width(46.dp)
             .padding(end = 4.dp)
             .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
@@ -175,7 +195,7 @@ fun BoxScope.AlphabetWave(
             .offset {
                 IntOffset(
                     x = -bubbleOffsetX.roundToInt(),
-                    y = (pointerY.roundToInt() - bubbleSizePx.roundToInt() / 2).coerceAtLeast(0)
+                    y = ((topOffsetPx + pointerY).roundToInt() - bubbleSizePx.roundToInt() / 2).coerceAtLeast(0)
                 )
             }
     ) {

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.14.0
+### ✨ New Features
+- **Interactive Music Player**: Tap the Home player to open the playing app, close it with the new **×** button (it comes back when a new track plays), and track changes now update live
+- **Minimal Player Option**: New **Music player background** switch removes the pill so the player sits on the wallpaper as a clean line
+- **Separate Size Sliders**: Independent sliders for **Clock**, **Weather**, **Battery** and **Steps**, plus separate **Home app name size** and new **App drawer name size** (both now go from 5% to 200%)
+- **10 New Status Icon Themes** (20 in total): *Neon Night*, *Pastel Dream*, *Sunset Dial*, *Bold Outline*, *Dot Matrix*, *Sun Rays*, *Ring Badge*, *Frosted Glass*, *Ocean Calm*, *Mono Solid*
+- **Auto-rotate Setting**: Off by default, which locks the launcher to portrait so the system rotate button no longer appears; turn it on to let the launcher rotate
+- **Exact Accent Color (no tint)**: With Monet off, use the picked theme color exactly as chosen on neutral backgrounds instead of softened Material tones
+
+### 🎨 UI & UX Improvements
+- **Fixed-length A–Z Bar**: The A–Z bar is now the same length on Home and in the App Drawer, whatever the number of favorites, and sits about 5% in from the screen edge
+- **Selected App Highlight**: The app whose pop-up is open (and any row being pressed) gets a soft theme-colored highlight
+- **Bigger Long-press Area**: Home app and folder rows now respond across the full row width and label height, so a slightly-off long press opens that app's options instead of Home settings
+
+### 🐛 Bug Fixes
+- **Readable Player Text**: Fixed the music title and artist showing in a dark, barely visible color
+
 ## v0.13.0
 ### ✨ New Features
 - **Widget Move, Resize, Replace Clock & Fill Screen**: Long-pressing any Home widget now opens a sleek bottom sheet with **Move and Resize** (freely place *Above clock*, *Below clock*, or *Below apps* + height slider), **Replace Clock With Widget**, and **Fill Screen** edge-to-edge width toggle

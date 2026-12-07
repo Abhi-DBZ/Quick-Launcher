@@ -182,7 +182,8 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Inline notifications & quick dismiss", "notifications preview reply dismiss badges dots", SettingsCategory.FEATURES),
     SettingsSearchEntry("Home widgets, replace clock & fill screen", "widget add pin stack resize move replace clock fill screen", SettingsCategory.FEATURES),
     SettingsSearchEntry("Theme, Monet wallpaper colors & OxygenOS Red", "theme dark light amoled black monet monochrome oxygenos red color", SettingsCategory.LOOK),
-    SettingsSearchEntry("Clock style, status icon theme & size sliders", "clock style status icon theme weather color slider font size", SettingsCategory.LOOK),
+    SettingsSearchEntry("Clock style, status icon theme & size sliders", "clock style status icon theme weather battery steps color slider font size app name drawer text size", SettingsCategory.LOOK),
+    SettingsSearchEntry("Auto-rotate & exact accent color", "auto rotate rotation portrait landscape exact accent tint monet", SettingsCategory.LOOK),
     SettingsSearchEntry("Icon pack, custom icons, shape & size", "icon pack folder shape circle squircle teardrop size resize tint", SettingsCategory.LOOK),
     SettingsSearchEntry("Home floating button theme", "floating button search circle icon style", SettingsCategory.LOOK),
     SettingsSearchEntry("Favorites & max count", "favorites reorder remove limit move", SettingsCategory.HOME_APPS),
@@ -232,6 +233,13 @@ fun SettingsScreen(
     val fontFamily by settings.fontFamily.collectAsState()
     val fontScale by settings.fontScale.collectAsState()
     val clockScale by settings.clockScale.collectAsState()
+    val drawerFontScale by settings.drawerFontScale.collectAsState()
+    val weatherScale by settings.weatherScale.collectAsState()
+    val batteryScale by settings.batteryScale.collectAsState()
+    val stepsScale by settings.stepsScale.collectAsState()
+    val musicPillBackground by settings.musicPillBackground.collectAsState()
+    val exactAccentColors by settings.exactAccentColors.collectAsState()
+    val autoRotate by settings.autoRotate.collectAsState()
     val textAlign by settings.textAlign.collectAsState()
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
@@ -650,6 +658,14 @@ fun SettingsScreen(
                                         }
                                     }
                                 )
+                                if (showMusic) {
+                                    SwitchSetting(
+                                        title = "Music player background",
+                                        subtitle = "Rounded pill behind the player; turn off for a clean, minimal line",
+                                        checked = musicPillBackground,
+                                        onCheckedChange = settings::setMusicPillBackground
+                                    )
+                                }
                             }
 
                             SettingsSection("Notifications") {
@@ -814,12 +830,12 @@ fun SettingsScreen(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Use wallpaper Monet colors",
+                                                    text = "Monet wallpaper tint",
                                                     style = MaterialTheme.typography.bodyLarge
                                                 )
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
-                                                    text = "Uncheck to remove Monet and pick Monochrome, OxygenOS Red, or custom theme colors",
+                                                    text = "Uncheck to stop the system wallpaper tint and use the theme color you pick below",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -902,6 +918,14 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+                                    if (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+                                        SwitchSetting(
+                                            title = "Exact accent color (no tint)",
+                                            subtitle = "Use the picked color as-is on neutral backgrounds instead of softened Material tones",
+                                            checked = exactAccentColors,
+                                            onCheckedChange = settings::setExactAccentColors
+                                        )
+                                    }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     SwitchSetting(
                                         title = "Pure black dark mode",
@@ -934,6 +958,12 @@ fun SettingsScreen(
                                         checked = hideStatusBar,
                                         onCheckedChange = settings::setHideStatusBar
                                     )
+                                    SwitchSetting(
+                                        title = "Auto-rotate",
+                                        subtitle = if (autoRotate) "Launcher turns with the phone" else "Locked to portrait; the system rotate button stays hidden",
+                                        checked = autoRotate,
+                                        onCheckedChange = settings::setAutoRotate
+                                    )
                                 }
                             }
 
@@ -949,7 +979,7 @@ fun SettingsScreen(
                                         subtitle = statusIconTheme.label,
                                         onClick = { showStatusThemePicker = true },
                                         preview = {
-                                            val isMono = statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
+                                            val isMono = statusIconTheme.isMonochrome || !weatherColorIcon
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
@@ -957,7 +987,7 @@ fun SettingsScreen(
                                                 WeatherPresetIcon(
                                                     code = 2,
                                                     preset = statusIconTheme.weather,
-                                                    colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
+                                                    colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
                                                     tint = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.size(16.dp)
                                                 )
@@ -991,51 +1021,43 @@ fun SettingsScreen(
                                         labelOf = { it.label },
                                         onSelect = settings::setFontFamily
                                     )
-                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Font size",
-                                                style = MaterialTheme.typography.bodyLarge
-                                            )
-                                            Text(
-                                                text = "${(fontScale * 100).roundToInt()}%",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Slider(
-                                            value = fontScale,
-                                            onValueChange = settings::setFontScale,
-                                            valueRange = 0.75f..1.55f
-                                        )
-                                    }
+                                    SizeSliderSetting(
+                                        title = "Home app name size",
+                                        value = fontScale,
+                                        onValueChange = settings::setFontScale,
+                                        valueRange = SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE
+                                    )
+                                    SizeSliderSetting(
+                                        title = "App drawer name size",
+                                        value = drawerFontScale,
+                                        onValueChange = settings::setDrawerFontScale,
+                                        valueRange = SettingsStore.MIN_FONT_SCALE..SettingsStore.MAX_FONT_SCALE
+                                    )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
-                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Clock & status size",
-                                                style = MaterialTheme.typography.bodyLarge
-                                            )
-                                            Text(
-                                                text = "${(clockScale * 100).roundToInt()}%",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Slider(
-                                            value = clockScale,
-                                            onValueChange = settings::setClockScale,
-                                            valueRange = 0.70f..1.80f
-                                        )
-                                    }
+                                    SizeSliderSetting(
+                                        title = "Clock size",
+                                        value = clockScale,
+                                        onValueChange = settings::setClockScale,
+                                        valueRange = 0.70f..1.80f
+                                    )
+                                    SizeSliderSetting(
+                                        title = "Weather size",
+                                        value = weatherScale,
+                                        onValueChange = settings::setWeatherScale,
+                                        valueRange = SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE
+                                    )
+                                    SizeSliderSetting(
+                                        title = "Battery size",
+                                        value = batteryScale,
+                                        onValueChange = settings::setBatteryScale,
+                                        valueRange = SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE
+                                    )
+                                    SizeSliderSetting(
+                                        title = "Steps size",
+                                        value = stepsScale,
+                                        onValueChange = settings::setStepsScale,
+                                        valueRange = SettingsStore.MIN_STATUS_SCALE..SettingsStore.MAX_STATUS_SCALE
+                                    )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                                     ChipRowSetting(
                                         title = "Home alignment",
@@ -1965,7 +1987,7 @@ fun SettingsScreen(
             },
             onDismiss = { showStatusThemePicker = false },
             preview = { theme ->
-                val isMono = theme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
+                val isMono = theme.isMonochrome || !weatherColorIcon
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -2141,6 +2163,34 @@ private fun SettingRow(
         )
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+}
+
+@Composable
+private fun SizeSliderSetting(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>
+) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = "${(value * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange
+        )
+    }
 }
 
 @Composable
@@ -2719,7 +2769,7 @@ private fun LiveThemePreviewCard(
                                     WeatherPresetIcon(
                                         code = 2,
                                         preset = statusIconTheme.weather,
-                                        colorMode = weatherColorIcon && statusIconTheme != StatusIconTheme.MONOCHROME_INK,
+                                        colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
                                         tint = previewInk,
                                         modifier = Modifier.size((15f * previewStatScale).coerceIn(13f, 22f).dp)
                                     )
@@ -2739,7 +2789,7 @@ private fun LiveThemePreviewCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    val isMono = statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
+                                    val isMono = statusIconTheme.isMonochrome || !weatherColorIcon
                                     if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
                                         BatteryPresetIcon(
                                             percent = 84,
@@ -2765,7 +2815,7 @@ private fun LiveThemePreviewCard(
                                 }
                             }
                             StatusItemType.STEPS -> {
-                                val isMono = statusIconTheme == StatusIconTheme.MONOCHROME_INK || !weatherColorIcon
+                                val isMono = statusIconTheme.isMonochrome || !weatherColorIcon
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
