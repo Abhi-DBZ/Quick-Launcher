@@ -95,6 +95,8 @@ class WeatherRepository(
 
     suspend fun refreshNow(): Boolean = withContext(Dispatchers.IO) {
         if (!settings.showWeather.value) return@withContext false
+        // The rain alert needs the hourly forecast, so fetch the full one (it updates the status line too)
+        if (settings.rainAlert.value && refreshForecast(maxAgeMs = 5L * 60 * 1000)) return@withContext true
 
         val coords = resolveCoordinates() ?: return@withContext false
         val (lat, lon, cityLabel) = coords

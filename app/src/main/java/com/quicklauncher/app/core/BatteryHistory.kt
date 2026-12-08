@@ -42,6 +42,10 @@ object BatteryHistory {
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         record(context, pct, charging)
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        runCatching {
+            BatteryCare.onBattery(context, pct, charging || plugged, intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1))
+        }
     }
 
     @Synchronized

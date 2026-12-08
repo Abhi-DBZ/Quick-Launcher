@@ -116,8 +116,30 @@ class AppUpdater(private val context: Context) {
             .build()
     }
 
-    fun checkForUpdate() {
-        when (_state.value) {
+    private val updaterPrefs get() = context.getSharedPreferences("app_updater", Context.MODE_PRIVATE)
+
+    /** True when a newer version is waiting (Settings shows a dot). */
+    val hasUpdateReady: Boolean
+        get() = _state.value.let { it is UpdateState.Available || it is UpdateState.Downloaded }
+
+    /**
+     * The daily check: at most once every 20 hours, quietly. A failed quiet check leaves no error
+     * behind; a newer version shows up as Available, which puts a dot on Settings.
+     */
+    fun maybeDailyCheck(enabled: Boolean) {
+        if (!enabled) return
+        val state = _state.value
+        if (state !is UpdateState.Idle && state !is UpdateState.UpToDate && state !is UpdateState.Error) return
+        val now = System.currentTimeMillis()
+        val last = updaterPrefs.getLong("last_auto_check", 0L)
+        if (now - last in 0 until DAILY_CHECK_MS) return
+        updaterPrefs.edit().putLong("last_auto_check", now).apply()
+        checkForUpdate(silent = true)
+    }
+
+    fun checkForUpdate(silent: Boolean = false) {
+        val before = _state.value
+        when (before) {
             is UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> return
             else -> Unit
         }
@@ -134,7 +156,8 @@ class AppUpdater(private val context: Context) {
                     }
                 },
                 onFailure = { err ->
-                    UpdateState.Error("Couldn't check for updates: ${err.message ?: "no connection"}")
+                    if (silent) before
+                    else UpdateState.Error("Couldn't check for updates: ${err.message ?: "no connection"}")
                 }
             )
         }
@@ -378,6 +401,7 @@ class AppUpdater(private val context: Context) {
     companion object {
         const val REPO = "Abhi-DBZ/Vega-Launcher"
         private const val PROGRESS_INTERVAL_MS = 150L
+        private const val DAILY_CHECK_MS = 20L * 60 * 60 * 1000
         private const val USER_AGENT = "VegaLauncher-Android"
 
         @Volatile

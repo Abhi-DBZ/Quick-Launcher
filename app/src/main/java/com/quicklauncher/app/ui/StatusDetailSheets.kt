@@ -176,7 +176,7 @@ fun StatusDetailSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (detail) {
-                StatusDetail.STEPS -> StepsDetail(liveSteps)
+                StatusDetail.STEPS -> StepsDetail(liveSteps, use24h)
                 StatusDetail.BATTERY -> BatteryDetail(use24h)
                 StatusDetail.WEATHER -> WeatherDetail(use24h, useFahrenheit) {
                     close()
@@ -448,8 +448,87 @@ private fun stepBars(mode: Int, days: Map<String, Int>, today: LocalDate): List<
     }
 }
 
+private fun hourName(h: Int, use24h: Boolean): String =
+    if (use24h) String.format(Locale.getDefault(), "%02d:00", h % 24)
+    else "${(h % 12).let { if (it == 0) 12 else it }} ${if (h % 24 < 12) "am" else "pm"}"
+
 @Composable
-private fun StepsDetail(liveSteps: Int?) {
+private fun HourlySteps(hours: IntArray, use24h: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    val nowHour = remember { LocalDateTime.now().hour }
+    var picked by remember { mutableIntStateOf(-1) }
+    val busiest = hours.indices.maxByOrNull { hours[it] }?.takeIf { hours[it] > 0 }
+    val shown = if (picked in 0..23) picked else busiest ?: nowHour
+    val empty = hours.all { it == 0 }
+    DetailCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardLabel("Today by hour", Modifier.weight(1f))
+            if (!empty) {
+                Text(
+                    text = (if (picked < 0 && shown == busiest) "Busiest · " else "") +
+                        "${hourName(shown, use24h)}–${hourName(shown + 1, use24h)} · ${fmtInt(hours[shown])}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+        }
+        val maxH = (hours.maxOrNull() ?: 0).coerceAtLeast(1)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(74.dp)
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            for (h in 0 until 24) {
+                val color = when {
+                    !empty && h == shown -> cs.primary
+                    h > nowHour -> cs.onSurface.copy(alpha = 0.05f)
+                    hours[h] > 0 -> cs.primary.copy(alpha = 0.42f)
+                    else -> cs.onSurface.copy(alpha = 0.12f)
+                }
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { picked = h }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((hours[h].toFloat() / maxH * 60f).coerceAtLeast(3f).dp)
+                            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp, bottomStart = 1.dp, bottomEnd = 1.dp))
+                            .background(color)
+                    )
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            listOf(0, 6, 12, 18).forEach { h ->
+                Text(
+                    hourName(h, use24h),
+                    fontSize = 10.sp,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Text(
+            if (empty) "Fills in as you walk today. Steps taken while Vega was closed are shared over those hours."
+            else "Steps taken while Vega was closed are shared over those hours.",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun StepsDetail(liveSteps: Int?, use24h: Boolean) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val settings = context.launcherApp.settings
@@ -490,6 +569,12 @@ private fun StepsDetail(liveSteps: Int?) {
             StatLine("To goal", if (steps >= goal) "Goal reached" else "${fmtInt(goal - steps)} left")
         }
     }
+
+    // Today by hour: 24 small bars, tap one for its count
+    HourlySteps(
+        hours = remember(steps) { settings.stepsByHour(todayKey) },
+        use24h = use24h
+    )
 
     // History chart: days / weeks / months, tap a bar for its count
     var mode by remember { mutableIntStateOf(0) }

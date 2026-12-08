@@ -356,6 +356,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Android's install prompt closed without installing: let the update sheet offer Install again
         launcherApp.appUpdater.onAppResumed()
+        // Once a day, quietly: a newer version puts a dot on Settings
+        launcherApp.appUpdater.maybeDailyCheck(launcherApp.settings.autoUpdateCheck.value)
     }
 
     override fun onStop() {
@@ -561,6 +563,10 @@ private fun VegaLauncherRoot(
                 scope.launch {
                     app.calendarRepository.refresh(showCalendar)
                     app.mediaHelper.refresh(showMusic)
+                }
+                // Keep the hourly forecast fresh for the rain line
+                if (settings.showWeather.value && settings.rainAlert.value) {
+                    scope.launch { app.weatherRepository.refreshForecast(maxAgeMs = 30L * 60 * 1000) }
                 }
             }
         }
@@ -781,6 +787,10 @@ private fun VegaLauncherRoot(
                     onWebSearch = { q ->
                         SystemActions.openWebSearch(app, q)
                         onNavigate(LauncherScreen.HOME, false, false)
+                    },
+                    onOpenVegaSettings = { category ->
+                        onNavigate(LauncherScreen.SETTINGS, false, false)
+                        onSelectSettingsCategory(category)
                     },
                     onClose = { onNavigate(LauncherScreen.HOME, false, false) },
                     onSwipeBackHome = {

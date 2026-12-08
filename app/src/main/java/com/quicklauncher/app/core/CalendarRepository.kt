@@ -20,8 +20,30 @@ class CalendarRepository(private val context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
 
+    /** A holiday from one of the phone's holiday calendars; day = "yyyy-MM-dd". */
+    data class Holiday(val title: String, val day: String)
+
+    private val _holidays = MutableStateFlow<List<Holiday>>(emptyList())
+    /** Holidays today and in the next two days, for the "Tomorrow: Christmas" line. */
+    val holidays: StateFlow<List<Holiday>> = _holidays
+
     suspend fun refresh(enabled: Boolean) {
-        if (!enabled || !hasPermission()) {
+        if (!hasPermission()) {
+            _nextEvent.value = null
+            _holidays.value = emptyList()
+            return
+        }
+        _holidays.value = runCatching {
+            val start = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            loadRange(start - 24L * 60 * 60 * 1000, start + 3L * 24 * 60 * 60 * 1000)
+                .filter { it.isHoliday }
+                .map { Holiday(it.title, it.day) }
+                .distinct()
+        }.getOrDefault(emptyList())
+        if (!enabled) {
             _nextEvent.value = null
             return
         }

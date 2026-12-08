@@ -214,8 +214,42 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Hidden apps & Alphabet Wave", "hidden alphabet wave drawer keyboard", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Home gestures, floating button gestures & app animations", "gestures swipe left up down double tap long press customize button animation open close", SettingsCategory.GESTURES),
     SettingsSearchEntry("Default home, notifications & step permissions", "permissions default home notification lock steps activity", SettingsCategory.PERMISSIONS),
-    SettingsSearchEntry("Updates, backup & about", "update release download backup export import restore guide about github version", SettingsCategory.BACKUP)
+    SettingsSearchEntry("Updates, backup & about", "update release download backup export import restore guide about github version", SettingsCategory.BACKUP),
+    SettingsSearchEntry("Daily update check & weekly backup", "automatic auto update check daily weekly backup folder", SettingsCategory.BACKUP),
+    SettingsSearchEntry("Rain alert", "rain alert umbrella forecast shower storm snow weather", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Holiday heads-up", "holiday festival tomorrow today calendar", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Step goal ring", "steps goal ring progress walk", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Battery care: unplug reminder & heat warning", "battery charging unplug 80 90 limit health heat hot temperature reminder", SettingsCategory.FEATURES),
+    SettingsSearchEntry("Lock hidden apps", "lock hidden apps fingerprint pin face private secure", SettingsCategory.HOME_APPS),
+    SettingsSearchEntry("Pure black dark mode & monochrome menus", "pure black amoled dark mode monochrome grey menus", SettingsCategory.LOOK)
 )
+
+/** A Vega option found by drawer search. */
+internal data class VegaSettingHit(val title: String, val category: SettingsCategory)
+
+/** Vega's own options matching [query]: every word must appear in the title or keywords. */
+internal fun searchVegaSettings(query: String, limit: Int = 3): List<VegaSettingHit> {
+    val q = query.trim().lowercase()
+    if (q.length < 3) return emptyList()
+    val words = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return SETTINGS_SEARCH_INDEX.asSequence()
+        .mapNotNull { e ->
+            val title = e.title.lowercase()
+            val hay = "$title ${e.keywords} ${e.category.title.lowercase()}"
+            if (!words.all { hay.contains(it) }) return@mapNotNull null
+            val score = when {
+                title.startsWith(q) -> 0
+                title.contains(q) -> 1
+                e.keywords.contains(q) -> 2
+                else -> 3
+            }
+            score to e
+        }
+        .sortedBy { it.first }
+        .map { VegaSettingHit(it.second.title, it.second.category) }
+        .take(limit)
+        .toList()
+}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -274,6 +308,49 @@ fun SettingsScreen(
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> settings.setSearchContacts(granted) }
+    val rainAlert by settings.rainAlert.collectAsState()
+    val holidayHeadsUp by settings.holidayHeadsUp.collectAsState()
+    val stepGoalRing by settings.stepGoalRing.collectAsState()
+    val lockHiddenApps by settings.lockHiddenApps.collectAsState()
+    val autoUpdateCheck by settings.autoUpdateCheck.collectAsState()
+    val chargeLimit by settings.chargeLimit.collectAsState()
+    val chargeHeatWarning by settings.chargeHeatWarning.collectAsState()
+    val autoBackupUri by settings.autoBackupUri.collectAsState()
+    val lastAutoBackupMs by settings.lastAutoBackupMs.collectAsState()
+    // Battery care posts notifications: ask once when it is turned on (Android 13+)
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            android.widget.Toast.makeText(context, "Allow notifications for Vega to get battery reminders", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    fun askNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !com.quicklauncher.app.core.BatteryCare.canNotify(context)) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    fun runBackupNow() {
+        scope.launch {
+            val err = com.quicklauncher.app.core.AutoBackup.backupNow(context)
+            android.widget.Toast.makeText(context, err ?: "Settings backed up", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val backupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            settings.setAutoBackupUri(uri.toString())
+            com.quicklauncher.app.core.AutoBackup.schedule(context, replace = true)
+            runBackupNow()
+        }
+    }
     val textAlign by settings.textAlign.collectAsState()
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormatMode by settings.clockFormatMode.collectAsState()
@@ -604,6 +681,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Info,
                                     title = "About",
                                     subtitle = backupSubtitle,
+                                    badge = updateState is UpdateState.Available || updateState is UpdateState.Downloaded,
                                     showDivider = false,
                                     onClick = { onSelectCategory(SettingsCategory.BACKUP) }
                                 )
@@ -709,6 +787,33 @@ fun SettingsScreen(
                                         }
                                     }
                                 )
+                                if (showStepsInfo) {
+                                    SwitchSetting(
+                                        title = "Goal ring on the steps icon",
+                                        subtitle = if (stepGoalRing) "Fills towards your daily goal, solid when you reach it" else "Plain steps icon",
+                                        checked = stepGoalRing,
+                                        onCheckedChange = settings::setStepGoalRing
+                                    )
+                                }
+                                ChipRowSetting(
+                                    title = "Unplug reminder",
+                                    options = listOf(0, 80, 90),
+                                    selected = chargeLimit,
+                                    labelOf = { if (it == 0) "Off" else "$it%" },
+                                    onSelect = {
+                                        settings.setChargeLimit(it)
+                                        if (it > 0) askNotificationPermission()
+                                    }
+                                )
+                                SwitchSetting(
+                                    title = "Heat warning while charging",
+                                    subtitle = "A notification when the battery passes 42 °C on the charger",
+                                    checked = chargeHeatWarning,
+                                    onCheckedChange = { enabled ->
+                                        settings.setChargeHeatWarning(enabled)
+                                        if (enabled) askNotificationPermission()
+                                    }
+                                )
                                 StatusBarOrderSetting(
                                     order = statusOrder,
                                     onMove = settings::moveStatusItem
@@ -748,6 +853,15 @@ fun SettingsScreen(
                                         checked = weatherFahrenheit,
                                         onCheckedChange = settings::setWeatherUseFahrenheit
                                     )
+                                    SwitchSetting(
+                                        title = "Rain alert",
+                                        subtitle = "\"Rain in about 40 min · 70%\" under the clock when rain is near",
+                                        checked = rainAlert,
+                                        onCheckedChange = { enabled ->
+                                            settings.setRainAlert(enabled)
+                                            if (enabled) scope.launch { weatherRepository.refreshForecast(maxAgeMs = 0L) }
+                                        }
+                                    )
                                     ChipRowSetting(
                                         title = "Refresh interval",
                                         options = listOf(30, 60),
@@ -778,6 +892,19 @@ fun SettingsScreen(
                                             onRequestCalendarPermission()
                                         } else {
                                             scope.launch { calendarRepository.refresh(enabled) }
+                                        }
+                                    }
+                                )
+                                SwitchSetting(
+                                    title = "Holiday heads-up",
+                                    subtitle = if (calendarGranted) "\"Tomorrow: Christmas\" the day before a holiday" else "Requests calendar read permission",
+                                    checked = holidayHeadsUp && calendarGranted,
+                                    onCheckedChange = { enabled ->
+                                        settings.setHolidayHeadsUp(enabled)
+                                        if (enabled && !calendarRepository.hasPermission()) {
+                                            onRequestCalendarPermission()
+                                        } else {
+                                            scope.launch { calendarRepository.refresh(showCalendar) }
                                         }
                                     }
                                 )
@@ -1232,7 +1359,34 @@ fun SettingsScreen(
                                 SettingRow(
                                     title = "Hide apps from app drawer",
                                     subtitle = if (hiddenApps.isEmpty()) "None hidden — tap to choose apps" else "${hiddenApps.size} hidden from drawer & Home",
-                                    onClick = { showHiddenAppsDialog = true }
+                                    onClick = {
+                                        if (lockHiddenApps) {
+                                            com.quicklauncher.app.core.DeviceAuth.authenticate(
+                                                context, "Hidden apps", "Confirm it's you to see your hidden apps"
+                                            ) { showHiddenAppsDialog = true }
+                                        } else {
+                                            showHiddenAppsDialog = true
+                                        }
+                                    }
+                                )
+                                SwitchSetting(
+                                    title = "Lock hidden apps",
+                                    subtitle = if (com.quicklauncher.app.core.DeviceAuth.isDeviceSecure(context)) {
+                                        "Fingerprint, face or PIN before the hidden-apps list opens"
+                                    } else {
+                                        "Set a screen lock on the phone first"
+                                    },
+                                    checked = lockHiddenApps,
+                                    onCheckedChange = { enabled ->
+                                        if (!com.quicklauncher.app.core.DeviceAuth.isDeviceSecure(context)) {
+                                            android.widget.Toast.makeText(context, "Set a screen lock (PIN, pattern or password) first", android.widget.Toast.LENGTH_LONG).show()
+                                        } else {
+                                            // Changing the lock needs the lock too
+                                            com.quicklauncher.app.core.DeviceAuth.authenticate(
+                                                context, "Lock hidden apps", if (enabled) "Confirm to turn the lock on" else "Confirm to turn the lock off"
+                                            ) { settings.setLockHiddenApps(enabled) }
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -1393,6 +1547,12 @@ fun SettingsScreen(
                                         }
                                     }
                                 )
+                                SwitchSetting(
+                                    title = "Check for updates daily",
+                                    subtitle = "Quietly once a day; a dot on Settings when a new version is ready",
+                                    checked = autoUpdateCheck,
+                                    onCheckedChange = settings::setAutoUpdateCheck
+                                )
                                 SettingRow(
                                     title = "What's new",
                                     subtitle = "Changes in v${BuildConfig.VERSION_NAME}",
@@ -1418,6 +1578,46 @@ fun SettingsScreen(
                                     subtitle = "Load a previously exported Vega Launcher JSON file",
                                     onClick = onImportBackup
                                 )
+                                val backupFolder = autoBackupUri?.let { u ->
+                                    runCatching {
+                                        android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(u))
+                                            .substringAfter(':').ifBlank { "Internal storage" }
+                                    }.getOrNull() ?: "chosen folder"
+                                }
+                                SettingRow(
+                                    title = "Weekly backup",
+                                    subtitle = if (backupFolder == null) {
+                                        "Off. Tap to choose a folder; Vega saves a copy there every week"
+                                    } else {
+                                        "Every week to $backupFolder" + if (lastAutoBackupMs > 0) {
+                                            " · last " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(lastAutoBackupMs))
+                                        } else ""
+                                    },
+                                    onClick = { runCatching { backupFolderLauncher.launch(null) } }
+                                )
+                                if (backupFolder != null) {
+                                    SettingRow(
+                                        title = "Back up now",
+                                        subtitle = "Keeps the newest 5 backups in the folder",
+                                        onClick = { runBackupNow() }
+                                    )
+                                    SettingRow(
+                                        title = "Turn off weekly backup",
+                                        subtitle = "Backups already saved stay in the folder",
+                                        onClick = {
+                                            autoBackupUri?.let { u ->
+                                                runCatching {
+                                                    context.contentResolver.releasePersistableUriPermission(
+                                                        android.net.Uri.parse(u),
+                                                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                                    )
+                                                }
+                                            }
+                                            settings.setAutoBackupUri(null)
+                                            com.quicklauncher.app.core.AutoBackup.schedule(context)
+                                        }
+                                    )
+                                }
                             }
                             AboutFooter()
                         }
@@ -2044,6 +2244,7 @@ private fun CategoryMenuRow(
     title: String,
     subtitle: String,
     showDivider: Boolean = true,
+    badge: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -2069,10 +2270,22 @@ private fun CategoryMenuRow(
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+                )
+                if (badge) {
+                    // A new version is ready
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error)
+                    )
+                }
+            }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

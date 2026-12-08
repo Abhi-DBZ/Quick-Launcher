@@ -70,6 +70,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +86,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
@@ -167,6 +178,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.quicklauncher.app.core.AppFilter
 import com.quicklauncher.app.core.CalendarRepository
+import com.quicklauncher.app.core.HeadsUp
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.MediaControllerHelper
 import com.quicklauncher.app.core.SystemActions
@@ -324,6 +336,25 @@ fun HomeScreen(
     val nextAlarmMs = rememberNextAlarmMs(enabled = showNextAlarm, nowMs = nowMs)
     val batteryStatus = rememberBatteryStatus(enabled = showBatteryInfo)
     val todaySteps = rememberTodaySteps(settings = settings, enabled = showStepsInfo)
+    val stepGoalRing by settings.stepGoalRing.collectAsState()
+    val stepGoal by settings.stepGoal.collectAsState()
+
+    // Heads-up lines under the clock: rain coming soon, a holiday today or tomorrow
+    val rainAlert by settings.rainAlert.collectAsState()
+    val holidayHeadsUp by settings.holidayHeadsUp.collectAsState()
+    val forecast by weatherRepository.forecast.collectAsState()
+    val holidays by calendarRepository.holidays.collectAsState()
+    val homeUse24h = when (clockFormatMode) {
+        SettingsStore.CLOCK_FORMAT_12H -> false
+        SettingsStore.CLOCK_FORMAT_24H -> true
+        else -> DateFormat.is24HourFormat(LocalContext.current)
+    }
+    val rainText = remember(forecast, nowMs, homeUse24h, showWeather, rainAlert) {
+        if (showWeather && rainAlert) HeadsUp.rainText(forecast, nowMs, homeUse24h) else null
+    }
+    val holidayText = remember(holidays, nowMs, holidayHeadsUp) {
+        if (holidayHeadsUp) HeadsUp.holidayText(holidays, nowMs) else null
+    }
 
     // Tapping a status item (weather, battery, steps, calendar, alarm) opens its detail sheet
     var statusDetail by remember { mutableStateOf<StatusDetail?>(null) }
@@ -421,6 +452,10 @@ fun HomeScreen(
         label = "home_drag_y"
     )
 
+    // Inline reply: Home slides up with the keyboard, frame by frame, so the notification being
+    // answered sits just above it; it slides back down as the keyboard closes
+    val replyImeInsets = WindowInsets.ime
+    val replyHostView = LocalView.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -430,6 +465,13 @@ fun HomeScreen(
                 if (coords.size.height > 0) {
                     outerTopWindowY = coords.positionInWindow().y
                     outerHeightPx = coords.size.height.toFloat()
+                }
+            }
+            .graphicsLayer {
+                val cardBottom = replyCardBottomPx.floatValue
+                translationY = if (cardBottom < 0f) 0f else {
+                    val visibleBottom = replyHostView.height - replyImeInsets.getBottom(this)
+                    -(cardBottom + 14.dp.toPx() - visibleBottom).coerceAtLeast(0f)
                 }
             }
             .pointerInput(swipeThresholdPx, touchSlop, widgets.isEmpty(), browsingAlphabet) {
@@ -919,11 +961,28 @@ fun HomeScreen(
                                                         .combinedClickable(onClick = { statusDetail = StatusDetail.STEPS }, onLongClick = statusLongPress)
                                                         .padding(vertical = 1.dp, horizontal = 2.dp)
                                                 ) {
-                                                    StepsPresetIcon(
-                                                        preset = stepsIconPreset,
-                                                        tint = stepsColor,
-                                                        modifier = Modifier.size(((if (isModernStatusPreset(stepsIconPreset.code)) 21f else 14f) * stepsScale.coerceIn(0.5f, 2.2f)).dp)
-                                                    )
+                                                    val modernSteps = isModernStatusPreset(stepsIconPreset.code)
+                                                    val stepsIconScale = stepsScale.coerceIn(0.5f, 2.2f)
+                                                    if (stepGoalRing) {
+                                                        // Fills towards the daily goal; solid once it is reached
+                                                        StepGoalRing(
+                                                            progress = steps.toFloat() / stepGoal.coerceAtLeast(1),
+                                                            color = stepsColor,
+                                                            modifier = Modifier.size(((if (modernSteps) 21f else 18f) * stepsIconScale).dp)
+                                                        ) {
+                                                            StepsPresetIcon(
+                                                                preset = stepsIconPreset,
+                                                                tint = stepsColor,
+                                                                modifier = Modifier.size(((if (modernSteps) 16f else 10f) * stepsIconScale).dp)
+                                                            )
+                                                        }
+                                                    } else {
+                                                        StepsPresetIcon(
+                                                            preset = stepsIconPreset,
+                                                            tint = stepsColor,
+                                                            modifier = Modifier.size(((if (modernSteps) 21f else 14f) * stepsIconScale).dp)
+                                                        )
+                                                    }
                                                     Spacer(Modifier.width((3f * stepsScale.coerceIn(0.5f, 2.2f)).dp))
                                                     Text(
                                                         text = NumberFormat.getIntegerInstance().format(steps),
@@ -984,6 +1043,21 @@ fun HomeScreen(
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                     }
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = rainText != null || holidayText != null,
+                            enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                            exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                        ) {
+                            Column(horizontalAlignment = horizontalAlignment) {
+                                rainText?.let {
+                                    HeadsUpLine(Icons.Rounded.Umbrella, it, fontScale) { statusDetail = StatusDetail.WEATHER }
+                                }
+                                holidayText?.let {
+                                    HeadsUpLine(Icons.Rounded.Celebration, it, fontScale) { statusDetail = StatusDetail.CALENDAR }
                                 }
                             }
                         }
@@ -1992,6 +2066,54 @@ private fun formatWordClockTime(hour: Int, minute: Int): String {
     }
 }
 
+/** One short line under the clock with an accent icon: "Rain in about 40 min · 70%". */
+@Composable
+private fun HeadsUpLine(icon: ImageVector, text: String, scale: Float, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp, horizontal = 2.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size((14f * scale).dp)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * scale).sp),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.74f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** A thin progress ring around the steps icon; a soft fill behind it once the goal is met. */
+@Composable
+private fun StepGoalRing(progress: Float, color: Color, modifier: Modifier, content: @Composable () -> Unit) {
+    val p = progress.coerceIn(0f, 1f)
+    val done = progress >= 1f
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.drawBehind {
+            val stroke = (size.minDimension * 0.1f).coerceAtLeast(1.4.dp.toPx())
+            val inset = stroke / 2
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            if (done) drawCircle(color.copy(alpha = 0.2f), radius = size.minDimension / 2 - stroke)
+            drawArc(color.copy(alpha = 0.22f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+            if (p > 0f) {
+                drawArc(color, -90f, 360f * p, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            }
+        }
+    ) { content() }
+}
+
 @Composable
 private fun CalendarLine(
     event: CalendarEventSummary,
@@ -2198,7 +2320,53 @@ private fun VegaAppRow(
     var expandedNotif by remember(inlinePreview?.key) { mutableStateOf(false) }
     val seenKey = inlinePreview?.let { "${it.key}@${it.timestampMs}" }.orEmpty()
     val isUnseenNotif = inlinePreview != null && seenKey !in seenNotificationKeys
-    var showReplySheet by remember(inlinePreview?.key) { mutableStateOf(false) }
+    // Inline reply, typed right in the card while Home slides up above the keyboard
+    var replying by remember(inlinePreview?.key) { mutableStateOf(false) }
+    var replyText by remember(inlinePreview?.key) { mutableStateOf("") }
+    var replyFailed by remember(inlinePreview?.key) { mutableStateOf(false) }
+    var rowBottomY by remember { mutableFloatStateOf(-1f) }
+    val replyFocus = remember { FocusRequester() }
+    val replyKeyboard = LocalSoftwareKeyboardController.current
+    val replyFocusManager = LocalFocusManager.current
+    val replyIme = WindowInsets.ime
+    val replyDensity = LocalDensity.current
+    LaunchedEffect(replying) {
+        if (!replying) return@LaunchedEffect
+        delay(40)
+        runCatching { replyFocus.requestFocus() }
+        replyKeyboard?.show()
+        // Done once the keyboard has come up and gone down again (Send, back, or tap elsewhere)
+        snapshotFlow { replyIme.getBottom(replyDensity) > 0 }.first { it }
+        snapshotFlow { replyIme.getBottom(replyDensity) > 0 }.first { !it }
+        replying = false
+        replyFailed = false
+        replyCardBottomPx.floatValue = -1f
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (replyCardBottomPx.floatValue >= 0f && replying) replyCardBottomPx.floatValue = -1f }
+    }
+    fun endReply() {
+        replyFocusManager.clearFocus()
+        replyKeyboard?.hide()
+        if (replyIme.getBottom(replyDensity) == 0) {
+            replying = false
+            replyCardBottomPx.floatValue = -1f
+        }
+    }
+    fun sendReply(preview: NotificationPreview) {
+        val msg = replyText.trim()
+        if (msg.isEmpty()) return
+        if (NotificationStore.sendInlineReply(context, preview.key, msg)) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            replyText = ""
+            replyFailed = false
+            endReply()
+            expandedNotif = false
+            android.widget.Toast.makeText(context, "Reply sent", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            replyFailed = true
+        }
+    }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expandedNotif) 90f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
@@ -2220,7 +2388,10 @@ private fun VegaAppRow(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
-                rowCenterY = coords.boundsInWindow().center.y
+                val b = coords.boundsInWindow()
+                rowCenterY = b.center.y
+                // Where the card ends, measured before Home lifts for a reply
+                if (!replying) rowBottomY = b.bottom
             }
             .graphicsLayer {
                 scaleX = pressScale
@@ -2440,11 +2611,69 @@ private fun VegaAppRow(
                                     .padding(top = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (inlinePreview.canReply) {
-                                    // Opens a reply sheet above the keyboard (typing down here hid
-                                    // the message and the buttons behind the keyboard)
+                                if (inlinePreview.canReply && replying) {
                                     Surface(
-                                        onClick = { showReplySheet = true },
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 14.dp, end = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(modifier = Modifier.weight(1f).padding(vertical = 11.dp)) {
+                                                if (replyText.isEmpty()) {
+                                                    Text(
+                                                        text = "Reply to ${inlinePreview.title.ifBlank { app.displayLabel }}…",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                BasicTextField(
+                                                    value = replyText,
+                                                    onValueChange = { replyText = it; replyFailed = false },
+                                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                    maxLines = 4,
+                                                    keyboardOptions = KeyboardOptions(
+                                                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                                                        imeAction = ImeAction.Send
+                                                    ),
+                                                    keyboardActions = KeyboardActions(onSend = { sendReply(inlinePreview) }),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .focusRequester(replyFocus)
+                                                )
+                                            }
+                                            val canSend = replyText.isNotBlank()
+                                            IconButton(onClick = { sendReply(inlinePreview) }, enabled = canSend) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                                    contentDescription = "Send reply",
+                                                    tint = if (canSend) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (replyFailed) {
+                                        Text(
+                                            text = "Couldn't send. Open the app to reply.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                } else if (inlinePreview.canReply) {
+                                    Surface(
+                                        onClick = {
+                                            replyCardBottomPx.floatValue = rowBottomY
+                                            replying = true
+                                        },
                                         shape = RoundedCornerShape(999.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f),
                                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -2472,27 +2701,27 @@ private fun VegaAppRow(
                                             )
                                         }
                                     }
-                                    if (showReplySheet) {
-                                        MenuTheme { NotificationReplySheet(
-                                            preview = inlinePreview,
-                                            onSend = { msg ->
-                                                val sent = NotificationStore.sendInlineReply(context, inlinePreview.key, msg)
-                                                if (sent) {
-                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                    expandedNotif = false
-                                                }
-                                                sent
-                                            },
-                                            onDismissNotification = { onDismissNotification(inlinePreview) },
-                                            onClose = { showReplySheet = false }
-                                        ) }
-                                    }
                                 }
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (replying) {
+                                        Surface(
+                                            onClick = { endReply() },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f),
+                                            contentColor = MaterialTheme.colorScheme.onSurface
+                                        ) {
+                                            Text(
+                                                text = "Cancel",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
                                     Surface(
                                         onClick = { onPreviewClick(inlinePreview) },
                                         shape = RoundedCornerShape(999.dp),
@@ -2529,6 +2758,9 @@ private fun VegaAppRow(
         }
     }
 }
+
+/** Window y where the card being replied to ended when the reply began; -1 = no inline reply. */
+private val replyCardBottomPx = androidx.compose.runtime.mutableFloatStateOf(-1f)
 
 /** Notifications (key@time) already expanded on Home this session: they lose the "new" dot. */
 private val seenNotificationKeys = androidx.compose.runtime.mutableStateListOf<String>()

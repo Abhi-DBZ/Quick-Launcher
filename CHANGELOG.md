@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.27.0
+### ✨ New Features
+- **Rain Alert**: When the hourly forecast has rain coming in the next three hours, a line under the clock says so, such as "Rain in about 40 min · 70%". Tap it for the weather sheet. Switch it off in Settings > Home screen > Weather
+- **Holiday Heads-Up**: "Tomorrow: Christmas Day" under the clock the day before a holiday, and "Today: …" on the day, from your phone's holiday calendars
+- **Step Goal Ring**: A thin ring around the steps icon on Home fills towards your daily goal and turns solid when you reach it. Don't want it? Switch off "Goal ring on the steps icon"
+- **Today by Hour**: The steps sheet has a small chart of today's steps hour by hour. Tap a bar for its count
+- **Battery Care**: While charging, Vega can remind you to unplug at 80% or 90% and warn you when the phone runs hot (over 42 °C). Both are in Settings > Home screen > Status line
+- **Lock Hidden Apps**: Turn on "Lock hidden apps" and the hidden-apps list asks for your fingerprint, face or PIN first
+- **Automatic Updates Check**: Vega looks for a new version once a day and puts a small dot on Settings when one is ready
+- **Weekly Backup**: Choose a folder in Settings > About > Weekly backup and Vega saves a copy of your settings there every week, keeping the newest five
+- **Smarter Search**: The app drawer search now finds Vega's own options (try "pure black" or "gestures"), converts units ("5 km in miles", "100 f in c", "2 cups to ml"), and always offers "Search web" as the last result
+
+### 🎨 UI & UX Improvements
+- **Reply Right on Home**: Tapping "Reply directly…" turns it into a text box in the notification itself. Home slides up with the keyboard so the message and its buttons stay in view, and slides back down when you send. No more pop-up jumping twice
+
 ## v0.26.1
 ### 🐛 Bug Fixes
 - **Step Count Jump After a Restart**: On phones whose step counter keeps counting through a restart (such as OnePlus), restarting the phone added the counter's whole running total (tens of thousands) to today's steps. Vega now only treats it as a fresh count when the number actually starts again from 0, and today's wrong total is repaired automatically when you open Home

@@ -283,6 +283,78 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_MONO_MENUS, enabled).apply()
     }
 
+    private val _rainAlert = MutableStateFlow(prefs.getBoolean(KEY_RAIN_ALERT, true))
+    /** "Rain in about 40 min" under the clock when the hourly forecast has rain coming. */
+    val rainAlert: StateFlow<Boolean> = _rainAlert
+    fun setRainAlert(enabled: Boolean) {
+        _rainAlert.value = enabled
+        prefs.edit().putBoolean(KEY_RAIN_ALERT, enabled).apply()
+    }
+
+    private val _holidayHeadsUp = MutableStateFlow(prefs.getBoolean(KEY_HOLIDAY_HEADS_UP, true))
+    /** "Tomorrow: Christmas" under the clock, from the phone's holiday calendars. */
+    val holidayHeadsUp: StateFlow<Boolean> = _holidayHeadsUp
+    fun setHolidayHeadsUp(enabled: Boolean) {
+        _holidayHeadsUp.value = enabled
+        prefs.edit().putBoolean(KEY_HOLIDAY_HEADS_UP, enabled).apply()
+    }
+
+    private val _stepGoalRing = MutableStateFlow(prefs.getBoolean(KEY_STEP_GOAL_RING, true))
+    /** A ring around the Home steps icon that fills towards the daily goal. */
+    val stepGoalRing: StateFlow<Boolean> = _stepGoalRing
+    fun setStepGoalRing(enabled: Boolean) {
+        _stepGoalRing.value = enabled
+        prefs.edit().putBoolean(KEY_STEP_GOAL_RING, enabled).apply()
+    }
+
+    private val _lockHiddenApps = MutableStateFlow(prefs.getBoolean(KEY_LOCK_HIDDEN_APPS, false))
+    /** Ask for fingerprint, face or the screen lock before showing the hidden-apps list. */
+    val lockHiddenApps: StateFlow<Boolean> = _lockHiddenApps
+    fun setLockHiddenApps(enabled: Boolean) {
+        _lockHiddenApps.value = enabled
+        prefs.edit().putBoolean(KEY_LOCK_HIDDEN_APPS, enabled).apply()
+    }
+
+    private val _autoUpdateCheck = MutableStateFlow(prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true))
+    /** Look for a new version once a day and put a dot on Settings when there is one. */
+    val autoUpdateCheck: StateFlow<Boolean> = _autoUpdateCheck
+    fun setAutoUpdateCheck(enabled: Boolean) {
+        _autoUpdateCheck.value = enabled
+        prefs.edit().putBoolean(KEY_AUTO_UPDATE_CHECK, enabled).apply()
+    }
+
+    private val _chargeLimit = MutableStateFlow(prefs.getInt(KEY_CHARGE_LIMIT, 0).let { if (it == 80 || it == 90) it else 0 })
+    /** 0 = off; 80 or 90 = remind to unplug at that level while charging. */
+    val chargeLimit: StateFlow<Int> = _chargeLimit
+    fun setChargeLimit(percent: Int) {
+        val v = if (percent == 80 || percent == 90) percent else 0
+        _chargeLimit.value = v
+        prefs.edit().putInt(KEY_CHARGE_LIMIT, v).apply()
+    }
+
+    private val _chargeHeatWarning = MutableStateFlow(prefs.getBoolean(KEY_CHARGE_HEAT_WARNING, false))
+    /** Warn when the battery runs hot while charging. */
+    val chargeHeatWarning: StateFlow<Boolean> = _chargeHeatWarning
+    fun setChargeHeatWarning(enabled: Boolean) {
+        _chargeHeatWarning.value = enabled
+        prefs.edit().putBoolean(KEY_CHARGE_HEAT_WARNING, enabled).apply()
+    }
+
+    private val _autoBackupUri = MutableStateFlow(prefs.getString(KEY_AUTO_BACKUP_URI, null))
+    /** Folder (a SAF tree URI) for the weekly settings backup; null = off. */
+    val autoBackupUri: StateFlow<String?> = _autoBackupUri
+    fun setAutoBackupUri(uri: String?) {
+        _autoBackupUri.value = uri
+        prefs.edit().apply { if (uri == null) remove(KEY_AUTO_BACKUP_URI) else putString(KEY_AUTO_BACKUP_URI, uri) }.apply()
+    }
+
+    private val _lastAutoBackupMs = MutableStateFlow(prefs.getLong(KEY_LAST_AUTO_BACKUP, 0L))
+    val lastAutoBackupMs: StateFlow<Long> = _lastAutoBackupMs
+    fun setLastAutoBackupMs(ms: Long) {
+        _lastAutoBackupMs.value = ms
+        prefs.edit().putLong(KEY_LAST_AUTO_BACKUP, ms).apply()
+    }
+
     fun setPureBlack(enabled: Boolean) {
         _pureBlack.value = enabled
         prefs.edit().putBoolean(KEY_PURE_BLACK, enabled).apply()
@@ -804,6 +876,7 @@ class SettingsStore(context: Context) {
         }
         stepState = next
         stepStateDirty = true
+        trackHourlySteps(next, newDay = prev != null && prev.date != next.date, nowMs = System.currentTimeMillis())
         // Writing on every step would keep the disk busy (and make Android wait for those
         // writes whenever Vega goes to the background), so save real changes at once, then at
         // most every 40 steps or 2 minutes. flushSteps() saves the rest at screen-off and shutdown.
@@ -836,6 +909,86 @@ class SettingsStore(context: Context) {
         if (stepStateDirty) writeStepState(s, sync)
     }
 
+    // ---- Today's steps by hour ----
+    // The counter only gives a running total, so each new reading's steps go to the hours since
+    // the reading before it: to the current hour while Vega is open, and spread evenly over the
+    // hours in between after Vega was away for a while.
+    private var hourDate: String = ""
+    private var hourSteps = IntArray(24)
+    private var hourLastSteps = 0
+    private var hourLastMs = 0L
+    private var hoursLoaded = false
+
+    private fun loadHours() {
+        if (hoursLoaded) return
+        hoursLoaded = true
+        val raw = prefs.getString(KEY_STEP_HOURS, "") ?: ""
+        val parts = raw.split(';')
+        if (parts.size != 4) return
+        val counts = parts[3].split(',').mapNotNull { it.toIntOrNull() }
+        if (counts.size != 24) return
+        hourDate = parts[0]
+        hourLastSteps = parts[1].toIntOrNull() ?: 0
+        hourLastMs = parts[2].toLongOrNull() ?: 0L
+        hourSteps = counts.toIntArray()
+    }
+
+    private fun hoursString(): String =
+        "$hourDate;$hourLastSteps;$hourLastMs;${hourSteps.joinToString(",")}"
+
+    @Synchronized
+    private fun trackHourlySteps(s: StepState, newDay: Boolean, nowMs: Long) {
+        loadHours()
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+        val dayStart = (cal.clone() as java.util.Calendar).apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        if (hourDate != s.date) {
+            val fromMidnight = newDay && hourDate.isNotEmpty()
+            hourDate = s.date
+            hourSteps = IntArray(24)
+            // A new day: its steps so far were walked since midnight. First run: unknown, start now.
+            hourLastSteps = if (fromMidnight) 0 else s.steps
+            hourLastMs = if (fromMidnight) dayStart else nowMs
+        }
+        val delta = s.steps - hourLastSteps
+        if (delta < 0) {
+            hourLastSteps = s.steps
+            hourLastMs = nowMs
+            return
+        }
+        if (delta > 0) {
+            val from = maxOf(hourLastMs, dayStart).coerceAtMost(nowMs)
+            val nowHour = ((nowMs - dayStart) / 3_600_000L).toInt().coerceIn(0, 23)
+            if (nowMs - from < 60_000L) {
+                hourSteps[nowHour] += delta
+            } else {
+                // Share the steps by how much of each hour the gap covers
+                val span = (nowMs - from).toDouble()
+                var given = 0
+                val firstHour = ((from - dayStart) / 3_600_000L).toInt().coerceIn(0, 23)
+                for (h in firstHour..nowHour) {
+                    val hStart = dayStart + h * 3_600_000L
+                    val overlap = minOf(nowMs, hStart + 3_600_000L) - maxOf(from, hStart)
+                    if (overlap <= 0) continue
+                    val part = if (h == nowHour) delta - given else (delta * (overlap / span)).toInt()
+                    hourSteps[h] += part
+                    given += part
+                }
+            }
+        }
+        hourLastSteps = s.steps
+        hourLastMs = nowMs
+    }
+
+    /** Today's steps per hour (24 values, 0 = midnight to 1 am); all zeros before Vega saw a step today. */
+    @Synchronized
+    fun stepsByHour(dateKey: String): IntArray {
+        loadHours()
+        return if (hourDate == dateKey) hourSteps.copyOf() else IntArray(24)
+    }
+
     private fun writeStepState(s: StepState, sync: Boolean) {
         lastStepSaveMs = System.currentTimeMillis()
         stepStateDirty = false
@@ -845,6 +998,7 @@ class SettingsStore(context: Context) {
             .putInt(KEY_STEP_CARRIED, s.carried)
             .putInt(KEY_STEP_LAST_TOTAL, s.lastTotal)
             .putInt(KEY_STEP_BOOT_COUNT, s.bootCount)
+        synchronized(this) { if (hoursLoaded && hourDate.isNotEmpty()) e.putString(KEY_STEP_HOURS, hoursString()) }
         if (sync) e.commit() else e.apply()
     }
 
@@ -1262,6 +1416,16 @@ class SettingsStore(context: Context) {
         private const val KEY_SEED_COLOR = "seed_color"
         private const val KEY_PURE_BLACK = "pure_black"
         private const val KEY_MONO_MENUS = "monochrome_menus"
+        private const val KEY_RAIN_ALERT = "rain_alert"
+        private const val KEY_HOLIDAY_HEADS_UP = "holiday_heads_up"
+        private const val KEY_STEP_GOAL_RING = "step_goal_ring"
+        private const val KEY_LOCK_HIDDEN_APPS = "lock_hidden_apps"
+        private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
+        private const val KEY_CHARGE_LIMIT = "charge_limit"
+        private const val KEY_CHARGE_HEAT_WARNING = "charge_heat_warning"
+        private const val KEY_AUTO_BACKUP_URI = "auto_backup_uri"
+        private const val KEY_LAST_AUTO_BACKUP = "last_auto_backup"
+        private const val KEY_STEP_HOURS = "step_hours"
         private const val KEY_SHOW_WALLPAPER = "show_wallpaper"
         private const val KEY_SCRIM_ALPHA = "scrim_alpha"
         private const val KEY_FONT_FAMILY = "font_family"

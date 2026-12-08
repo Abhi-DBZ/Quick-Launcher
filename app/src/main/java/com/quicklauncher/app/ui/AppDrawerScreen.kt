@@ -102,6 +102,8 @@ import com.quicklauncher.app.core.ContactSearch
 import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.QuickCalculator
 import com.quicklauncher.app.core.SettingsSearch
+import com.quicklauncher.app.core.UnitConverter
+import androidx.compose.material.icons.rounded.Tune
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.HomeButtonStyle
 import com.quicklauncher.app.data.IconShape
@@ -124,6 +126,7 @@ fun AppDrawerScreen(
     onLaunchApp: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry, Float?) -> Unit,
     onWebSearch: (String) -> Unit,
+    onOpenVegaSettings: (SettingsCategory) -> Unit = {},
     onClose: () -> Unit,
     onSwipeBackHome: () -> Unit = onClose
 ) {
@@ -154,6 +157,10 @@ fun AppDrawerScreen(
     val settingsHits = remember(query, searchSettings) {
         if (searchSettings) SettingsSearch.search(query) else emptyList()
     }
+    // Vega's own options ("pure black", "gestures"), opening the right Settings page
+    val vegaHits = remember(query, searchSettings) {
+        if (searchSettings) searchVegaSettings(query) else emptyList()
+    }
     var contactHits by remember { mutableStateOf<List<ContactHit>>(emptyList()) }
     LaunchedEffect(query, searchContacts) {
         if (!searchContacts || query.trim().length < 2) {
@@ -163,9 +170,11 @@ fun AppDrawerScreen(
         delay(120) // let fast typing settle before querying the contacts provider
         contactHits = withContext(Dispatchers.IO) { ContactSearch.search(context, query) }
     }
-    val hasExtraHits = query.isNotBlank() && (settingsHits.isNotEmpty() || contactHits.isNotEmpty())
+    val hasExtraHits = query.isNotBlank() &&
+        (vegaHits.isNotEmpty() || settingsHits.isNotEmpty() || contactHits.isNotEmpty())
+    // Maths ("12*7") or a unit conversion ("5 km in miles")
     val calcResult = remember(query) {
-        QuickCalculator.evaluate(query)
+        QuickCalculator.evaluate(query) ?: UnitConverter.convert(query)
     }
     val sectionIndices = remember(visibleApps) {
         AppFilter.buildSectionIndices(visibleApps)
@@ -215,9 +224,11 @@ fun AppDrawerScreen(
             query = ""
         } else if (filteredApps.isEmpty()) {
             keyboard?.hide()
+            val vega = vegaHits.firstOrNull()
             val page = settingsHits.firstOrNull()
             val contact = contactHits.firstOrNull()
             when {
+                vega != null -> onOpenVegaSettings(vega.category)
                 page != null -> SettingsSearch.open(context, page)
                 contact != null -> ContactSearch.open(context, contact)
                 else -> onWebSearch(q)
@@ -567,8 +578,23 @@ fun AppDrawerScreen(
                         )
                     }
 
+                    if (query.isNotBlank() && vegaHits.isNotEmpty()) {
+                        item(key = "hdr_vega") { SearchSectionHeader("Vega settings") }
+                        items(vegaHits, key = { "vega_${it.title}" }) { hit ->
+                            SearchExtraRow(
+                                icon = Icons.Rounded.Tune,
+                                label = hit.title,
+                                fontSizeSp = 17f * drawerFontScale,
+                                onClick = {
+                                    keyboard?.hide()
+                                    onOpenVegaSettings(hit.category)
+                                    query = ""
+                                }
+                            )
+                        }
+                    }
                     if (query.isNotBlank() && settingsHits.isNotEmpty()) {
-                        item(key = "hdr_settings") { SearchSectionHeader("Settings") }
+                        item(key = "hdr_settings") { SearchSectionHeader("Phone settings") }
                         items(settingsHits, key = { "set_${it.title}" }) { page ->
                             SearchExtraRow(
                                 icon = Icons.Rounded.Settings,
@@ -597,7 +623,8 @@ fun AppDrawerScreen(
                             )
                         }
                     }
-                    if (query.isNotBlank() && filteredApps.isEmpty()) {
+                    // "Search the web" is always the last result
+                    if (query.isNotBlank()) {
                         item(key = "web_search") {
                             SearchExtraRow(
                                 icon = Icons.Rounded.Public,

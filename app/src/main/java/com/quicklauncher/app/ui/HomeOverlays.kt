@@ -94,6 +94,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import com.quicklauncher.app.launcherApp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -275,10 +276,14 @@ fun HomeQuickMenuDialog(
                     subtitle = "Status bar, weather, notifications & widget layout",
                     onClick = { closeThen(onOpenFeatures) }
                 )
+                val updateState by androidx.compose.ui.platform.LocalContext.current.launcherApp.appUpdater.state.collectAsState()
+                val updateReady = updateState is com.quicklauncher.app.core.UpdateState.Available ||
+                    updateState is com.quicklauncher.app.core.UpdateState.Downloaded
                 QuickMenuTile(
                     icon = Icons.Rounded.Settings,
                     title = "All settings",
-                    subtitle = "Search & configure every launcher option",
+                    subtitle = if (updateReady) "A new version of Vega is ready" else "Search & configure every launcher option",
+                    badge = updateReady,
                     onClick = { closeThen(onOpenSettings) }
                 )
                 Spacer(Modifier.height(8.dp))
@@ -292,6 +297,7 @@ private fun QuickMenuTile(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    badge: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -318,11 +324,22 @@ private fun QuickMenuTile(
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (badge) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error)
+                    )
+                }
+            }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

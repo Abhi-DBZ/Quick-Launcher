@@ -46,6 +46,7 @@ class QuickLauncherApp : Application() {
 
         weatherRepository.schedulePeriodicUpdates()
         com.quicklauncher.app.core.BatteryHistory.register(this)
+        com.quicklauncher.app.core.AutoBackup.schedule(this)
 
         // Save the step count before the screen goes off and before a restart / power-off, so
         // no steps are lost when the phone's step counter starts again from 0
