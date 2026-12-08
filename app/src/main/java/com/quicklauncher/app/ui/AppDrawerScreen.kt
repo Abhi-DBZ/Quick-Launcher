@@ -524,14 +524,13 @@ fun AppDrawerScreen(
                             )
                             Text(
                                 text = bucket.toString(),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isActiveHeader) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontSize = 15.sp
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = if (isActiveHeader) FontWeight.Bold else FontWeight.SemiBold
                                 ),
                                 color = if (isActiveHeader) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
                                 },
                                 modifier = Modifier
                                     .padding(

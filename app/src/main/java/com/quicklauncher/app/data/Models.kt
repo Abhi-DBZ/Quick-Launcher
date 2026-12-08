@@ -195,6 +195,8 @@ enum class GestureTrigger(
     SWIPE_RIGHT("swipe_right", "Swipe right"),
     DOUBLE_TAP("double_tap", "Double tap"),
     LONG_PRESS("long_press", "Long press empty space"),
+    PINCH_IN("pinch_in", "Pinch in"),
+    PINCH_OUT("pinch_out", "Pinch out"),
     BUTTON_TAP("button_tap", "Button single tap", isHomeButton = true),
     BUTTON_DOUBLE_TAP("button_double_tap", "Button double tap", isHomeButton = true),
     BUTTON_SWIPE_UP("button_swipe_up", "Button swipe up", isHomeButton = true),

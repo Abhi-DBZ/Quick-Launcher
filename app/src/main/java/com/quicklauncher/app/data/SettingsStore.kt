@@ -714,17 +714,35 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt(KEY_STEPS_ICON_PRESET, preset.code).apply()
     }
 
-    fun getOrUpdateStepBaseline(dateKey: String, sensorTotal: Int): Int {
+    /**
+     * Today's steps from the hardware counter, which counts from 0 at every boot. Steps
+     * counted before a reboot are carried, so a restart no longer wipes the day's total.
+     * A reboot shows as a new boot count, or as a counter lower than the last reading.
+     */
+    fun stepsToday(dateKey: String, sensorTotal: Int, bootCount: Int): Int {
         val savedDate = prefs.getString(KEY_STEP_DATE, "") ?: ""
-        val savedBaseline = prefs.getInt(KEY_STEP_BASELINE, -1)
-        if (savedDate == dateKey && savedBaseline in 0..sensorTotal) {
-            return savedBaseline
+        var baseline = prefs.getInt(KEY_STEP_BASELINE, -1)
+        var carried = prefs.getInt(KEY_STEP_CARRIED, 0)
+        val lastTotal = prefs.getInt(KEY_STEP_LAST_TOTAL, -1)
+        val savedBoot = prefs.getInt(KEY_STEP_BOOT_COUNT, -1)
+        val rebooted = (bootCount >= 0 && savedBoot >= 0 && bootCount != savedBoot) ||
+            (lastTotal >= 0 && sensorTotal < lastTotal)
+        if (savedDate != dateKey || baseline < 0) {
+            baseline = sensorTotal
+            carried = 0
+        } else if (rebooted) {
+            if (lastTotal >= baseline) carried += lastTotal - baseline
+            baseline = 0
         }
+        if (baseline > sensorTotal) baseline = sensorTotal
         prefs.edit()
             .putString(KEY_STEP_DATE, dateKey)
-            .putInt(KEY_STEP_BASELINE, sensorTotal)
+            .putInt(KEY_STEP_BASELINE, baseline)
+            .putInt(KEY_STEP_CARRIED, carried)
+            .putInt(KEY_STEP_LAST_TOTAL, sensorTotal)
+            .putInt(KEY_STEP_BOOT_COUNT, bootCount)
             .apply()
-        return sensorTotal
+        return carried + (sensorTotal - baseline)
     }
 
     fun createFolder(
@@ -1146,6 +1164,9 @@ class SettingsStore(context: Context) {
         private const val KEY_SHOW_STEPS = "show_steps_info"
         private const val KEY_STEP_DATE = "step_date"
         private const val KEY_STEP_BASELINE = "step_baseline"
+        private const val KEY_STEP_CARRIED = "step_carried"
+        private const val KEY_STEP_LAST_TOTAL = "step_last_total"
+        private const val KEY_STEP_BOOT_COUNT = "step_boot_count"
         private const val KEY_SHOW_CALENDAR = "show_calendar"
         private const val KEY_SHOW_MUSIC = "show_music"
         private const val KEY_NOTIF_BADGES = "notif_badges"
@@ -1201,6 +1222,8 @@ class SettingsStore(context: Context) {
             GestureTrigger.SWIPE_RIGHT to GestureBinding(GestureActionType.NONE),
             GestureTrigger.DOUBLE_TAP to GestureBinding(GestureActionType.LOCK_SCREEN),
             GestureTrigger.LONG_PRESS to GestureBinding(GestureActionType.HOME_MENU),
+            GestureTrigger.PINCH_IN to GestureBinding(GestureActionType.HOME_MENU),
+            GestureTrigger.PINCH_OUT to GestureBinding(GestureActionType.NONE),
             GestureTrigger.BUTTON_TAP to GestureBinding(GestureActionType.SEARCH),
             GestureTrigger.BUTTON_DOUBLE_TAP to GestureBinding(GestureActionType.SETTINGS),
             GestureTrigger.BUTTON_SWIPE_UP to GestureBinding(GestureActionType.APP_DRAWER),

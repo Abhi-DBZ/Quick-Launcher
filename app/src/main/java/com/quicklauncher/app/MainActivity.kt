@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestHighestRefreshRate()
         isDefaultHome = SystemActions.isDefaultHome(this)
         launcherApp.appRepository.launchOptionsProvider = ::buildLaunchOptions
 
@@ -294,6 +295,28 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         launcherApp.appRepository.launchOptionsProvider = null
         super.onDestroy()
+    }
+
+    /**
+     * Ask for the display's fastest refresh rate (120 Hz on most flagships) at the current
+     * resolution, so scrolling and animations in Vega run as smoothly as the screen allows.
+     * The system can still lower it, for example in battery saver.
+     */
+    @Suppress("DEPRECATION")
+    private fun currentDisplay(): android.view.Display? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+
+    private fun requestHighestRefreshRate() {
+        runCatching {
+            val disp = currentDisplay() ?: return
+            val current = disp.mode
+            val best = disp.supportedModes
+                .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            if (best.modeId != window.attributes.preferredDisplayModeId) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+            }
+        }
     }
 
     /** Opening animation for an app Vega starts: where it opens from and the ActivityOptions. */
@@ -641,10 +664,7 @@ private fun VegaLauncherRoot(
     val backdropColor = when {
         screen == LauncherScreen.SETTINGS -> MaterialTheme.colorScheme.background
         !showWallpaper -> MaterialTheme.colorScheme.background
-        screen == LauncherScreen.DRAWER -> {
-            val base = if (isDark) Color.Black else Color.White
-            base.copy(alpha = (scrimAlpha + 0.34f).coerceIn(0.65f, 0.94f))
-        }
+        // The drawer keeps the same wallpaper tint as Home and its A-Z list.
         else -> {
             val base = if (isDark) Color.Black else Color.White
             base.copy(alpha = scrimAlpha)

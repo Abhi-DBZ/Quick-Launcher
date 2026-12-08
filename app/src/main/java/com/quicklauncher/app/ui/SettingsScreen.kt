@@ -314,7 +314,6 @@ fun SettingsScreen(
 
     var settingsSearchQuery by remember { mutableStateOf("") }
     var lookSubSection by remember { mutableStateOf(LookSubSection.ALL) }
-    var lookPreviewPage by remember { mutableIntStateOf(0) }
     var showClockStylePicker by remember { mutableStateOf(false) }
     var showStatusThemePicker by remember { mutableStateOf(false) }
     var showReorderFavorites by remember { mutableStateOf(false) }
@@ -391,57 +390,13 @@ fun SettingsScreen(
                     )
                 }
                 if (activeCat == SettingsCategory.LOOK) {
-                    // Live preview + section chips stay pinned while the settings below scroll
+                    // Section chips stay pinned while the settings below scroll
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                    // Changing a setting shows the preview page it affects
-                    val previewClockKey = listOf<Any?>(clockStyle, clockFormatMode, clockScale, weatherScale, statusIconTheme, statusOrder, batteryDisplayMode, weatherColorIcon)
-                    val previewAppsKey = listOf<Any?>(iconSizeDp, iconShape, iconThemeStyle, monochromeAppIcons, showHomeIcons, homeButtonStyle, homeButtonIcon, iconPackPackage)
-                    val seenPreviewKeys = remember { arrayOfNulls<List<Any?>>(2) }
-                    LaunchedEffect(previewClockKey) {
-                        if (seenPreviewKeys[0] != null && seenPreviewKeys[0] != previewClockKey) lookPreviewPage = 0
-                        seenPreviewKeys[0] = previewClockKey
-                    }
-                    LaunchedEffect(previewAppsKey) {
-                        if (seenPreviewKeys[1] != null && seenPreviewKeys[1] != previewAppsKey) lookPreviewPage = 1
-                        seenPreviewKeys[1] = previewAppsKey
-                    }
-                    LiveThemePreviewCard(
-                        clockStyle = clockStyle,
-                        clockFormatMode = clockFormatMode,
-                        clockScale = clockScale,
-                        statusScale = weatherScale,
-                        statusIconTheme = statusIconTheme,
-                        statusOrder = statusOrder,
-                        batteryDisplayMode = batteryDisplayMode,
-                        weatherColorIcon = weatherColorIcon,
-                        fontFamily = fontFamily,
-                        fontScale = fontScale,
-                        textAlign = textAlign,
-                        showHomeIcons = showHomeIcons,
-                        iconLoader = iconLoader,
-                        iconPackPackage = iconPackPackage,
-                        iconSizeDp = iconSizeDp,
-                        monochromeAppIcons = monochromeAppIcons,
-                        iconThemeStyle = iconThemeStyle,
-                        iconShape = iconShape,
-                        sampleApp = remember(favoriteApps, allApps) {
-                            favoriteApps.firstOrNull() ?: allApps.firstOrNull()
-                        },
-                        sampleFolder = samplePreviewFolder,
-                        homeButtonStyle = homeButtonStyle,
-                        homeButtonIcon = homeButtonIcon,
-                        pureBlack = pureBlack,
-                        showWallpaper = showWallpaper,
-                        scrimAlpha = scrimAlpha,
-                        page = lookPreviewPage,
-                        onPageChange = { lookPreviewPage = it }
-                    )
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -453,11 +408,6 @@ fun SettingsScreen(
                                 selected = lookSubSection == tab,
                                 onClick = {
                                     lookSubSection = tab
-                                    when (tab) {
-                                        LookSubSection.COLORS, LookSubSection.TEXT_CLOCK -> lookPreviewPage = 0
-                                        LookSubSection.ICONS, LookSubSection.BUTTON -> lookPreviewPage = 1
-                                        LookSubSection.ALL -> Unit
-                                    }
                                 },
                                 label = { Text(tab.label, maxLines = 1) },
                                 shape = CircleShape
@@ -466,11 +416,13 @@ fun SettingsScreen(
                     }
                     }
                 }
+                val settingsBounce = rememberBounceOverscroll()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .bounceOffset(settingsBounce)
+                        .verticalScroll(rememberScrollState(), overscrollEffect = settingsBounce)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -2740,346 +2692,6 @@ private fun <T> StatusIconPresetPickerDialog(
     )
 }
 
-@Composable
-private fun LiveThemePreviewCard(
-    clockStyle: ClockStyle,
-    clockFormatMode: Int,
-    clockScale: Float,
-    statusScale: Float,
-    statusIconTheme: StatusIconTheme,
-    statusOrder: List<StatusItemType>,
-    batteryDisplayMode: BatteryDisplayMode,
-    weatherColorIcon: Boolean,
-    fontFamily: AppFontFamily,
-    fontScale: Float,
-    textAlign: HomeTextAlign,
-    showHomeIcons: Boolean,
-    iconLoader: IconLoader,
-    iconPackPackage: String,
-    iconSizeDp: Int,
-    monochromeAppIcons: Boolean,
-    iconThemeStyle: IconThemeStyle,
-    iconShape: IconShape,
-    sampleApp: AppEntry?,
-    sampleFolder: HomeFolder,
-    homeButtonStyle: HomeButtonStyle,
-    homeButtonIcon: HomeButtonIcon,
-    pureBlack: Boolean,
-    showWallpaper: Boolean,
-    scrimAlpha: Float,
-    page: Int,
-    onPageChange: (Int) -> Unit
-) {
-    val sampleNow = remember { System.currentTimeMillis() }
-    val composeFont = remember(fontFamily) { fontFamily.toComposeFontFamily() }
-    val darkPreview = isSystemInDarkTheme() || showWallpaper
-    val cardBg = when {
-        showWallpaper -> Color(0xFF141824)
-        pureBlack && isSystemInDarkTheme() -> Color.Black
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val previewInk = if (showWallpaper) Color.White else MaterialTheme.colorScheme.onSurface
-    val previewMutedInk = if (showWallpaper) {
-        Color.White.copy(alpha = 0.72f)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val align = when (textAlign) {
-        HomeTextAlign.LEFT -> Alignment.Start
-        HomeTextAlign.CENTER -> Alignment.CenterHorizontally
-        HomeTextAlign.RIGHT -> Alignment.End
-    }
-    val composeTextAlign = when (textAlign) {
-        HomeTextAlign.LEFT -> TextAlign.Start
-        HomeTextAlign.CENTER -> TextAlign.Center
-        HomeTextAlign.RIGHT -> TextAlign.End
-    }
-    val previewClockScale = (clockScale * 0.56f).coerceIn(0.45f, 0.85f)
-    val previewStatScale = statusScale.coerceIn(0.75f, 1.45f)
-    val previewIconSize = (iconSizeDp * 0.88f).coerceIn(18f, 38f).dp
-    val previewLabelSp = (14.5f * fontScale).coerceIn(11f, 21f).sp
-
-    val fabBg = when (homeButtonStyle) {
-        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
-        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
-        HomeButtonStyle.OUTLINED -> Color.Transparent
-        HomeButtonStyle.ICON_ONLY -> Color.Transparent
-    }
-    val fabFg = when (homeButtonStyle) {
-        HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
-        HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val fabBorder = when (homeButtonStyle) {
-        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
-        else -> null
-    }
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = cardBg,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            if (showWallpaper) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (darkPreview) 0.16f else 0.10f))
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(Color.Black.copy(alpha = scrimAlpha.coerceIn(0f, 0.85f)))
-                )
-            }
-            // Two short pages instead of one tall card: Clock (clock, date, status) and Apps
-            // (app + folder rows with the floating button). Swipe or tap the dots to switch.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(LOOK_PREVIEW_HEIGHT)
-                    .pointerInput(page) {
-                        var dragX = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { dragX = 0f },
-                            onDragEnd = {
-                                if (dragX < -40f) onPageChange(1) else if (dragX > 40f) onPageChange(0)
-                            },
-                            onHorizontalDrag = { change, amount ->
-                                change.consume()
-                                dragX += amount
-                            }
-                        )
-                    }
-            ) {
-                AnimatedContent(
-                    targetState = page,
-                    transitionSpec = {
-                        val dir = if (targetState > initialState) 1 else -1
-                        (slideInHorizontally(tween(260)) { it * dir } + fadeIn(tween(200))) togetherWith
-                            (slideOutHorizontally(tween(260)) { -it * dir } + fadeOut(tween(160)))
-                    },
-                    label = "look_preview_page",
-                    modifier = Modifier.fillMaxSize()
-                ) { shownPage ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 20.dp),
-                        horizontalAlignment = align,
-                        verticalArrangement = if (shownPage == 0) Arrangement.Top else Arrangement.Center
-                    ) {
-                        if (shownPage == 0) {
-                            ClockHeader(
-                                nowMs = sampleNow,
-                                style = clockStyle,
-                                clockFormatMode = clockFormatMode,
-                                scale = previewClockScale,
-                                textAlign = composeTextAlign,
-                                onClockClick = {},
-                                onDateClick = {},
-                                compactPreview = true
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy((8f * previewStatScale).coerceIn(6f, 12f).dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                statusOrder.forEach { item ->
-                                    when (item) {
-                                        StatusItemType.WEATHER -> {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                WeatherPresetIcon(
-                                                    code = 2,
-                                                    preset = statusIconTheme.weather,
-                                                    colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
-                                                    tint = previewInk,
-                                                    modifier = Modifier.size((15f * previewStatScale).coerceIn(13f, 22f).dp)
-                                                )
-                                                Text(
-                                                    text = "24°",
-                                                    style = MaterialTheme.typography.bodySmall.copy(
-                                                        fontFamily = composeFont,
-                                                        fontSize = (12.5f * previewStatScale).coerceIn(11f, 18f).sp,
-                                                        fontWeight = FontWeight.Medium
-                                                    ),
-                                                    color = previewInk
-                                                )
-                                            }
-                                        }
-                                        StatusItemType.BATTERY -> {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                val isMono = statusIconTheme.isMonochrome || !weatherColorIcon
-                                                if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
-                                                    BatteryPresetIcon(
-                                                        percent = 84,
-                                                        isCharging = false,
-                                                        preset = statusIconTheme.battery,
-                                                        tint = previewInk,
-                                                        monochrome = isMono,
-                                                        modifier = Modifier.size(
-                                                            width = (18f * previewStatScale).coerceIn(15f, 26f).dp,
-                                                            height = (11f * previewStatScale).coerceIn(9f, 16f).dp
-                                                        )
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "84%",
-                                                    style = MaterialTheme.typography.bodySmall.copy(
-                                                        fontFamily = composeFont,
-                                                        fontSize = (12.5f * previewStatScale).coerceIn(11f, 18f).sp,
-                                                        fontWeight = FontWeight.Medium
-                                                    ),
-                                                    color = previewInk
-                                                )
-                                            }
-                                        }
-                                        StatusItemType.STEPS -> {
-                                            val isMono = statusIconTheme.isMonochrome || !weatherColorIcon
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                StepsPresetIcon(
-                                                    preset = statusIconTheme.steps,
-                                                    tint = if (isMono) previewInk else MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size((14f * previewStatScale).coerceIn(12f, 21f).dp)
-                                                )
-                                                Text(
-                                                    text = "4.2k",
-                                                    style = MaterialTheme.typography.bodySmall.copy(
-                                                        fontFamily = composeFont,
-                                                        fontSize = (12.5f * previewStatScale).coerceIn(11f, 18f).sp,
-                                                        fontWeight = FontWeight.Medium
-                                                    ),
-                                                    color = previewInk
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = align,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (sampleApp != null) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            if (showHomeIcons) {
-                                                LazyAppIcon(
-                                                    app = sampleApp,
-                                                    iconLoader = iconLoader,
-                                                    packPackage = iconPackPackage,
-                                                    size = previewIconSize,
-                                                    monochromeTint = monochromeAppIcons,
-                                                    iconThemeStyle = iconThemeStyle,
-                                                    iconShape = iconShape
-                                                )
-                                            }
-                                            Text(
-                                                text = sampleApp.displayLabel,
-                                                style = MaterialTheme.typography.bodyLarge.copy(
-                                                    fontFamily = composeFont,
-                                                    fontSize = previewLabelSp,
-                                                    fontWeight = FontWeight.Medium
-                                                ),
-                                                color = previewInk,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        if (showHomeIcons) {
-                                            LazyFolderIcon(
-                                                folder = sampleFolder,
-                                                iconLoader = iconLoader,
-                                                packPackage = iconPackPackage,
-                                                size = previewIconSize,
-                                                monochromeTint = monochromeAppIcons,
-                                                iconThemeStyle = iconThemeStyle,
-                                                iconShape = iconShape
-                                            )
-                                        }
-                                        Text(
-                                            text = sampleFolder.name,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontFamily = composeFont,
-                                                fontSize = previewLabelSp,
-                                                fontWeight = FontWeight.Medium
-                                            ),
-                                            color = previewInk,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = fabBg,
-                                    border = fabBorder,
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        when (homeButtonIcon) {
-                                            HomeButtonIcon.VEGA_STAR -> VegaStarGlyph(tint = fabFg, modifier = Modifier.size(20.dp))
-                                            HomeButtonIcon.SEARCH -> Icon(Icons.Rounded.Search, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
-                                            HomeButtonIcon.APPS -> Icon(Icons.Rounded.Apps, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
-                                            HomeButtonIcon.SPARKLE -> Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
-                                            HomeButtonIcon.BOLT -> Icon(Icons.Rounded.Bolt, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
-                                            HomeButtonIcon.COMPASS -> Icon(Icons.Rounded.Explore, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
-                                            HomeButtonIcon.ADD -> Icon(Icons.Rounded.Add, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
-                                            HomeButtonIcon.MATCH_ACTION -> Icon(Icons.Rounded.Search, contentDescription = null, tint = fabFg, modifier = Modifier.size(19.dp))
-                                            HomeButtonIcon.ARROW -> ArrowGlyph(tint = fabFg, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    repeat(2) { i ->
-                        Box(
-                            modifier = Modifier
-                                .size(width = if (i == page) 14.dp else 6.dp, height = 6.dp)
-                                .clip(CircleShape)
-                                .background(if (i == page) previewInk else previewMutedInk.copy(alpha = 0.5f))
-                                .clickable { onPageChange(i) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 
 
@@ -3125,5 +2737,3 @@ private fun AboutFooter() {
 
 private const val VEGA_GITHUB_URL = "https://github.com/Abhi-DBZ/Vega-Launcher"
 
-/** Height of the two-page Look preview (Clock page / Apps page). */
-private val LOOK_PREVIEW_HEIGHT = 124.dp

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.23.0
+### ✨ New Features
+- **Pinch Gestures**: **Pinch in** and **Pinch out** on empty Home space are new gestures in Gestures & animations. Pinch in opens the quick customize menu by default; pick any action for either
+- **Your Phone's Own Scanner**: The Scan barcode / QR action now opens the phone's built-in scanner (the one behind the Quick Settings Scan tile on OnePlus, OPPO, realme, Xiaomi, Huawei and others) instead of asking for a Google download. Phones without one still use Google's scanner, then Google Lens or the camera
+
+### 🎨 UI & UX Improvements
+- **Smoother at 120 Hz**: Vega asks the screen for its fastest refresh rate, so scrolling and animations are as smooth as your phone allows
+- **Bouncy Settings**: Settings bounces softly when you scroll past the top or bottom, instead of stretching
+- **One App Drawer Look**: The app drawer (swipe left) now has the same wallpaper tint and red letter headers as the A–Z list on Home, instead of a near-black background
+- **More Room in Look**: The preview card at the top of Look is gone, so the settings get the whole screen
+
+### 🐛 Bug Fixes
+- **Steps Survive a Restart**: Restarting the phone no longer resets today's step count to zero; steps from before the restart are kept
+
 ## v0.22.2
 ### 🐛 Bug Fixes
 - **Faster, Clearer Updates**: The updater now connects to GitHub's download server over IPv4 first, so it no longer sits on "Connecting…" for minutes on some mobile networks. While it works it shows the seconds spent connecting, then the percentage and megabytes downloaded

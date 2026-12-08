@@ -36,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -416,9 +417,29 @@ fun HomeScreen(
                     var totalDy = 0f
                     var lastPos = down.position
                     var triggered = false
+                    var pinching = false
+                    var pinchZoom = 1f
 
                     while (true) {
                         val event = awaitPointerEvent()
+                        // Two fingers: pinch in / pinch out instead of a swipe.
+                        if (event.changes.count { it.pressed } >= 2) {
+                            pinching = true
+                            rawDragX = 0f
+                            rawDragY = 0f
+                            pinchZoom *= event.calculateZoom()
+                            if (!triggered && (pinchZoom < 0.72f || pinchZoom > 1.38f)) {
+                                triggered = true
+                                event.changes.forEach { it.consume() }
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onGesture(if (pinchZoom < 1f) GestureTrigger.PINCH_IN else GestureTrigger.PINCH_OUT)
+                            }
+                            continue
+                        }
+                        if (pinching) {
+                            if (event.changes.none { it.pressed }) break
+                            continue
+                        }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             rawDragX = 0f
@@ -3340,8 +3361,10 @@ private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): Int? 
             override fun onSensorChanged(event: SensorEvent?) {
                 val total = event?.values?.firstOrNull()?.toInt() ?: return
                 val today = dateFormat.format(Date())
-                val baseline = settings.getOrUpdateStepBaseline(today, total)
-                steps = (total - baseline).coerceAtLeast(0)
+                val bootCount = runCatching {
+                    android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+                }.getOrDefault(-1)
+                steps = settings.stepsToday(today, total, bootCount).coerceAtLeast(0)
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }

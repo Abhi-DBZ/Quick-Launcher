@@ -36,6 +36,18 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="com.anddoes.launcher.THEME" />
         </intent>
+        <!-- The phone's own QR scanner (Scan gesture action) -->
+        <intent><action android:name="android.service.quicksettings.action.QS_TILE" /></intent>
+        <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA" /></intent>
+        <package android:name="com.coloros.ocrscanner" />
+        <package android:name="com.oplus.ocrscanner" />
+        <package android:name="com.heytap.scanner" />
+        <package android:name="com.xiaomi.scanner" />
+        <package android:name="com.huawei.scanner" />
+        <package android:name="com.hihonor.scanner" />
+        <package android:name="com.vivo.scanner" />
+        <package android:name="com.transsion.scanner" />
+        <package android:name="com.google.ar.lens" />
     </queries>
 
     <application
