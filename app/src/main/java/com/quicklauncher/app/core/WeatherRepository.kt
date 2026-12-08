@@ -61,6 +61,20 @@ class WeatherRepository(
         true
     }
 
+    /** True when the saved hourly forecast is old (2.5 h+) or shows a chance of rain in the next 6 hours. */
+    private fun needsFullForecast(): Boolean {
+        val f = _forecast.value ?: return true
+        val now = System.currentTimeMillis()
+        if (now - f.updatedAtMs > 150L * 60 * 1000) return true
+        val parse = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US)
+        return f.hourly.any { h ->
+            val start = runCatching { parse.parse(h.time)?.time }.getOrNull() ?: return@any false
+            val code = h.weatherCode
+            start + 3_600_000L > now && start < now + 6 * 3_600_000L &&
+                (h.rainChance >= 30 || code in 51..67 || code in 71..77 || code in 80..86 || code in 95..99)
+        }
+    }
+
     private fun loadCachedForecast(): WeatherForecast? {
         val body = prefs.getString("forecast_json", null) ?: return null
         return WeatherParser.parseFullForecast(
@@ -95,8 +109,12 @@ class WeatherRepository(
 
     suspend fun refreshNow(): Boolean = withContext(Dispatchers.IO) {
         if (!settings.showWeather.value) return@withContext false
-        // The rain alert needs the hourly forecast, so fetch the full one (it updates the status line too)
-        if (settings.rainAlert.value && refreshForecast(maxAgeMs = 5L * 60 * 1000)) return@withContext true
+        // The rain alert needs the hourly forecast. In the background, fetch the full one (it updates
+        // the status line too) only when rain may be near or the saved one is getting old; otherwise
+        // the small current-weather request is enough. Opening Home refreshes it anyway.
+        if (settings.rainAlert.value && needsFullForecast() && refreshForecast(maxAgeMs = 5L * 60 * 1000)) {
+            return@withContext true
+        }
 
         val coords = resolveCoordinates() ?: return@withContext false
         val (lat, lon, cityLabel) = coords

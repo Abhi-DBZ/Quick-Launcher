@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.27.2
+### ⚡ Performance
+- **Lighter Home Screen**: The minute tick, step count, battery level and next alarm now only redraw the clock and status line, not the whole Home screen with its app list and widgets. Less work every minute and on every step update, for smoother swipes and a little less battery
+- **Icons Appear at Once**: Icons from an icon pack or a custom icon are kept as small files, so after Android closes Vega in the background Home and the drawer show them straight away instead of drawing them all again. Changing the icon pack clears them
+- **Fewer Big Weather Downloads**: With the rain alert on, the background refresh downloads the full hourly forecast only when rain may be near or the saved forecast is getting old; otherwise the small current-weather request is enough. Opening Home still refreshes it
+
+### ✨ New Features
+- **Performance Check**: Settings › About › Performance check counts slow (stuttering) frames on each screen while you use Vega, with the worst frame time. Off by default; tap the result to reset it
+
 ## v0.27.1
 ### 🐛 Bug Fixes
 - **Step Count Still Too High After a Restart**: v0.26.1's repair missed one case: when a new day's first step reading came after a phone restart, Vega could still count the phone's whole running total (tens of thousands) as today's steps. That case is now repaired automatically when you open Home

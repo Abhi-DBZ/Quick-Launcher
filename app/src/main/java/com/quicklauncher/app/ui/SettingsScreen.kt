@@ -1553,6 +1553,36 @@ fun SettingsScreen(
                                     checked = autoUpdateCheck,
                                     onCheckedChange = settings::setAutoUpdateCheck
                                 )
+                                var frameWatchOn by remember { mutableStateOf(com.quicklauncher.app.core.FrameWatch.isOn(context)) }
+                                val frameStats by com.quicklauncher.app.core.FrameWatch.stats.collectAsState()
+                                SwitchSetting(
+                                    title = "Performance check",
+                                    subtitle = if (frameWatchOn) "Counting slow frames on each screen while you use Vega"
+                                    else "Logs slow (stuttering) frames per screen, to find where Vega is not smooth",
+                                    checked = frameWatchOn,
+                                    onCheckedChange = { on ->
+                                        frameWatchOn = on
+                                        val w = with(com.quicklauncher.app.core.DeviceAuth) { context.findActivity() }?.window
+                                        com.quicklauncher.app.core.FrameWatch.setOn(context, on, w)
+                                    }
+                                )
+                                if (frameWatchOn) {
+                                    SettingRow(
+                                        title = "Slow frames · tap to reset",
+                                        subtitle = if (frameStats.isEmpty()) {
+                                            "Nothing counted yet. Use Vega as usual and come back later"
+                                        } else {
+                                            frameStats.entries.sortedByDescending { it.value.frames }.joinToString("
+") { (name, s) ->
+                                                val pct = if (s.frames > 0) s.slow * 100.0 / s.frames else 0.0
+                                                "$name: ${s.slow} slow of ${s.frames} (" +
+                                                    String.format(java.util.Locale.getDefault(), "%.1f", pct) +
+                                                    "%) · worst ${s.worstMs} ms"
+                                            }
+                                        },
+                                        onClick = { com.quicklauncher.app.core.FrameWatch.reset() }
+                                    )
+                                }
                                 SettingRow(
                                     title = "What's new",
                                     subtitle = "Changes in v${BuildConfig.VERSION_NAME}",

@@ -181,6 +181,8 @@ class MainActivity : ComponentActivity() {
         isDefaultHome = SystemActions.isDefaultHome(this)
         launcherApp.appRepository.launchOptionsProvider = ::buildLaunchOptions
 
+        // Optional slow-frame log (Settings > About > Performance check); idle unless switched on
+        com.quicklauncher.app.core.FrameWatch.attachIfOn(this, window)
         setContent {
             val app = launcherApp
             val settings = app.settings
@@ -296,6 +298,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        com.quicklauncher.app.core.FrameWatch.detach()
         launcherApp.appRepository.launchOptionsProvider = null
         super.onDestroy()
     }
@@ -456,6 +459,13 @@ private fun VegaLauncherRoot(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val closeAnimation by settings.closeAnimation.collectAsState()
+    LaunchedEffect(screen) {
+        com.quicklauncher.app.core.FrameWatch.screen = when (screen) {
+            LauncherScreen.HOME -> "Home"
+            LauncherScreen.DRAWER -> "App drawer"
+            LauncherScreen.SETTINGS -> "Settings"
+        }
+    }
 
     val onboardingDone by settings.onboardingDone.collectAsState()
     val allApps by app.appRepository.allApps.collectAsState()

@@ -130,6 +130,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -331,11 +333,14 @@ fun HomeScreen(
     val unreadCounts by NotificationStore.unreadPackages.collectAsState()
     val notifPreviews by NotificationStore.previews.collectAsState()
 
-    val nowMs = rememberMinuteTicker()
+    // Performance: these change often (every minute / step / battery level). They are read where
+    // they are shown (clock, status line, sheets) so only those parts redraw, not all of Home.
+    val nowMsState = rememberMinuteTicker()
+    val nowMs by nowMsState
     val showNextAlarm by settings.showNextAlarm.collectAsState()
-    val nextAlarmMs = rememberNextAlarmMs(enabled = showNextAlarm, nowMs = nowMs)
-    val batteryStatus = rememberBatteryStatus(enabled = showBatteryInfo)
-    val todaySteps = rememberTodaySteps(settings = settings, enabled = showStepsInfo)
+    val nextAlarmMs by rememberNextAlarmMs(enabled = showNextAlarm, nowMs = nowMsState)
+    val batteryStatus by rememberBatteryStatus(enabled = showBatteryInfo)
+    val todaySteps by rememberTodaySteps(settings = settings, enabled = showStepsInfo)
     val stepGoalRing by settings.stepGoalRing.collectAsState()
     val stepGoal by settings.stepGoal.collectAsState()
 
@@ -349,11 +354,13 @@ fun HomeScreen(
         SettingsStore.CLOCK_FORMAT_24H -> true
         else -> DateFormat.is24HourFormat(LocalContext.current)
     }
-    val rainText = remember(forecast, nowMs, homeUse24h, showWeather, rainAlert) {
-        if (showWeather && rainAlert) HeadsUp.rainText(forecast, nowMs, homeUse24h) else null
+    val rainText by remember(forecast, homeUse24h, showWeather, rainAlert) {
+        derivedStateOf {
+            if (showWeather && rainAlert) HeadsUp.rainText(forecast, nowMsState.value, homeUse24h) else null
+        }
     }
-    val holidayText = remember(holidays, nowMs, holidayHeadsUp) {
-        if (holidayHeadsUp) HeadsUp.holidayText(holidays, nowMs) else null
+    val holidayText by remember(holidays, holidayHeadsUp) {
+        derivedStateOf { if (holidayHeadsUp) HeadsUp.holidayText(holidays, nowMsState.value) else null }
     }
 
     // Tapping a status item (weather, battery, steps, calendar, alarm) opens its detail sheet
@@ -1146,7 +1153,7 @@ fun HomeScreen(
                                                 app = app,
                                                 unreadCount = unreadCount,
                                                 inlinePreview = inlinePreview,
-                                                nowMs = nowMs,
+                                                nowMs = if (inlinePreview != null) nowMs else 0L,
                                                 showIcon = showIcons,
                                                 iconLoader = iconLoader,
                                                 iconPackPackage = iconPackPackage,
@@ -3838,9 +3845,10 @@ internal fun WeatherPresetIcon(
 }
 
 @Composable
-private fun rememberBatteryStatus(enabled: Boolean): BatteryStatus? {
+private fun rememberBatteryStatus(enabled: Boolean): State<BatteryStatus?> {
     val context = LocalContext.current
-    var status by remember(enabled) { mutableStateOf<BatteryStatus?>(null) }
+    val statusState = remember(enabled) { mutableStateOf<BatteryStatus?>(null) }
+    var status by statusState
 
     DisposableEffect(context, enabled) {
         if (!enabled) {
@@ -3868,16 +3876,17 @@ private fun rememberBatteryStatus(enabled: Boolean): BatteryStatus? {
             runCatching { context.unregisterReceiver(receiver) }
         }
     }
-    return status
+    return statusState
 }
 
 private const val STEPS_REFRESH_MS = 30_000L
 private const val STEPS_BATCH_US = 60_000_000
 
 @Composable
-private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): Int? {
+private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): State<Int?> {
     val context = LocalContext.current
-    var steps by remember(enabled) { mutableStateOf<Int?>(null) }
+    val stepsState = remember(enabled) { mutableStateOf<Int?>(null) }
+    var steps by stepsState
 
     DisposableEffect(context, enabled) {
         if (!enabled) {
@@ -3922,13 +3931,14 @@ private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): Int? 
             runCatching { sm.unregisterListener(listener) }
         }
     }
-    return steps
+    return stepsState
 }
 
 @Composable
-private fun rememberMinuteTicker(): Long {
+private fun rememberMinuteTicker(): State<Long> {
     val context = LocalContext.current
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val nowState = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var nowMs by nowState
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -3946,7 +3956,7 @@ private fun rememberMinuteTicker(): Long {
             runCatching { context.unregisterReceiver(receiver) }
         }
     }
-    return nowMs
+    return nowState
 }
 
 @Composable
@@ -4283,7 +4293,7 @@ internal fun VegaStarGlyph(
 
 /** Trigger time of the next system alarm (epoch ms), or null; follows alarm changes live. */
 @Composable
-private fun rememberNextAlarmMs(enabled: Boolean, nowMs: Long): Long? {
+private fun rememberNextAlarmMs(enabled: Boolean, nowMs: State<Long>): State<Long?> {
     val context = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
 
@@ -4298,12 +4308,16 @@ private fun rememberNextAlarmMs(enabled: Boolean, nowMs: Long): Long? {
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
 
-    return remember(enabled, version, nowMs) {
-        if (!enabled) return@remember null
-        val am = context.getSystemService(android.app.AlarmManager::class.java)
-        val trigger = runCatching { am?.nextAlarmClock?.triggerTime }.getOrNull() ?: return@remember null
-        // Only alarms in the coming week; past ones vanish on the next minute tick
-        trigger.takeIf { it > nowMs - 60_000L && it - nowMs < 7L * 24L * 60L * 60L * 1000L }
+    // Re-checked every minute, but Home only redraws when the answer changes
+    return remember(enabled, version) {
+        derivedStateOf {
+            val now = nowMs.value
+            if (!enabled) return@derivedStateOf null
+            val am = context.getSystemService(android.app.AlarmManager::class.java)
+            val trigger = runCatching { am?.nextAlarmClock?.triggerTime }.getOrNull() ?: return@derivedStateOf null
+            // Only alarms in the coming week; past ones vanish on the next minute tick
+            trigger.takeIf { it > now - 60_000L && it - now < 7L * 24L * 60L * 60L * 1000L }
+        }
     }
 }
 

@@ -62,6 +62,54 @@ class IconLoader(private val context: Context) {
     private val bitmapCache = LruCache<String, ImageBitmap>(220)
     private val packCache = ConcurrentHashMap<String, ParsedIconPack>()
 
+    // ---- Disk copy of icons drawn from an icon pack or a custom icon ----
+    // After Android closes Vega in the background, these load straight from small PNG files instead
+    // of parsing the icon pack and drawing every icon again. Plain system icons are not stored (they
+    // can change with the phone's own icon theme). The pack's update time is part of each file name,
+    // so updating the pack makes fresh files.
+    private val diskDir: java.io.File by lazy { java.io.File(context.cacheDir, "icons").apply { mkdirs() } }
+    private val packStamps = ConcurrentHashMap<String, Long>()
+    @Volatile private var diskWrites = 0
+
+    private fun packStamp(pkg: String): Long {
+        if (pkg.isBlank()) return 0L
+        return packStamps.getOrPut(pkg) {
+            runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(0L)
+        }
+    }
+
+    private fun diskFile(memKey: String, sizePx: Int, packPackage: String, customSpec: String): java.io.File? {
+        val customPkg = if (customSpec.isBlank()) "" else customSpec.substringBefore(':', "").ifBlank { packPackage }
+        if (packPackage.isBlank() && customPkg.isBlank()) return null
+        val raw = "$memKey|$sizePx|${packStamp(packPackage)}|${packStamp(customPkg)}|v1"
+        val digest = java.security.MessageDigest.getInstance("SHA-1").digest(raw.toByteArray())
+        return java.io.File(diskDir, digest.joinToString("") { "%02x".format(it) } + ".png")
+    }
+
+    private fun readDisk(file: java.io.File?): ImageBitmap? {
+        if (file == null || !file.exists()) return null
+        return runCatching { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+    }
+
+    private fun writeDisk(file: java.io.File?, bitmap: Bitmap) {
+        if (file == null) return
+        runCatching {
+            val tmp = java.io.File(file.path + ".tmp")
+            tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            tmp.renameTo(file)
+        }
+        if (++diskWrites % 50 == 0) pruneDisk()
+    }
+
+    /** Keeps the icon folder to about 600 files, dropping the oldest. */
+    private fun pruneDisk() {
+        runCatching {
+            val files = diskDir.listFiles()?.filter { it.name.endsWith(".png") } ?: return
+            if (files.size <= 800) return
+            files.sortedBy { it.lastModified() }.take(files.size - 600).forEach { it.delete() }
+        }
+    }
+
     fun detectIconPacks(): List<IconPackInfo> {
         val found = LinkedHashMap<String, IconPackInfo>()
         val actions = listOf(
@@ -111,12 +159,19 @@ class IconLoader(private val context: Context) {
         bitmapCache.get(cacheKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val drawable = resolveCustomDrawable(customSpec, packPackage)
+            val file = diskFile(cacheKey, sizePx, packPackage, customSpec)
+            readDisk(file)?.let {
+                bitmapCache.put(cacheKey, it)
+                return@withContext it
+            }
+            val packDrawable = resolveCustomDrawable(customSpec, packPackage)
                 ?: resolvePackDrawable(entry, packPackage)
-                ?: resolveSystemDrawable(entry)
-            val bmp = drawable?.let { drawableToBitmap(it, sizePx).asImageBitmap() }
-            if (bmp != null) {
+            val drawable = packDrawable ?: resolveSystemDrawable(entry)
+            val raw = drawable?.let { drawableToBitmap(it, sizePx) }
+            val bmp = raw?.asImageBitmap()
+            if (raw != null && bmp != null) {
                 bitmapCache.put(cacheKey, bmp)
+                if (packDrawable != null) writeDisk(file, raw)
             }
             bmp
         }
@@ -142,18 +197,25 @@ class IconLoader(private val context: Context) {
         bitmapCache.get(cacheKey)?.let { return it }
 
         return withContext(Dispatchers.IO) {
-            val drawable = resolveCustomDrawable(customSpec, packPackage)
+            val file = diskFile(cacheKey, sizePx, packPackage, customSpec)
+            readDisk(file)?.let {
+                bitmapCache.put(cacheKey, it)
+                return@withContext it
+            }
+            val packDrawable = resolveCustomDrawable(customSpec, packPackage)
                 ?: resolvePackDrawable(entry, packPackage)
-                ?: resolveSystemDrawable(entry)
-            val bmp = drawable?.let {
+            val drawable = packDrawable ?: resolveSystemDrawable(entry)
+            val raw = drawable?.let {
                 if (monochrome) {
                     themedDrawableToBitmap(it, badgeArgb, glyphArgb, shape, sizePx)
                 } else {
                     shapedDrawableToBitmap(it, surfaceArgb, shape, sizePx)
-                }.asImageBitmap()
+                }
             }
-            if (bmp != null) {
+            val bmp = raw?.asImageBitmap()
+            if (raw != null && bmp != null) {
                 bitmapCache.put(cacheKey, bmp)
+                if (packDrawable != null) writeDisk(file, raw)
             }
             bmp
         }
@@ -258,6 +320,9 @@ class IconLoader(private val context: Context) {
 
     fun clearCache() {
         bitmapCache.evictAll()
+        packStamps.clear()
+        // Icon pack changed: the stored icons are of no use any more
+        Thread { runCatching { diskDir.listFiles()?.forEach { it.delete() } } }.start()
     }
 
     private fun resolveSystemDrawable(entry: AppEntry): Drawable? {
