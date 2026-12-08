@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.27.3
+### 🎨 Improvements
+- **Clock & Status Has Everything**: Long-pressing the clock now also offers Next event, Rain alert and Holidays (the lines under the clock), plus the step goal ring and colour weather icons, so all clock and status options are in one place
+- **Compact Steps Sheet**: A smaller ring, with distance, calories and steps to goal side by side in one row next to it
+- **Tidier Battery Sheet**: The time left reads "23 h 23 min left · at your current use", one short line each, clear of the big percentage
+
+### 🐛 Bug Fixes
+- **Weather Sheet Top**: The weather colour now starts at the very top of the sheet, behind the handle, instead of leaving a dark band above it
+- **Smooth Pull at the Top of Settings**: Pulling down at the top of Settings now bounces as smoothly as the bottom does, without the judder
+
 ## v0.27.2
 ### ⚡ Performance
 - **Lighter Home Screen**: The minute tick, step count, battery level and next alarm now only redraw the clock and status line, not the whole Home screen with its app list and widgets. Less work every minute and on every step update, for smoother swipes and a little less battery

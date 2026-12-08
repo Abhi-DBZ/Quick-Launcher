@@ -496,8 +496,8 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .bounceOffset(settingsBounce)
                         .verticalScroll(rememberScrollState(), overscrollEffect = settingsBounce)
+                        .bounceOffset(settingsBounce)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {

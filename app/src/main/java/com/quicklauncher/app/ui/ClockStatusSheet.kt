@@ -30,6 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GridView
@@ -93,7 +98,8 @@ import kotlin.math.roundToInt
 fun ClockStatusSheet(
     settings: SettingsStore,
     onDismiss: () -> Unit,
-    onOpenAllSettings: () -> Unit
+    onOpenAllSettings: () -> Unit,
+    onRequestCalendarPermission: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -109,6 +115,16 @@ fun ClockStatusSheet(
     val clockScale by settings.clockScale.collectAsState()
     val weatherScale by settings.weatherScale.collectAsState()
     val weatherColorIconSetting by settings.weatherColorIcon.collectAsState()
+    val showNextEvent by settings.showCalendarEvent.collectAsState()
+    val rainAlert by settings.rainAlert.collectAsState()
+    val holidayHeadsUp by settings.holidayHeadsUp.collectAsState()
+    val stepGoalRing by settings.stepGoalRing.collectAsState()
+    val calendarRepo = (context.applicationContext as QuickLauncherApp).calendarRepository
+    // Calendar lines need the calendar permission: ask for it when one is turned on
+    fun calendarToggled(enabled: Boolean) {
+        if (enabled && !calendarRepo.hasPermission()) onRequestCalendarPermission()
+        else scope.launch { calendarRepo.refresh(settings.showCalendarEvent.value) }
+    }
     // Full lists with previews, the same pickers as in Settings
     var showClockGallery by remember { mutableStateOf(false) }
     var showThemeGallery by remember { mutableStateOf(false) }
@@ -232,6 +248,38 @@ fun ClockStatusSheet(
                 ShowToggle("Battery", Icons.Rounded.BatteryFull, showBattery, Modifier.weight(1f)) { settings.setShowBatteryInfo(it) }
                 ShowToggle("Steps", Icons.AutoMirrored.Rounded.DirectionsWalk, showSteps, Modifier.weight(1f)) { settings.setShowStepsInfo(it) }
                 ShowToggle("Alarm", Icons.Rounded.Alarm, showAlarm, Modifier.weight(1f)) { settings.setShowNextAlarm(it) }
+            }
+
+            SheetLabel("Under the clock")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ShowToggle("Next event", Icons.Rounded.Event, showNextEvent, Modifier.weight(1f)) { enabled ->
+                    settings.setShowCalendarEvent(enabled)
+                    calendarToggled(enabled)
+                }
+                ShowToggle("Rain alert", Icons.Rounded.Umbrella, rainAlert, Modifier.weight(1f)) { enabled ->
+                    settings.setRainAlert(enabled)
+                    if (enabled) scope.launch { (context.applicationContext as QuickLauncherApp).weatherRepository.refreshNow() }
+                }
+                ShowToggle("Holidays", Icons.Rounded.Celebration, holidayHeadsUp, Modifier.weight(1f)) { enabled ->
+                    settings.setHolidayHeadsUp(enabled)
+                    calendarToggled(enabled)
+                }
+            }
+
+            SheetLabel("Icon extras")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ShowToggle("Step goal ring", Icons.Rounded.DonutLarge, stepGoalRing, Modifier.weight(1f)) { settings.setStepGoalRing(it) }
+                ShowToggle("Colour weather", Icons.Rounded.Palette, weatherColorIconSetting, Modifier.weight(1f)) { settings.setWeatherColorIcon(it) }
             }
 
             SheetLabel("Size")

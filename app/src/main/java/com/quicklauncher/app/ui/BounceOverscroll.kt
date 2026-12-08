@@ -22,7 +22,10 @@ import kotlin.math.abs
  * Dragging past an end pulls the content with growing resistance; letting go springs it
  * back, and a fling that hits an end overshoots a little and settles.
  *
- * Use: `Modifier.bounceOffset(b).verticalScroll(state, overscrollEffect = b)`.
+ * Use: `Modifier.verticalScroll(state, overscrollEffect = b).bounceOffset(b)`.
+ * The offset goes after verticalScroll: it moves only the content, so the scroll container
+ * stays put under the finger. Moving the container itself changes where the finger lands
+ * every frame, and the pull at the top then judders.
  */
 class BounceOverscrollEffect(private val maxPx: Float) : OverscrollEffect {
     var offset by mutableFloatStateOf(0f)
@@ -92,6 +95,6 @@ fun rememberBounceOverscroll(): BounceOverscrollEffect {
     return remember(maxPx) { BounceOverscrollEffect(maxPx) }
 }
 
-/** Moves the scrolling container with the bounce. Put it before verticalScroll. */
+/** Moves the scrolled content with the bounce. Put it after verticalScroll. */
 fun Modifier.bounceOffset(effect: BounceOverscrollEffect): Modifier =
     this.graphicsLayer { translationY = effect.offset }

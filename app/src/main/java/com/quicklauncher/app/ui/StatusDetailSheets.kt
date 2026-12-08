@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -158,7 +159,16 @@ fun StatusDetailSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        // The weather tint starts under the handle, so the top of the sheet is one colour
+        dragHandle = {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (topTint != null) Modifier.background(topTint) else Modifier)
+            ) { BottomSheetDefaults.DragHandle() }
+        }
     ) {
         Column(
             modifier = Modifier
@@ -545,28 +555,28 @@ private fun StepsDetail(liveSteps: Int?, use24h: Boolean) {
         subtitle = "Today · goal ${fmtInt(goal)}"
     )
 
-    // Ring + today's numbers
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+    // Small ring + today's numbers in one row beside it
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         val progress = (steps.toFloat() / goal).coerceIn(0f, 1f)
         val track = cs.surfaceContainerHighest
         val ring = cs.primary
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(122.dp)) {
-            Canvas(modifier = Modifier.size(122.dp)) {
-                val stroke = 11.dp.toPx()
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(92.dp)) {
+            Canvas(modifier = Modifier.size(92.dp)) {
+                val stroke = 8.dp.toPx()
                 val inset = stroke / 2
                 val arcSize = Size(size.width - stroke, size.height - stroke)
                 drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                 drawArc(ring, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(fmtInt(steps), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold), color = cs.onSurface)
-                Text("${(steps * 100f / goal).roundToInt()}% of goal", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Text(fmtInt(steps), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = cs.onSurface, maxLines = 1)
+                Text("${(steps * 100f / goal).roundToInt()}% of goal", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            StatLine("Distance", String.format(Locale.getDefault(), "%.1f km", steps * 0.00075f))
-            StatLine("Calories", "≈ ${fmtInt((steps * 0.04f).roundToInt())} kcal")
-            StatLine("To goal", if (steps >= goal) "Goal reached" else "${fmtInt(goal - steps)} left")
+        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatLine("Distance", String.format(Locale.getDefault(), "%.1f km", steps * 0.00075f), Modifier.weight(1f))
+            StatLine("Calories", "${fmtInt((steps * 0.04f).roundToInt())} kcal", Modifier.weight(1f))
+            StatLine("To goal", if (steps >= goal) "Reached" else "${fmtInt(goal - steps)} left", Modifier.weight(1.15f))
         }
     }
 
@@ -736,10 +746,10 @@ private fun StepsDetail(liveSteps: Int?, use24h: Boolean) {
 }
 
 @Composable
-private fun StatLine(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+private fun StatLine(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
     }
 }
 
@@ -873,8 +883,13 @@ private fun BatteryDetail(use24h: Boolean) {
                 color = cs.onSurface
             )
             Text("%", style = MaterialTheme.typography.titleLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 6.dp)) {
+            // Short, one line each, kept clear of the big percentage
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp, bottom = 6.dp)
+            ) {
                 when {
                     info.charging && chargeLeftMs > 0 -> {
                         Text("Full in ${fmtDuration(chargeLeftMs)}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = GOOD_GREEN)
@@ -883,10 +898,10 @@ private fun BatteryDetail(use24h: Boolean) {
                     info.charging -> Text("Charging", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = GOOD_GREEN)
                     info.full -> Text("Full", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = GOOD_GREEN)
                     hoursLeft != null -> {
-                        Text("About ${fmtDuration((hoursLeft * 3_600_000L).toLong())} left", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = cs.onSurface)
-                        Text("estimate from your use since unplugging", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        Text("${fmtDuration((hoursLeft * 3_600_000L).toLong())} left", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = cs.onSurface, maxLines = 1)
+                        Text("at your current use", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
                     }
-                    else -> Text("Estimate after an hour on battery", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    else -> Text("Estimate after an hour on battery", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textAlign = TextAlign.End)
                 }
             }
         }

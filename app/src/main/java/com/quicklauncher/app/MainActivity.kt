@@ -925,7 +925,8 @@ private fun VegaLauncherRoot(
                 drawerSlideHorizontal = false
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.FEATURES)
-            }
+            },
+            onRequestCalendarPermission = onRequestCalendarPermission
         ) }
     }
 
