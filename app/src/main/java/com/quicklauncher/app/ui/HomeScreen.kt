@@ -325,6 +325,23 @@ fun HomeScreen(
     val batteryStatus = rememberBatteryStatus(enabled = showBatteryInfo)
     val todaySteps = rememberTodaySteps(settings = settings, enabled = showStepsInfo)
 
+    // Tapping a status item (weather, battery, steps, calendar, alarm) opens its detail sheet
+    var statusDetail by remember { mutableStateOf<StatusDetail?>(null) }
+    statusDetail?.let { detail ->
+        StatusDetailSheet(
+            detail = detail,
+            liveSteps = todaySteps,
+            use24h = when (clockFormatMode) {
+                SettingsStore.CLOCK_FORMAT_12H -> false
+                SettingsStore.CLOCK_FORMAT_24H -> true
+                else -> DateFormat.is24HourFormat(LocalContext.current)
+            },
+            useFahrenheit = weatherFahrenheit,
+            onOpenWeatherSettings = onOpenWeatherSettings,
+            onDismiss = { statusDetail = null }
+        )
+    }
+
     // Interleave pinned apps and pinned HomeFolders in exact user-defined order
     val visibleByKey = remember(visibleApps) { visibleApps.associateBy { it.componentKey } }
     val foldersById = remember(folders) { folders.associateBy { it.id } }
@@ -762,7 +779,7 @@ fun HomeScreen(
                                 scale = clockScale,
                                 textAlign = composeTextAlign,
                                 onClockClick = { SystemActions.openClockApp(context) },
-                                onDateClick = { SystemActions.openCalendarApp(context) },
+                                onDateClick = { statusDetail = StatusDetail.CALENDAR },
                                 onLongPress = {
                                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                     onCustomizeClockStatus()
@@ -821,7 +838,7 @@ fun HomeScreen(
                                                     .clip(RoundedCornerShape(8.dp))
                                                     .combinedClickable(
                                                         onClick = {
-                                                            if (tempText != null) onRefreshWeather() else onOpenWeatherSettings()
+                                                            if (tempText != null) statusDetail = StatusDetail.WEATHER else onOpenWeatherSettings()
                                                         },
                                                         onLongClick = statusLongPress
                                                     )
@@ -853,7 +870,7 @@ fun HomeScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(8.dp))
-                                                        .combinedClickable(onClick = {}, onLongClick = statusLongPress)
+                                                        .combinedClickable(onClick = { statusDetail = StatusDetail.BATTERY }, onLongClick = statusLongPress)
                                                         .padding(vertical = 1.dp, horizontal = 2.dp)
                                                 ) {
                                                     if (batteryDisplayMode == BatteryDisplayMode.ICON_AND_PERCENT) {
@@ -896,7 +913,7 @@ fun HomeScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(8.dp))
-                                                        .combinedClickable(onClick = {}, onLongClick = statusLongPress)
+                                                        .combinedClickable(onClick = { statusDetail = StatusDetail.STEPS }, onLongClick = statusLongPress)
                                                         .padding(vertical = 1.dp, horizontal = 2.dp)
                                                 ) {
                                                     StepsPresetIcon(
@@ -944,7 +961,7 @@ fun HomeScreen(
                                             nowMs = nowMs,
                                             clockFormatMode = clockFormatMode,
                                             scale = fontScale,
-                                            onClick = { SystemActions.openClockApp(context) }
+                                            onClick = { statusDetail = StatusDetail.ALARM }
                                         )
                                     }
                                     if (nextAlarmMs != null && agendaEvent != null) {
@@ -960,7 +977,7 @@ fun HomeScreen(
                                             clockFormatMode = clockFormatMode,
                                             textAlign = composeTextAlign,
                                             scale = fontScale,
-                                            onClick = { SystemActions.openCalendarApp(context) },
+                                            onClick = { statusDetail = StatusDetail.CALENDAR },
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                     }

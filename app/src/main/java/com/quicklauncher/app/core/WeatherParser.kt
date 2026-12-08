@@ -1,7 +1,10 @@
 package com.quicklauncher.app.core
 
 import com.quicklauncher.app.data.CityResult
+import com.quicklauncher.app.data.DayForecast
+import com.quicklauncher.app.data.HourForecast
 import com.quicklauncher.app.data.WeatherData
+import com.quicklauncher.app.data.WeatherForecast
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -18,6 +21,62 @@ object WeatherParser {
                 description = describeWeatherCode(code),
                 cityName = cityName,
                 updatedAtMs = nowMs
+            )
+        }.getOrNull()
+
+    /** Parses the weather sheet's request (current + hourly + daily); next 12 hours from now. */
+    fun parseFullForecast(json: String, cityName: String, nowMs: Long = System.currentTimeMillis()): WeatherForecast? =
+        runCatching {
+            val root = JSONObject(json)
+            val cur = root.getJSONObject("current")
+            val nowTime = cur.optString("time")
+            val h = root.getJSONObject("hourly")
+            val hTimes = h.getJSONArray("time")
+            val hTemp = h.getJSONArray("temperature_2m")
+            val hCode = h.getJSONArray("weather_code")
+            val hDay = h.optJSONArray("is_day")
+            val hRain = h.optJSONArray("precipitation_probability")
+            // The hour that contains "now" (local times sort as text)
+            var start = 0
+            val nowHour = nowTime.take(13)
+            for (i in 0 until hTimes.length()) {
+                if (hTimes.getString(i).take(13) >= nowHour) { start = i; break }
+            }
+            val hourly = (start until minOf(start + 24, hTimes.length())).map { i ->
+                HourForecast(
+                    time = hTimes.getString(i),
+                    temperatureC = hTemp.optDouble(i, 0.0),
+                    weatherCode = hCode.optInt(i, 0),
+                    isDay = (hDay?.optInt(i, 1) ?: 1) == 1,
+                    rainChance = hRain?.optInt(i, 0) ?: 0
+                )
+            }
+            val d = root.getJSONObject("daily")
+            val dTimes = d.getJSONArray("time")
+            val daily = (0 until dTimes.length()).map { i ->
+                DayForecast(
+                    date = dTimes.getString(i),
+                    weatherCode = d.getJSONArray("weather_code").optInt(i, 0),
+                    maxC = d.getJSONArray("temperature_2m_max").optDouble(i, 0.0),
+                    minC = d.getJSONArray("temperature_2m_min").optDouble(i, 0.0),
+                    rainChance = d.optJSONArray("precipitation_probability_max")?.optInt(i, 0) ?: 0,
+                    rainMm = d.optJSONArray("precipitation_sum")?.optDouble(i, 0.0) ?: 0.0,
+                    sunrise = d.optJSONArray("sunrise")?.optString(i).orEmpty(),
+                    sunset = d.optJSONArray("sunset")?.optString(i).orEmpty(),
+                    uvMax = d.optJSONArray("uv_index_max")?.optDouble(i, 0.0) ?: 0.0
+                )
+            }
+            WeatherForecast(
+                cityName = cityName,
+                updatedAtMs = nowMs,
+                temperatureC = cur.getDouble("temperature_2m"),
+                feelsLikeC = cur.optDouble("apparent_temperature", cur.getDouble("temperature_2m")),
+                humidity = cur.optInt("relative_humidity_2m", 0),
+                windKmh = cur.optDouble("wind_speed_10m", 0.0),
+                weatherCode = cur.getInt("weather_code"),
+                isDay = cur.optInt("is_day", 1) == 1,
+                hourly = hourly,
+                daily = daily
             )
         }.getOrNull()
 

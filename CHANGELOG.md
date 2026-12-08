@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.25.0
+### ✨ New Features
+- **Status Details**: Tap a status item on Home and a detail sheet slides up:
+  - **Steps**: a ring towards your daily goal, distance and calories, and a chart by **Days**, **Weeks** or **Months**. Every bar shows its count, and tapping one shows its total and daily average. Also your streak, best day and this week's total, and **set your daily goal** with − / +
+  - **Battery**: level, "Full in…" while charging, an on-battery estimate, a 24-hour chart, temperature, health, charge cycles (Android 14+), voltage and capacity, with shortcuts to Battery saver and Battery usage
+  - **Weather**: now, feels like, high and low, the next 12 hours, a 7-day forecast with temperature bars and rain chance, plus humidity, wind, UV, sunrise, sunset and rain
+  - **Calendar** (tap the event line or the date): a month view with event dots and holidays, the day's agenda and what's next, upcoming holidays from your holiday calendar, and New event
+  - **Alarm**: the next alarm with a countdown and a bedtime tip, quick timers (5–30 min), quick alarms (+30 min, +1 h, +2 h) and links to your Clock app
+
+### 🎨 UI & UX Improvements
+- **Lighter Accent in Customize Home**: The long-press Home menu and the widget sheets use the same light accent icons as Settings
+
 ## v0.24.1
 ### 🎨 UI & UX Improvements
 - **Safer App Pop-up**: **Edit** (icon and name) now sits next to the heart at the top right, and **Uninstall** is back in the action row as the last button, so it is harder to tap by accident

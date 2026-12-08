@@ -341,6 +341,34 @@ data class WeatherData(
     val updatedAtMs: Long
 )
 
+/** Full forecast for the weather sheet (times are local, "yyyy-MM-ddTHH:mm"). */
+data class WeatherForecast(
+    val cityName: String,
+    val updatedAtMs: Long,
+    val temperatureC: Double,
+    val feelsLikeC: Double,
+    val humidity: Int,
+    val windKmh: Double,
+    val weatherCode: Int,
+    val isDay: Boolean,
+    val hourly: List<HourForecast>,
+    val daily: List<DayForecast>
+)
+
+data class HourForecast(val time: String, val temperatureC: Double, val weatherCode: Int, val isDay: Boolean, val rainChance: Int)
+
+data class DayForecast(
+    val date: String,
+    val weatherCode: Int,
+    val maxC: Double,
+    val minC: Double,
+    val rainChance: Int,
+    val rainMm: Double,
+    val sunrise: String,
+    val sunset: String,
+    val uvMax: Double
+)
+
 data class CityResult(
     val name: String,
     val region: String,

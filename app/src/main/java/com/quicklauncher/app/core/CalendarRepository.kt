@@ -29,6 +29,70 @@ class CalendarRepository(private val context: Context) {
         _nextEvent.value = event
     }
 
+    /** One event instance for the calendar sheet. day = its local date "yyyy-MM-dd" (all-day events too). */
+    data class SheetEvent(
+        val eventId: Long,
+        val title: String,
+        val beginMs: Long,
+        val endMs: Long,
+        val allDay: Boolean,
+        val day: String,
+        val color: Int,
+        val isHoliday: Boolean
+    )
+
+    /** Every event instance overlapping [startMs, endMs), sorted by start. */
+    suspend fun loadRange(startMs: Long, endMs: Long): List<SheetEvent> = withContext(Dispatchers.IO) {
+        if (!hasPermission()) return@withContext emptyList()
+        val uriBuilder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+        ContentUris.appendId(uriBuilder, startMs)
+        ContentUris.appendId(uriBuilder, endMs)
+        val projection = arrayOf(
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.DISPLAY_COLOR,
+            CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Instances.OWNER_ACCOUNT
+        )
+        val local = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        // All-day events are stored at UTC midnight: read their date in UTC
+        val utc = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val out = mutableListOf<SheetEvent>()
+        runCatching {
+            context.contentResolver.query(
+                uriBuilder.build(), projection, null, null, "${CalendarContract.Instances.BEGIN} ASC"
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val title = c.getString(1)?.trim().orEmpty()
+                    if (title.isEmpty()) continue
+                    val begin = c.getLong(2)
+                    val allDay = c.getInt(4) == 1
+                    val calName = c.getString(6).orEmpty()
+                    val owner = c.getString(7).orEmpty()
+                    val holiday = calName.contains("holiday", ignoreCase = true) ||
+                        owner.contains("#holiday@", ignoreCase = true) ||
+                        owner.contains("holiday@group", ignoreCase = true)
+                    out += SheetEvent(
+                        eventId = c.getLong(0),
+                        title = title,
+                        beginMs = begin,
+                        endMs = c.getLong(3),
+                        allDay = allDay,
+                        day = if (allDay) utc.format(java.util.Date(begin)) else local.format(java.util.Date(begin)),
+                        color = c.getInt(5),
+                        isHoliday = holiday
+                    )
+                }
+            }
+        }
+        out
+    }
+
     private fun queryNextEvent(): CalendarEventSummary? {
         val now = System.currentTimeMillis()
         val endWindow = now + 24L * 60L * 60L * 1000L

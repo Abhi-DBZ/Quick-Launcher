@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import com.quicklauncher.app.data.CityResult
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.WeatherData
+import com.quicklauncher.app.data.WeatherForecast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,42 @@ class WeatherRepository(
 
     private val _weather = MutableStateFlow<WeatherData?>(loadCached())
     val weather: StateFlow<WeatherData?> = _weather
+
+    private val _forecast = MutableStateFlow<WeatherForecast?>(loadCachedForecast())
+    /** Hourly + 7-day forecast for the weather sheet; loaded when the sheet opens. */
+    val forecast: StateFlow<WeatherForecast?> = _forecast
+
+    /** True when a place is set (city, or GPS with permission). */
+    fun hasLocation(): Boolean = resolveCoordinates() != null
+
+    /** Loads the full forecast unless the cached one is newer than [maxAgeMs]. */
+    suspend fun refreshForecast(maxAgeMs: Long = 30L * 60 * 1000): Boolean = withContext(Dispatchers.IO) {
+        val cached = _forecast.value
+        if (cached != null && System.currentTimeMillis() - cached.updatedAtMs < maxAgeMs) return@withContext true
+        val (lat, lon, cityLabel) = resolveCoordinates() ?: return@withContext false
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
+            "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max" +
+            "&timezone=auto&forecast_days=7"
+        val body = httpGet(url) ?: return@withContext false
+        val parsed = WeatherParser.parseFullForecast(body, cityLabel) ?: return@withContext false
+        _forecast.value = parsed
+        prefs.edit().putString("forecast_json", body).putString("forecast_city", cityLabel)
+            .putLong("forecast_at", parsed.updatedAtMs).apply()
+        // Keep the Home status line in step with the sheet
+        val now = WeatherData(parsed.temperatureC, parsed.weatherCode, WeatherParser.describeWeatherCode(parsed.weatherCode), cityLabel, parsed.updatedAtMs)
+        _weather.value = now
+        saveCached(now)
+        true
+    }
+
+    private fun loadCachedForecast(): WeatherForecast? {
+        val body = prefs.getString("forecast_json", null) ?: return null
+        return WeatherParser.parseFullForecast(
+            body, prefs.getString("forecast_city", "") ?: "", prefs.getLong("forecast_at", 0L)
+        )
+    }
 
     fun schedulePeriodicUpdates() {
         val wm = WorkManager.getInstance(context)

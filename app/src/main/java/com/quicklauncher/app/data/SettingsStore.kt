@@ -157,6 +157,16 @@ class SettingsStore(context: Context) {
     val clockStyle: StateFlow<ClockStyle> = _clockStyle
     val clockFormatMode: StateFlow<Int> = _clockFormatMode
     val maxFavorites: StateFlow<Int> = _maxFavorites
+
+    private val _stepGoal = MutableStateFlow(prefs.getInt(KEY_STEP_GOAL, 8000).coerceIn(1000, 30000))
+    /** Daily step goal for the steps sheet. */
+    val stepGoal: StateFlow<Int> = _stepGoal
+
+    fun setStepGoal(goal: Int) {
+        val clamped = goal.coerceIn(1000, 30000)
+        _stepGoal.value = clamped
+        prefs.edit().putInt(KEY_STEP_GOAL, clamped).apply()
+    }
     val favorites: StateFlow<List<String>> = _favorites
     val hiddenApps: StateFlow<Set<String>> = _hiddenApps
     val renamedApps: StateFlow<Map<String, String>> = _renamedApps
@@ -1265,6 +1275,7 @@ class SettingsStore(context: Context) {
         private const val KEY_STEP_LAST_TOTAL = "step_last_total"
         private const val KEY_STEP_BOOT_COUNT = "step_boot_count"
         private const val KEY_STEP_HISTORY = "step_history"
+        private const val KEY_STEP_GOAL = "step_goal"
         private const val STEP_HISTORY_DAYS = 400
         private const val KEY_SHOW_CALENDAR = "show_calendar"
         private const val KEY_SHOW_MUSIC = "show_music"
