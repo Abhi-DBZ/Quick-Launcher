@@ -208,6 +208,8 @@ class MainActivity : ComponentActivity() {
             }
 
             QuickLauncherTheme(settings = settings) {
+                // "Monochrome menus": the whole launcher in greys except the clock and status icons
+                com.quicklauncher.app.ui.MenuTheme {
                 VegaLauncherRoot(
                     app = app,
                     screen = currentScreen,
@@ -270,6 +272,7 @@ class MainActivity : ComponentActivity() {
                         isDefaultHome = SystemActions.isDefaultHome(this)
                     }
                 )
+                }
             }
         }
     }

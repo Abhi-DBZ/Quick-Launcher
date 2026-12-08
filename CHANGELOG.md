@@ -2,7 +2,7 @@
 
 ## v0.26.0
 ### ✨ New Features
-- **Monochrome Menus**: A new switch in Look > Theme turns Settings and every pop-up (app pop-up, Customize Home, the clock sheet, the detail sheets, folders) grey, while the clock, status icons and Home keep your accent color. Clock and icon previews inside menus still show their real colors
+- **Monochrome Menus**: A new switch in Look > Theme turns Vega grey: Settings, every pop-up, the app list, the drawer and its letters. Only the clock (with the alarm and calendar line), the status icons and the floating button keep your accent color, and so do clock and icon previews inside menus
 - **See All Clock Styles and Icon Themes**: Long-press the clock and tap the grid button next to Clock style or Icon theme to open the full list with previews, the same one as in Settings
 
 ### 🎨 UI & UX Improvements

@@ -767,6 +767,9 @@ fun HomeScreen(
                     }
 
                     // Clean Clock (unless replaced by widget) + Unified Status Strip + Calendar
+                    // The clock, status icons and the alarm / calendar line keep the accent colour even
+                    // when "Monochrome menus" turns the rest of Vega grey
+                    AccentTheme {
                     Column(
                         modifier = Modifier.fillMaxWidth().then(slotHorizMod),
                         horizontalAlignment = horizontalAlignment
@@ -984,6 +987,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
                     }
 
                     AnimatedVisibility(
@@ -1220,7 +1224,8 @@ fun HomeScreen(
         }
 
         // Larger, raised themeable & gesture-customizable floating circle button at bottom-right
-        HomeFloatingActionButton(
+        // Keeps the accent colour with "Monochrome menus" on, like the clock
+        AccentTheme { HomeFloatingActionButton(
             style = homeButtonStyle,
             iconChoice = homeButtonIcon,
             forceSearchIcon = browsingAlphabet,
@@ -1240,7 +1245,7 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 24.dp, bottom = 52.dp)
-        )
+        ) }
     }
 }
 

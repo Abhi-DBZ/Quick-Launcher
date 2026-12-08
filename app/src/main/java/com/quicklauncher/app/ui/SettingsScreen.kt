@@ -929,7 +929,7 @@ fun SettingsScreen(
                                     )
                                     SwitchSetting(
                                         title = "Monochrome menus",
-                                        subtitle = "Settings and pop-ups in greys; the clock, status icons and Home keep your accent color",
+                                        subtitle = "Vega in greys; only the clock, status icons and the floating button keep your accent color",
                                         checked = monochromeMenus,
                                         onCheckedChange = settings::setMonochromeMenus
                                     )
