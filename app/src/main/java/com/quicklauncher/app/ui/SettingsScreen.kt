@@ -1572,8 +1572,7 @@ fun SettingsScreen(
                                         subtitle = if (frameStats.isEmpty()) {
                                             "Nothing counted yet. Use Vega as usual and come back later"
                                         } else {
-                                            frameStats.entries.sortedByDescending { it.value.frames }.joinToString("
-") { (name, s) ->
+                                            frameStats.entries.sortedByDescending { it.value.frames }.joinToString("\n") { (name, s) ->
                                                 val pct = if (s.frames > 0) s.slow * 100.0 / s.frames else 0.0
                                                 "$name: ${s.slow} slow of ${s.frames} (" +
                                                     String.format(java.util.Locale.getDefault(), "%.1f", pct) +
