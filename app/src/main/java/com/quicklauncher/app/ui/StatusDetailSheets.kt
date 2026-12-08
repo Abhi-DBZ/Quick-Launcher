@@ -89,6 +89,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -150,6 +151,9 @@ fun StatusDetailSheet(
     val weatherNow by context.launcherApp.weatherRepository.weather.collectAsState()
     val topTint = if (detail == StatusDetail.WEATHER) weatherTint(weatherNow?.weatherCode ?: 1, isDayNow()) else null
 
+    // Every detail sheet has the same height (about three quarters of the screen); longer
+    // content scrolls inside it
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp * 0.74f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -159,6 +163,7 @@ fun StatusDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(sheetHeight)
                 .then(
                     if (topTint != null) {
                         Modifier.background(Brush.verticalGradient(0f to topTint, 0.45f to Color.Transparent))
@@ -874,12 +879,11 @@ private fun BatteryDetail(use24h: Boolean) {
     }
     TileGrid(tiles)
 
-    SheetButtons(
-        left = "Battery saver",
-        onLeft = { startSafely(context, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), Intent(Settings.ACTION_SETTINGS)) },
-        right = "Battery usage",
-        onRight = { startSafely(context, Intent(Intent.ACTION_POWER_USAGE_SUMMARY), Intent(Settings.ACTION_SETTINGS)) }
-    )
+    // One button to the phone's battery page (battery saver and usage both live there)
+    Button(
+        onClick = { startSafely(context, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), Intent(Settings.ACTION_SETTINGS)) },
+        modifier = Modifier.fillMaxWidth().height(46.dp)
+    ) { Text("Battery settings") }
 }
 
 // ---------------------------------------------------------------- weather

@@ -251,6 +251,7 @@ fun SettingsScreen(
     val dynamicColor by settings.dynamicColor.collectAsState()
     val seedColor by settings.seedColor.collectAsState()
     val pureBlack by settings.pureBlack.collectAsState()
+    val monochromeMenus by settings.monochromeMenus.collectAsState()
     val showWallpaper by settings.showWallpaper.collectAsState()
     val scrimAlpha by settings.wallpaperScrimAlpha.collectAsState()
     val fontFamily by settings.fontFamily.collectAsState()
@@ -925,6 +926,12 @@ fun SettingsScreen(
                                         subtitle = "AMOLED black surfaces in dark theme",
                                         checked = pureBlack,
                                         onCheckedChange = settings::setPureBlack
+                                    )
+                                    SwitchSetting(
+                                        title = "Monochrome menus",
+                                        subtitle = "Settings and pop-ups in greys; the clock, status icons and Home keep your accent color",
+                                        checked = monochromeMenus,
+                                        onCheckedChange = settings::setMonochromeMenus
                                     )
                                 }
                                 SettingsSection("Wallpaper & Display") {
@@ -2026,34 +2033,7 @@ fun SettingsScreen(
                 showStatusThemePicker = false
             },
             onDismiss = { showStatusThemePicker = false },
-            preview = { theme ->
-                val isMono = theme.isMonochrome || !weatherColorIcon
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    WeatherPresetIcon(
-                        code = 2,
-                        preset = theme.weather,
-                        colorMode = !isMono,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(if (isModernStatusPreset(theme.weather.code)) 24.dp else 20.dp)
-                    )
-                    BatteryPresetIcon(
-                        percent = 78,
-                        isCharging = false,
-                        preset = theme.battery,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        monochrome = isMono,
-                        modifier = if (isModernStatusPreset(theme.battery.code)) Modifier.size(24.dp) else Modifier.size(width = 22.dp, height = 14.dp)
-                    )
-                    StepsPresetIcon(
-                        preset = theme.steps,
-                        tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(if (isModernStatusPreset(theme.steps.code)) 24.dp else 19.dp)
-                    )
-                }
-            }
+            preview = { theme -> StatusThemePreview(theme, weatherColorIcon) }
         )
     }
 }
@@ -2424,7 +2404,7 @@ internal fun FormattedChangelogNotes(
 }
 
 @Composable
-private fun ClockStylePickerDialog(
+internal fun ClockStylePickerDialog(
     current: ClockStyle,
     clockFormatMode: Int,
     onSelect: (ClockStyle) -> Unit,
@@ -2479,7 +2459,7 @@ private fun ClockStylePickerDialog(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            ClockHeader(
+                                            AccentTheme { ClockHeader(
                                                 nowMs = sampleNow,
                                                 style = style,
                                                 clockFormatMode = clockFormatMode,
@@ -2488,7 +2468,7 @@ private fun ClockStylePickerDialog(
                                                 onClockClick = {},
                                                 onDateClick = {},
                                                 compactPreview = true
-                                            )
+                                            ) }
                                         }
                                     }
                                     Spacer(Modifier.height(4.dp))
@@ -2640,7 +2620,7 @@ private fun StatusBarOrderSetting(
 }
 
 @Composable
-private fun <T> StatusIconPresetPickerDialog(
+internal fun <T> StatusIconPresetPickerDialog(
     title: String,
     items: List<T>,
     selected: T,
@@ -2833,5 +2813,38 @@ private fun UpdateSteps(step: Int, downloading: Boolean) {
                 color = if (current) cs.onSurface else cs.onSurfaceVariant
             )
         }
+    }
+}
+
+/** Weather, battery and steps icons of one status icon theme, for the theme pickers. */
+@Composable
+internal fun StatusThemePreview(theme: StatusIconTheme, weatherColorIcon: Boolean) {
+    AccentTheme {
+            val isMono = theme.isMonochrome || !weatherColorIcon
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WeatherPresetIcon(
+                    code = 2,
+                    preset = theme.weather,
+                    colorMode = !isMono,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(if (isModernStatusPreset(theme.weather.code)) 24.dp else 20.dp)
+                )
+                BatteryPresetIcon(
+                    percent = 78,
+                    isCharging = false,
+                    preset = theme.battery,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    monochrome = isMono,
+                    modifier = if (isModernStatusPreset(theme.battery.code)) Modifier.size(24.dp) else Modifier.size(width = 22.dp, height = 14.dp)
+                )
+                StepsPresetIcon(
+                    preset = theme.steps,
+                    tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(if (isModernStatusPreset(theme.steps.code)) 24.dp else 19.dp)
+                )
+            }
     }
 }

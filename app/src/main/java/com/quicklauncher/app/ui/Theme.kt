@@ -41,6 +41,7 @@ import com.quicklauncher.app.data.AppFontFamily
 import com.quicklauncher.app.data.HomeFolder
 import com.quicklauncher.app.data.SettingsStore
 import com.quicklauncher.app.data.ThemeMode
+import com.quicklauncher.app.launcherApp
 
 const val MONO_SEED = 0xFF808080.toInt()
 /** Second monochrome option: soft silver-grey accents instead of pure black / white. */
@@ -95,22 +96,6 @@ private fun ColorScheme.withPureBlack(): ColorScheme = copy(
  * Uses the picked accent colour exactly as chosen (no Material tonal softening) on neutral,
  * untinted surfaces, so e.g. OxygenOS Red stays a true red instead of a pastel pink.
  */
-/**
- * A saturated accent such as OxygenOS Red is too dark to read on dark surfaces (dark red icons on
- * dark red circles). In dark mode raise its lightness until it reads, keeping the hue.
- */
-internal fun liftedForDark(accent: Color, minLuminance: Float = 0.26f): Color {
-    if (accent.luminance() >= minLuminance) return accent
-    val hsl = FloatArray(3)
-    androidx.core.graphics.ColorUtils.colorToHSL(accent.toArgb(), hsl)
-    var c = accent
-    while (c.luminance() < minLuminance && hsl[2] < 0.92f) {
-        hsl[2] = (hsl[2] + 0.02f).coerceAtMost(0.92f)
-        c = Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
-    }
-    return c
-}
-
 /** White or near-black, whichever reads better on [bg]. */
 private fun readableOn(bg: Color): Color {
     val dark = Color(0xFF141417)
@@ -120,9 +105,7 @@ private fun readableOn(bg: Color): Color {
     return if (vsWhite >= vsDark) Color.White else dark
 }
 
-private fun exactAccentScheme(chosen: Color, dark: Boolean): ColorScheme {
-    // Dark mode shows a lighter tint of the chosen colour for icons, text and buttons
-    val accent = if (dark) liftedForDark(chosen) else chosen
+private fun exactAccentScheme(accent: Color, dark: Boolean): ColorScheme {
     val neutral = dynamicColorScheme(
         seedColor = Color(0xFF808080),
         isDark = dark,
@@ -130,8 +113,7 @@ private fun exactAccentScheme(chosen: Color, dark: Boolean): ColorScheme {
         style = PaletteStyle.Monochrome
     )
     val onAccent = readableOn(accent)
-    // Containers keep the chosen (deeper) colour, so lighter icons stand out on them
-    val container = chosen.copy(alpha = if (dark) 0.30f else 0.22f).compositeOver(neutral.surface)
+    val container = accent.copy(alpha = if (dark) 0.34f else 0.22f).compositeOver(neutral.surface)
     val onContainer = if (dark) Color(0xFFF4F4F6) else Color(0xFF141417)
     return neutral.copy(
         primary = accent,
@@ -147,6 +129,101 @@ private fun exactAccentScheme(chosen: Color, dark: Boolean): ColorScheme {
         onTertiary = onAccent,
         surfaceTint = Color.Transparent
     )
+}
+
+/** The full-colour scheme, kept for clock and icon previews shown inside monochrome menus. */
+val LocalAccentColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
+
+private fun Color.toGrey(): Color {
+    val g = 0.299f * red + 0.587f * green + 0.114f * blue
+    return Color(g, g, g, alpha)
+}
+
+/** The scheme with every accent and tinted surface swapped for neutral greys. */
+private fun ColorScheme.monochrome(dark: Boolean): ColorScheme {
+    val neutral = copy(
+        background = background.toGrey(),
+        surface = surface.toGrey(),
+        surfaceVariant = surfaceVariant.toGrey(),
+        surfaceBright = surfaceBright.toGrey(),
+        surfaceDim = surfaceDim.toGrey(),
+        surfaceContainerLowest = surfaceContainerLowest.toGrey(),
+        surfaceContainerLow = surfaceContainerLow.toGrey(),
+        surfaceContainer = surfaceContainer.toGrey(),
+        surfaceContainerHigh = surfaceContainerHigh.toGrey(),
+        surfaceContainerHighest = surfaceContainerHighest.toGrey(),
+        onSurface = onSurface.toGrey(),
+        onSurfaceVariant = onSurfaceVariant.toGrey(),
+        onBackground = onBackground.toGrey(),
+        outline = outline.toGrey(),
+        outlineVariant = outlineVariant.toGrey(),
+        inverseSurface = inverseSurface.toGrey(),
+        inverseOnSurface = inverseOnSurface.toGrey(),
+        surfaceTint = Color.Transparent
+    )
+    return if (dark) {
+        neutral.copy(
+            primary = Color(0xFFF3F3F6),
+            onPrimary = Color(0xFF121215),
+            primaryContainer = Color(0xFF34343A),
+            onPrimaryContainer = Color(0xFFF3F3F6),
+            inversePrimary = Color(0xFF3A3A40),
+            secondary = Color(0xFFD0D0D6),
+            onSecondary = Color(0xFF1A1A1E),
+            secondaryContainer = Color(0xFF34343A),
+            onSecondaryContainer = Color(0xFFF3F3F6),
+            tertiary = Color(0xFFD0D0D6),
+            onTertiary = Color(0xFF1A1A1E),
+            tertiaryContainer = Color(0xFF34343A),
+            onTertiaryContainer = Color(0xFFF3F3F6)
+        )
+    } else {
+        neutral.copy(
+            primary = Color(0xFF18181B),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFE4E4E8),
+            onPrimaryContainer = Color(0xFF18181B),
+            inversePrimary = Color(0xFFD0D0D6),
+            secondary = Color(0xFF3A3A40),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE4E4E8),
+            onSecondaryContainer = Color(0xFF18181B),
+            tertiary = Color(0xFF3A3A40),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFE4E4E8),
+            onTertiaryContainer = Color(0xFF18181B)
+        )
+    }
+}
+
+/**
+ * Wraps Settings and pop-up menus: in greys when "Monochrome menus" is on, otherwise unchanged.
+ * Previews of the clock and status icons inside use [AccentTheme] to keep the real colours.
+ */
+@Composable
+fun MenuTheme(content: @Composable () -> Unit) {
+    val settings = LocalContext.current.launcherApp.settings
+    val mono by settings.monochromeMenus.collectAsState()
+    if (!mono || LocalAccentColorScheme.current != null) {
+        content()
+        return
+    }
+    val base = MaterialTheme.colorScheme
+    val dark = base.surface.luminance() < 0.5f
+    CompositionLocalProvider(LocalAccentColorScheme provides base) {
+        MaterialTheme(colorScheme = base.monochrome(dark), typography = MaterialTheme.typography, content = content)
+    }
+}
+
+/** Restores the accent colours inside a monochrome menu (clock and icon previews). */
+@Composable
+fun AccentTheme(content: @Composable () -> Unit) {
+    val accent = LocalAccentColorScheme.current
+    if (accent == null) {
+        content()
+    } else {
+        MaterialTheme(colorScheme = accent, typography = MaterialTheme.typography, content = content)
+    }
 }
 
 fun AppFontFamily.toComposeFontFamily(): FontFamily = when (this) {

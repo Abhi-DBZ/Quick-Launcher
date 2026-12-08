@@ -91,10 +91,10 @@ enum class ModernStatusStyle(
     MINT_FRESH(31, ModernContainer.SQUIRCLE, ModernGlyph.LINE, listOf(0xFF7AF0C0), listOf(0x227AF0C0L)),
     LAVENDER(32, ModernContainer.CIRCLE, ModernGlyph.DUO, listOf(0xFFC4B5FD), listOf(0x2AC4B5FDL)),
     OCEAN_GLASS(33, ModernContainer.SQUIRCLE, ModernGlyph.FILL, listOf(0xFFFFFFFF), listOf(0xFF0EA5E9, 0xFF6366F1), gradient = true),
-    CARBON(34, ModernContainer.SQUIRCLE, ModernGlyph.LINE, listOf(0xFFFFFFFF), listOf(0xFF0A0A0A), dot = true),
+    CARBON(34, ModernContainer.SQUIRCLE, ModernGlyph.LINE, listOf(0xFFFFFFFF), listOf(0xFF0A0A0A)),
     PAPER(35, ModernContainer.SQUIRCLE, ModernGlyph.FILL, listOf(0xFF18181B), listOf(0xFFF4F4F5)),
     OUTLINE_SQUARE(36, ModernContainer.OUTLINE_SQUARE, ModernGlyph.LINE, listOf(0xFFECECF0)),
-    DOT_ACCENT(37, ModernContainer.NONE, ModernGlyph.LINE, listOf(0xFFECECF0), dot = true),
+    DOT_ACCENT(37, ModernContainer.NONE, ModernGlyph.DUO, listOf(ACC)),
     SQUARE_TILE(38, ModernContainer.SQUARE, ModernGlyph.FILL, listOf(0xFFFFFFFF), listOf(ACC)),
     AURORA_RING(39, ModernContainer.AURORA, ModernGlyph.LINE, listOf(0xFFFFFFFF));
 

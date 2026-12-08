@@ -786,7 +786,7 @@ private fun VegaLauncherRoot(
                     }
                 )
 
-                LauncherScreen.SETTINGS -> SettingsScreen(
+                LauncherScreen.SETTINGS -> com.quicklauncher.app.ui.MenuTheme { SettingsScreen(
                     settings = settings,
                     category = settingsCategory,
                     onSelectCategory = onSelectSettingsCategory,
@@ -810,7 +810,7 @@ private fun VegaLauncherRoot(
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
                     onBack = { onNavigate(LauncherScreen.HOME, false, false) }
-                )
+                ) }
             }
         }
     }
@@ -818,7 +818,7 @@ private fun VegaLauncherRoot(
     selectedAppForSheet?.let { (entry, anchorY) ->
         val favIdx = favorites.indexOf(entry.componentKey)
         val isFav = favIdx >= 0
-        AppActionSheet(
+        com.quicklauncher.app.ui.MenuTheme { AppActionSheet(
             app = entry,
             isFavorite = isFav,
             isHidden = hiddenApps.contains(entry.componentKey),
@@ -850,11 +850,11 @@ private fun VegaLauncherRoot(
             },
             onAppInfo = { app.appRepository.openAppInfo(entry) },
             onUninstall = { app.appRepository.uninstallApp(entry) }
-        )
+        ) }
     }
 
     if (showHomeQuickMenu) {
-        HomeQuickMenuDialog(
+        com.quicklauncher.app.ui.MenuTheme { HomeQuickMenuDialog(
             onDismiss = { showHomeQuickMenu = false },
             onOpenSettings = {
                 drawerSlideHorizontal = false
@@ -873,11 +873,11 @@ private fun VegaLauncherRoot(
             },
             onAddWidget = onAddWidget,
             onCreateFolder = { creatingFolder = true }
-        )
+        ) }
     }
 
     if (showButtonCustomize) {
-        HomeButtonCustomizeSheet(
+        com.quicklauncher.app.ui.MenuTheme { HomeButtonCustomizeSheet(
             settings = settings,
             allApps = allApps,
             onDismiss = { showButtonCustomize = false },
@@ -891,11 +891,11 @@ private fun VegaLauncherRoot(
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.MENU)
             }
-        )
+        ) }
     }
 
     if (showClockStatusSheet) {
-        com.quicklauncher.app.ui.ClockStatusSheet(
+        com.quicklauncher.app.ui.MenuTheme { com.quicklauncher.app.ui.ClockStatusSheet(
             settings = settings,
             onDismiss = { showClockStatusSheet = false },
             onOpenAllSettings = {
@@ -903,11 +903,11 @@ private fun VegaLauncherRoot(
                 onNavigate(LauncherScreen.SETTINGS, false, false)
                 onSelectSettingsCategory(SettingsCategory.FEATURES)
             }
-        )
+        ) }
     }
 
     openedFolder?.let { folder ->
-        FolderPopupDialog(
+        com.quicklauncher.app.ui.MenuTheme { FolderPopupDialog(
             folder = folder,
             allApps = allApps,
             anchorWindowY = openedFolderAnchorY,
@@ -925,12 +925,12 @@ private fun VegaLauncherRoot(
             onLaunchShortcut = { shortcut -> app.appRepository.launchShortcut(shortcut) },
             onUpdateFolder = { updated -> settings.updateFolder(updated) },
             onEditFolder = { editingFolderId = folder.id }
-        )
+        ) }
     }
 
     if (creatingFolder || editingFolder != null) {
         val current = editingFolder
-        FolderEditorDialog(
+        com.quicklauncher.app.ui.MenuTheme { FolderEditorDialog(
             initialFolder = current,
             allApps = allApps,
             appRepository = app.appRepository,
@@ -983,7 +983,7 @@ private fun VegaLauncherRoot(
                     editingFolderId = null
                 }
             }
-        )
+        ) }
     }
 
     editingWidget?.let { widget ->

@@ -274,6 +274,15 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt(KEY_SEED_COLOR, color).putBoolean(KEY_DYNAMIC_COLOR, false).apply()
     }
 
+    private val _monochromeMenus = MutableStateFlow(prefs.getBoolean(KEY_MONO_MENUS, false))
+    /** Settings and pop-up menus in greys; Home (clock, status icons) keeps the accent colour. */
+    val monochromeMenus: StateFlow<Boolean> = _monochromeMenus
+
+    fun setMonochromeMenus(enabled: Boolean) {
+        _monochromeMenus.value = enabled
+        prefs.edit().putBoolean(KEY_MONO_MENUS, enabled).apply()
+    }
+
     fun setPureBlack(enabled: Boolean) {
         _pureBlack.value = enabled
         prefs.edit().putBoolean(KEY_PURE_BLACK, enabled).apply()
@@ -1237,6 +1246,7 @@ class SettingsStore(context: Context) {
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_SEED_COLOR = "seed_color"
         private const val KEY_PURE_BLACK = "pure_black"
+        private const val KEY_MONO_MENUS = "monochrome_menus"
         private const val KEY_SHOW_WALLPAPER = "show_wallpaper"
         private const val KEY_SCRIM_ALPHA = "scrim_alpha"
         private const val KEY_FONT_FAMILY = "font_family"

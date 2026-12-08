@@ -328,7 +328,7 @@ fun HomeScreen(
     // Tapping a status item (weather, battery, steps, calendar, alarm) opens its detail sheet
     var statusDetail by remember { mutableStateOf<StatusDetail?>(null) }
     statusDetail?.let { detail ->
-        StatusDetailSheet(
+        MenuTheme { StatusDetailSheet(
             detail = detail,
             liveSteps = todaySteps,
             use24h = when (clockFormatMode) {
@@ -339,7 +339,7 @@ fun HomeScreen(
             useFahrenheit = weatherFahrenheit,
             onOpenWeatherSettings = onOpenWeatherSettings,
             onDismiss = { statusDetail = null }
-        )
+        ) }
     }
 
     // Interleave pinned apps and pinned HomeFolders in exact user-defined order
@@ -2193,7 +2193,7 @@ private fun VegaAppRow(
     var expandedNotif by remember(inlinePreview?.key) { mutableStateOf(false) }
     val seenKey = inlinePreview?.let { "${it.key}@${it.timestampMs}" }.orEmpty()
     val isUnseenNotif = inlinePreview != null && seenKey !in seenNotificationKeys
-    var replyText by remember(inlinePreview?.key) { mutableStateOf("") }
+    var showReplySheet by remember(inlinePreview?.key) { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expandedNotif) 90f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
@@ -2436,87 +2436,51 @@ private fun VegaAppRow(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (inlinePreview.canReply) {
+                                    // Opens a reply sheet above the keyboard (typing down here hid
+                                    // the message and the buttons behind the keyboard)
                                     Surface(
+                                        onClick = { showReplySheet = true },
                                         shape = RoundedCornerShape(999.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f),
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                         border = BorderStroke(
                                             0.5.dp,
                                             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                        )
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                            modifier = Modifier.padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                if (replyText.isEmpty()) {
-                                                    Text(
-                                                        text = "Reply directly…",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                                                    )
-                                                }
-                                                BasicTextField(
-                                                    value = replyText,
-                                                    onValueChange = { replyText = it },
-                                                    singleLine = true,
-                                                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    ),
-                                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                                    keyboardActions = KeyboardActions(
-                                                        onSend = {
-                                                            if (replyText.isNotBlank()) {
-                                                                val sent = NotificationStore.sendInlineReply(
-                                                                    context,
-                                                                    inlinePreview.key,
-                                                                    replyText.trim()
-                                                                )
-                                                                if (sent) {
-                                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                                    replyText = ""
-                                                                    expandedNotif = false
-                                                                }
-                                                            }
-                                                        }
-                                                    ),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    if (replyText.isNotBlank()) {
-                                                        val sent = NotificationStore.sendInlineReply(
-                                                            context,
-                                                            inlinePreview.key,
-                                                            replyText.trim()
-                                                        )
-                                                        if (sent) {
-                                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                            replyText = ""
-                                                            expandedNotif = false
-                                                        }
-                                                    }
-                                                },
-                                                enabled = replyText.isNotBlank(),
-                                                modifier = Modifier.size(30.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                                                    contentDescription = "Send reply",
-                                                    tint = if (replyText.isNotBlank()) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                                    },
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
+                                            Text(
+                                                text = "Reply directly…",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
+                                    }
+                                    if (showReplySheet) {
+                                        MenuTheme { NotificationReplySheet(
+                                            preview = inlinePreview,
+                                            onSend = { msg ->
+                                                val sent = NotificationStore.sendInlineReply(context, inlinePreview.key, msg)
+                                                if (sent) {
+                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                    expandedNotif = false
+                                                }
+                                                sent
+                                            },
+                                            onDismissNotification = { onDismissNotification(inlinePreview) },
+                                            onClose = { showReplySheet = false }
+                                        ) }
                                     }
                                 }
 
@@ -3670,6 +3634,9 @@ private fun rememberBatteryStatus(enabled: Boolean): BatteryStatus? {
     return status
 }
 
+private const val STEPS_REFRESH_MS = 30_000L
+private const val STEPS_BATCH_US = 60_000_000
+
 @Composable
 private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): Int? {
     val context = LocalContext.current
@@ -3693,6 +3660,7 @@ private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): Int? 
             return@DisposableEffect onDispose {}
         }
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        var lastShownMs = 0L
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
                 val total = event?.values?.firstOrNull()?.toInt() ?: return
@@ -3700,11 +3668,19 @@ private fun rememberTodaySteps(settings: SettingsStore, enabled: Boolean): Int? 
                 val bootCount = runCatching {
                     android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
                 }.getOrDefault(-1)
-                steps = settings.stepsToday(today, total, bootCount).coerceAtLeast(0)
+                val count = settings.stepsToday(today, total, bootCount).coerceAtLeast(0)
+                // Redraw Home at most every 30 s; the count itself is always kept up to date
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (steps == null || now - lastShownMs >= STEPS_REFRESH_MS) {
+                    lastShownMs = now
+                    steps = count
+                }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        // Batched: the step chip counts in hardware and hands Vega the total about once a minute,
+        // instead of waking the phone for every step
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, STEPS_BATCH_US)
         onDispose {
             runCatching { sm.unregisterListener(listener) }
         }

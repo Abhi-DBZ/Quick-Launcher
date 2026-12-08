@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.26.0
+### ✨ New Features
+- **Monochrome Menus**: A new switch in Look > Theme turns Settings and every pop-up (app pop-up, Customize Home, the clock sheet, the detail sheets, folders) grey, while the clock, status icons and Home keep your accent color. Clock and icon previews inside menus still show their real colors
+- **See All Clock Styles and Icon Themes**: Long-press the clock and tap the grid button next to Clock style or Icon theme to open the full list with previews, the same one as in Settings
+
+### 🎨 UI & UX Improvements
+- **Your Exact Accent Color Again**: Dark theme shows the accent color you picked, no longer a lighter shade of it
+- **Same-Size Detail Sheets**: Every status detail sheet now opens at the same height; longer ones (weather, steps) scroll inside
+- **One Battery Button**: The battery sheet has a single Battery settings button that opens your phone's battery page
+- **No More Dots on Status Icons**: The Carbon theme lost its dot, and Dot Accent is now **Accent Duo**, a two-tone icon in your accent color
+
+### 🐛 Bug Fixes
+- **Reply From Home**: Tapping Reply on a notification now opens a reply box above the keyboard that shows the message you are answering, with Send and Dismiss always visible
+- **Less Battery for Steps**: The step chip now hands Vega the count about once a minute instead of on every step, and Home updates the number every 30 seconds
+
 ## v0.25.1
 ### 🔒 Security
 - **Signed With Vega's Own Private Key**: Updates used to be signed with a key anyone could see in the project's code, so someone could have made a fake "update". From this version Vega is signed with a private key, with a certificate that hands over from the old key, so this update installs over your current Vega as usual and keeps all your settings. Later updates signed with the old key alone are refused

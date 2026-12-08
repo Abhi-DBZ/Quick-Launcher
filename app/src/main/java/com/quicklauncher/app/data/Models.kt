@@ -456,7 +456,7 @@ enum class WeatherIconPreset(val code: Int, val label: String) {
     M_CARBON(34, "Carbon"),
     M_PAPER(35, "Paper"),
     M_OUTLINE_SQUARE(36, "Outline Square"),
-    M_DOT_ACCENT(37, "Dot Accent"),
+    M_DOT_ACCENT(37, "Accent Duo"),
     M_SQUARE_TILE(38, "Square Tile"),
     M_AURORA_RING(39, "Aurora Ring");
 
@@ -503,7 +503,7 @@ enum class BatteryIconPreset(val code: Int, val label: String) {
     M_CARBON(34, "Carbon"),
     M_PAPER(35, "Paper"),
     M_OUTLINE_SQUARE(36, "Outline Square"),
-    M_DOT_ACCENT(37, "Dot Accent"),
+    M_DOT_ACCENT(37, "Accent Duo"),
     M_SQUARE_TILE(38, "Square Tile"),
     M_AURORA_RING(39, "Aurora Ring");
 
@@ -550,7 +550,7 @@ enum class StepsIconPreset(val code: Int, val label: String) {
     M_CARBON(34, "Carbon"),
     M_PAPER(35, "Paper"),
     M_OUTLINE_SQUARE(36, "Outline Square"),
-    M_DOT_ACCENT(37, "Dot Accent"),
+    M_DOT_ACCENT(37, "Accent Duo"),
     M_SQUARE_TILE(38, "Square Tile"),
     M_AURORA_RING(39, "Aurora Ring");
 
@@ -607,7 +607,7 @@ enum class StatusIconTheme(
     M_CARBON(34, "Carbon", WeatherIconPreset.M_CARBON, BatteryIconPreset.M_CARBON, StepsIconPreset.M_CARBON),
     M_PAPER(35, "Paper", WeatherIconPreset.M_PAPER, BatteryIconPreset.M_PAPER, StepsIconPreset.M_PAPER),
     M_OUTLINE_SQUARE(36, "Outline Square", WeatherIconPreset.M_OUTLINE_SQUARE, BatteryIconPreset.M_OUTLINE_SQUARE, StepsIconPreset.M_OUTLINE_SQUARE),
-    M_DOT_ACCENT(37, "Dot Accent", WeatherIconPreset.M_DOT_ACCENT, BatteryIconPreset.M_DOT_ACCENT, StepsIconPreset.M_DOT_ACCENT),
+    M_DOT_ACCENT(37, "Accent Duo", WeatherIconPreset.M_DOT_ACCENT, BatteryIconPreset.M_DOT_ACCENT, StepsIconPreset.M_DOT_ACCENT),
     M_SQUARE_TILE(38, "Square Tile", WeatherIconPreset.M_SQUARE_TILE, BatteryIconPreset.M_SQUARE_TILE, StepsIconPreset.M_SQUARE_TILE),
     M_AURORA_RING(39, "Aurora Ring", WeatherIconPreset.M_AURORA_RING, BatteryIconPreset.M_AURORA_RING, StepsIconPreset.M_AURORA_RING);
 

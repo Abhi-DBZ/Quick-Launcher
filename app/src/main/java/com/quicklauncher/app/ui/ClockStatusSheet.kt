@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -107,6 +108,35 @@ fun ClockStatusSheet(
     val statusTheme by settings.statusIconTheme.collectAsState()
     val clockScale by settings.clockScale.collectAsState()
     val weatherScale by settings.weatherScale.collectAsState()
+    val weatherColorIconSetting by settings.weatherColorIcon.collectAsState()
+    // Full lists with previews, the same pickers as in Settings
+    var showClockGallery by remember { mutableStateOf(false) }
+    var showThemeGallery by remember { mutableStateOf(false) }
+    if (showClockGallery) {
+        ClockStylePickerDialog(
+            current = clockStyle,
+            clockFormatMode = clockFormat,
+            onSelect = {
+                settings.setClockStyle(it)
+                showClockGallery = false
+            },
+            onDismiss = { showClockGallery = false }
+        )
+    }
+    if (showThemeGallery) {
+        StatusIconPresetPickerDialog(
+            title = "Status icon themes",
+            items = StatusIconTheme.entries,
+            selected = statusTheme,
+            labelOf = { it.label },
+            onSelect = {
+                settings.setStatusIconTheme(it)
+                showThemeGallery = false
+            },
+            onDismiss = { showThemeGallery = false },
+            preview = { theme -> StatusThemePreview(theme, weatherColorIconSetting) }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -141,7 +171,7 @@ fun ClockStatusSheet(
             }
             Spacer(Modifier.height(6.dp))
 
-            ClockStatusPreview(settings = settings)
+            AccentTheme { ClockStatusPreview(settings = settings) }
             Text(
                 text = "Live preview at your Home screen size",
                 style = MaterialTheme.typography.labelSmall,
@@ -157,14 +187,16 @@ fun ClockStatusSheet(
                 options = ClockStyle.entries,
                 selected = clockStyle,
                 labelOf = { it.label },
-                onSelect = settings::setClockStyle
+                onSelect = settings::setClockStyle,
+                onBrowse = { showClockGallery = true }
             )
             StepperChoiceRow(
                 title = "Icon theme",
                 options = StatusIconTheme.entries,
                 selected = statusTheme,
                 labelOf = { it.label },
-                onSelect = settings::setStatusIconTheme
+                onSelect = settings::setStatusIconTheme,
+                onBrowse = { showThemeGallery = true }
             )
             Row(
                 modifier = Modifier
@@ -407,7 +439,8 @@ private fun <T> StepperChoiceRow(
     options: List<T>,
     selected: T,
     labelOf: (T) -> String,
-    onSelect: (T) -> Unit
+    onSelect: (T) -> Unit,
+    onBrowse: (() -> Unit)? = null
 ) {
     var open by remember { mutableStateOf(false) }
     val n = options.size
@@ -432,7 +465,7 @@ private fun <T> StepperChoiceRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .widthIn(min = 108.dp, max = 136.dp)
+                            .widthIn(min = 92.dp, max = 118.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { open = true }
                             .padding(vertical = 8.dp)
@@ -444,6 +477,24 @@ private fun <T> StepperChoiceRow(
                 }
                 IconButton(onClick = { onSelect(options[(idx + 1) % n]) }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.ChevronRight, contentDescription = "Next $title")
+                }
+            }
+        }
+        if (onBrowse != null) {
+            Spacer(Modifier.width(6.dp))
+            Surface(
+                onClick = onBrowse,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.GridView,
+                        contentDescription = "See all ${title.lowercase()}s",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
