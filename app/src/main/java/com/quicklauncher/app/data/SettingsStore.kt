@@ -896,11 +896,27 @@ class SettingsStore(context: Context) {
      * the steps carried from before the restart.
      */
     private fun repairNonResettingCounter(s: StepState): StepState {
-        if (s.baseline != 0 || s.carried <= 0) return s
+        // Also with nothing carried: a new day that began after a restart got baseline 0 as well
+        if (s.baseline != 0) return s
         val minutesSinceBoot = android.os.SystemClock.elapsedRealtime() / 60_000L
         // Nobody walks more than 40,000 steps between a restart and the end of that day
         val mostWalkable = minOf(minutesSinceBoot * MAX_STEPS_PER_MINUTE, 40_000L) + 500
         return if (s.lastTotal > mostWalkable) s.copy(baseline = s.lastTotal) else s
+    }
+
+    /** Starts today's count again from 0 (the steps sheet's "Reset today's count"). */
+    @Synchronized
+    fun resetStepsToday() {
+        val s = stepState ?: savedStepState() ?: return
+        val reset = s.copy(baseline = s.lastTotal, carried = 0)
+        stepState = reset
+        writeStepState(reset, sync = false)
+        loadHours()
+        if (hourDate == reset.date) {
+            hourSteps = IntArray(24)
+            hourLastSteps = 0
+            hourLastMs = System.currentTimeMillis()
+        }
     }
 
     /** Saves the step counter now (screen off, shutdown, Vega going to the background). */

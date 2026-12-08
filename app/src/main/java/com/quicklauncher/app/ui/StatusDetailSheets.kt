@@ -707,6 +707,32 @@ private fun StepsDetail(liveSteps: Int?, use24h: Boolean) {
             RoundIconButton(Icons.Rounded.Add, "Raise goal") { settings.setStepGoal(goal + 500) }
         }
     }
+
+    // A count that went wrong (for example after a phone restart) can be started again
+    var confirmReset by remember { mutableStateOf(false) }
+    androidx.compose.material3.TextButton(
+        onClick = { confirmReset = true },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Reset today's count", color = cs.onSurfaceVariant)
+    }
+    if (confirmReset) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset today's steps?") },
+            text = { Text("Today's count starts again from 0 now. Use this if the number is clearly wrong; earlier days stay as they are.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    settings.resetStepsToday()
+                    confirmReset = false
+                    android.widget.Toast.makeText(context, "Today's steps reset. Home updates within a minute", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Reset") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.27.1
+### 🐛 Bug Fixes
+- **Step Count Still Too High After a Restart**: v0.26.1's repair missed one case: when a new day's first step reading came after a phone restart, Vega could still count the phone's whole running total (tens of thousands) as today's steps. That case is now repaired automatically when you open Home
+- **Reset Today's Count**: The steps sheet has a new "Reset today's count" button at the bottom, to start today again from 0 if the number is ever clearly wrong. Earlier days are not touched
+
 ## v0.27.0
 ### ✨ New Features
 - **Rain Alert**: When the hourly forecast has rain coming in the next three hours, a line under the clock says so, such as "Rain in about 40 min · 70%". Tap it for the weather sheet. Switch it off in Settings > Home screen > Weather
