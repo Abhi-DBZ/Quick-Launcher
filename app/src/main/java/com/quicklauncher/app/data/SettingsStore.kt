@@ -92,6 +92,7 @@ class SettingsStore(context: Context) {
     private val _hideStatusBar = MutableStateFlow(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
     private val _homeButtonStyle = MutableStateFlow(HomeButtonStyle.fromCode(prefs.getInt(KEY_HOME_BUTTON_STYLE, HomeButtonStyle.TONAL.code)))
     private val _openAnimation = MutableStateFlow(OpenAnimation.fromCode(prefs.getInt(KEY_OPEN_ANIMATION, OpenAnimation.SYSTEM.code)))
+    private val _scannerTarget = MutableStateFlow(prefs.getString(KEY_SCANNER_TARGET, "") ?: "")
     private val _closeAnimation = MutableStateFlow(CloseAnimation.fromCode(prefs.getInt(KEY_CLOSE_ANIMATION, CloseAnimation.SYSTEM.code)))
     private val _homeButtonIcon = MutableStateFlow(HomeButtonIcon.fromCode(prefs.getInt(KEY_HOME_BUTTON_ICON, HomeButtonIcon.VEGA_STAR.code)))
     private val initialIconTheme = if (prefs.contains(KEY_ICON_THEME_STYLE)) {
@@ -184,6 +185,8 @@ class SettingsStore(context: Context) {
     val hideStatusBar: StateFlow<Boolean> = _hideStatusBar
     val homeButtonStyle: StateFlow<HomeButtonStyle> = _homeButtonStyle
     val openAnimation: StateFlow<OpenAnimation> = _openAnimation
+    /** Which app the Scan barcode / QR action opens: "" = Auto (see BarcodeScanner). Not backed up: it is per phone. */
+    val scannerTarget: StateFlow<String> = _scannerTarget
     val closeAnimation: StateFlow<CloseAnimation> = _closeAnimation
     val homeButtonIcon: StateFlow<HomeButtonIcon> = _homeButtonIcon
     val iconThemeStyle: StateFlow<IconThemeStyle> = _iconThemeStyle
@@ -602,6 +605,11 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_HIDE_STATUS_BAR, hide).apply()
     }
 
+    fun setScannerTarget(key: String) {
+        _scannerTarget.value = key
+        prefs.edit().putString(KEY_SCANNER_TARGET, key).apply()
+    }
+
     fun setOpenAnimation(value: OpenAnimation) {
         _openAnimation.value = value
         prefs.edit().putInt(KEY_OPEN_ANIMATION, value.code).apply()
@@ -735,14 +743,34 @@ class SettingsStore(context: Context) {
             baseline = 0
         }
         if (baseline > sensorTotal) baseline = sensorTotal
-        prefs.edit()
-            .putString(KEY_STEP_DATE, dateKey)
-            .putInt(KEY_STEP_BASELINE, baseline)
-            .putInt(KEY_STEP_CARRIED, carried)
-            .putInt(KEY_STEP_LAST_TOTAL, sensorTotal)
-            .putInt(KEY_STEP_BOOT_COUNT, bootCount)
-            .apply()
+        // Writing on every step would keep the disk busy (and make Android wait for those
+        // writes whenever Vega goes to the background), so save only real changes, then at
+        // most every 40 steps or 2 minutes.
+        val now = System.currentTimeMillis()
+        val structural = savedDate != dateKey || rebooted ||
+            baseline != prefs.getInt(KEY_STEP_BASELINE, -1) || bootCount != savedBoot
+        if (structural || lastTotal < 0 || sensorTotal - lastTotal >= 40 || now - lastStepSaveMs > 120_000L) {
+            lastStepSaveMs = now
+            prefs.edit()
+                .putString(KEY_STEP_DATE, dateKey)
+                .putInt(KEY_STEP_BASELINE, baseline)
+                .putInt(KEY_STEP_CARRIED, carried)
+                .putInt(KEY_STEP_LAST_TOTAL, sensorTotal)
+                .putInt(KEY_STEP_BOOT_COUNT, bootCount)
+                .apply()
+        }
         return carried + (sensorTotal - baseline)
+    }
+
+    private var lastStepSaveMs = 0L
+
+    /** Today's steps as last saved (for previews that do not listen to the sensor). */
+    fun lastKnownStepsToday(dateKey: String): Int {
+        if (prefs.getString(KEY_STEP_DATE, "") != dateKey) return 0
+        val baseline = prefs.getInt(KEY_STEP_BASELINE, -1)
+        val last = prefs.getInt(KEY_STEP_LAST_TOTAL, -1)
+        if (baseline < 0 || last < baseline) return prefs.getInt(KEY_STEP_CARRIED, 0)
+        return prefs.getInt(KEY_STEP_CARRIED, 0) + (last - baseline)
     }
 
     fun createFolder(
@@ -1180,6 +1208,7 @@ class SettingsStore(context: Context) {
         private const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
         private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
         private const val KEY_OPEN_ANIMATION = "open_animation"
+        private const val KEY_SCANNER_TARGET = "scanner_target"
         private const val KEY_CLOSE_ANIMATION = "close_animation"
         private const val KEY_HOME_BUTTON_ICON = "home_button_icon"
         private const val KEY_MONO_APP_ICONS = "mono_app_icons"

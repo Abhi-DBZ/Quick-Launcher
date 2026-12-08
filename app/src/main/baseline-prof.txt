@@ -1,0 +1,2 @@
+HSPLcom/quicklauncher/app/**->**(**)**
+Lcom/quicklauncher/app/**;

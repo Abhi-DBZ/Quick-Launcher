@@ -40,6 +40,26 @@ enum class ClockStyle(val code: Int, val label: String) {
     DAY_HERO(27, "Day Headline"),
     ZEN_STRIP(28, "Zen Strip"),
     DUO_BUBBLE(29, "Dual Tiles"),
+    NEO_GROTESK(30, "Neo Grotesk"),
+    GRADIENT_FILL(31, "Gradient Fill"),
+    OUTLINE_STROKE(32, "Outline"),
+    FLIP_TILES(33, "Flip Tiles"),
+    STACKED_PILLS(34, "Stacked Pills"),
+    MINUTE_RING(35, "Minute Ring"),
+    DAY_ARC(36, "Day Arc"),
+    GLASS_CARD(37, "Glass Card"),
+    BIG_DATE(38, "Big Date"),
+    TIMELINE(39, "Timeline"),
+    SPORT_ITALIC(40, "Sport Italic"),
+    TALL_CONDENSED(41, "Tall Condensed"),
+    WIDE_LIGHT(42, "Wide Light"),
+    HOUR_DOTS(43, "Hour Dots"),
+    BOLD_ANALOG(44, "Bold Analog"),
+    WORDS_BOLD(45, "Words Bold"),
+    BRACKETS(46, "Brackets"),
+    UNDERLINE(47, "Underline"),
+    POSTER(48, "Poster"),
+    NEON_GLOW(49, "Neon Glow"),
     HIDDEN(2, "Hidden");
 
     companion object {
@@ -390,7 +410,27 @@ enum class WeatherIconPreset(val code: Int, val label: String) {
     RING_BADGE(16, "Ring Badge"),
     FROSTED(17, "Frosted"),
     OCEAN(18, "Ocean"),
-    MONO_SOLID(19, "Mono Solid");
+    MONO_SOLID(19, "Mono Solid"),
+    M_GLASS_TILE(20, "Glass Tile"),
+    M_GRADIENT_ORB(21, "Gradient Orb"),
+    M_OUTLINE_RING(22, "Outline Ring"),
+    M_DUOTONE_TILE(23, "Duotone Tile"),
+    M_CANDY(24, "Candy"),
+    M_MIDNIGHT(25, "Midnight"),
+    M_SHARP_LINE(26, "Sharp Line"),
+    M_BUBBLE_POP(27, "Bubble Pop"),
+    M_SOFT_RAISED(28, "Soft Raised"),
+    M_ACCENT_SOLID(29, "Accent Solid"),
+    M_EMBER(30, "Ember"),
+    M_MINT_FRESH(31, "Mint Fresh"),
+    M_LAVENDER(32, "Lavender"),
+    M_OCEAN_GLASS(33, "Ocean Glass"),
+    M_CARBON(34, "Carbon"),
+    M_PAPER(35, "Paper"),
+    M_OUTLINE_SQUARE(36, "Outline Square"),
+    M_DOT_ACCENT(37, "Dot Accent"),
+    M_SQUARE_TILE(38, "Square Tile"),
+    M_AURORA_RING(39, "Aurora Ring");
 
     companion object {
         fun fromCode(code: Int): WeatherIconPreset = entries.firstOrNull { it.code == code } ?: LAYERED
@@ -417,7 +457,27 @@ enum class BatteryIconPreset(val code: Int, val label: String) {
     RING_TILE(16, "Ring Tile"),
     FROSTED(17, "Frosted"),
     PROGRESS_LINE(18, "Progress Line"),
-    SOLID_CELL(19, "Solid Cell");
+    SOLID_CELL(19, "Solid Cell"),
+    M_GLASS_TILE(20, "Glass Tile"),
+    M_GRADIENT_ORB(21, "Gradient Orb"),
+    M_OUTLINE_RING(22, "Outline Ring"),
+    M_DUOTONE_TILE(23, "Duotone Tile"),
+    M_CANDY(24, "Candy"),
+    M_MIDNIGHT(25, "Midnight"),
+    M_SHARP_LINE(26, "Sharp Line"),
+    M_BUBBLE_POP(27, "Bubble Pop"),
+    M_SOFT_RAISED(28, "Soft Raised"),
+    M_ACCENT_SOLID(29, "Accent Solid"),
+    M_EMBER(30, "Ember"),
+    M_MINT_FRESH(31, "Mint Fresh"),
+    M_LAVENDER(32, "Lavender"),
+    M_OCEAN_GLASS(33, "Ocean Glass"),
+    M_CARBON(34, "Carbon"),
+    M_PAPER(35, "Paper"),
+    M_OUTLINE_SQUARE(36, "Outline Square"),
+    M_DOT_ACCENT(37, "Dot Accent"),
+    M_SQUARE_TILE(38, "Square Tile"),
+    M_AURORA_RING(39, "Aurora Ring");
 
     companion object {
         fun fromCode(code: Int): BatteryIconPreset = entries.firstOrNull { it.code == code } ?: CAPSULE
@@ -444,7 +504,27 @@ enum class StepsIconPreset(val code: Int, val label: String) {
     RING_TILE(16, "Ring Tile"),
     FROSTED(17, "Frosted"),
     WALKER(18, "Walker"),
-    SOLID_FOOT(19, "Solid Foot");
+    SOLID_FOOT(19, "Solid Foot"),
+    M_GLASS_TILE(20, "Glass Tile"),
+    M_GRADIENT_ORB(21, "Gradient Orb"),
+    M_OUTLINE_RING(22, "Outline Ring"),
+    M_DUOTONE_TILE(23, "Duotone Tile"),
+    M_CANDY(24, "Candy"),
+    M_MIDNIGHT(25, "Midnight"),
+    M_SHARP_LINE(26, "Sharp Line"),
+    M_BUBBLE_POP(27, "Bubble Pop"),
+    M_SOFT_RAISED(28, "Soft Raised"),
+    M_ACCENT_SOLID(29, "Accent Solid"),
+    M_EMBER(30, "Ember"),
+    M_MINT_FRESH(31, "Mint Fresh"),
+    M_LAVENDER(32, "Lavender"),
+    M_OCEAN_GLASS(33, "Ocean Glass"),
+    M_CARBON(34, "Carbon"),
+    M_PAPER(35, "Paper"),
+    M_OUTLINE_SQUARE(36, "Outline Square"),
+    M_DOT_ACCENT(37, "Dot Accent"),
+    M_SQUARE_TILE(38, "Square Tile"),
+    M_AURORA_RING(39, "Aurora Ring");
 
     companion object {
         fun fromCode(code: Int): StepsIconPreset = entries.firstOrNull { it.code == code } ?: SOLES
@@ -452,7 +532,8 @@ enum class StepsIconPreset(val code: Int, val label: String) {
 }
 
 /**
- * Unified 20 status bar icon themes pairing coordinated Weather, Battery, and Steps styles.
+ * Status icon themes pairing coordinated Weather, Battery and Steps styles. Codes 20-39 are
+ * the "modern" tile themes drawn by ModernStatusIcon (see ModernStatusStyle).
  */
 enum class StatusIconTheme(
     val code: Int,
@@ -480,7 +561,27 @@ enum class StatusIconTheme(
     RING_BADGE(16, "Ring Badge", WeatherIconPreset.RING_BADGE, BatteryIconPreset.RING_TILE, StepsIconPreset.RING_TILE),
     FROSTED_GLASS(17, "Frosted Glass", WeatherIconPreset.FROSTED, BatteryIconPreset.FROSTED, StepsIconPreset.FROSTED),
     OCEAN_CALM(18, "Ocean Calm", WeatherIconPreset.OCEAN, BatteryIconPreset.PROGRESS_LINE, StepsIconPreset.WALKER),
-    MONO_SOLID(19, "Mono Solid", WeatherIconPreset.MONO_SOLID, BatteryIconPreset.SOLID_CELL, StepsIconPreset.SOLID_FOOT);
+    MONO_SOLID(19, "Mono Solid", WeatherIconPreset.MONO_SOLID, BatteryIconPreset.SOLID_CELL, StepsIconPreset.SOLID_FOOT),
+    M_GLASS_TILE(20, "Glass Tile", WeatherIconPreset.M_GLASS_TILE, BatteryIconPreset.M_GLASS_TILE, StepsIconPreset.M_GLASS_TILE),
+    M_GRADIENT_ORB(21, "Gradient Orb", WeatherIconPreset.M_GRADIENT_ORB, BatteryIconPreset.M_GRADIENT_ORB, StepsIconPreset.M_GRADIENT_ORB),
+    M_OUTLINE_RING(22, "Outline Ring", WeatherIconPreset.M_OUTLINE_RING, BatteryIconPreset.M_OUTLINE_RING, StepsIconPreset.M_OUTLINE_RING),
+    M_DUOTONE_TILE(23, "Duotone Tile", WeatherIconPreset.M_DUOTONE_TILE, BatteryIconPreset.M_DUOTONE_TILE, StepsIconPreset.M_DUOTONE_TILE),
+    M_CANDY(24, "Candy", WeatherIconPreset.M_CANDY, BatteryIconPreset.M_CANDY, StepsIconPreset.M_CANDY),
+    M_MIDNIGHT(25, "Midnight", WeatherIconPreset.M_MIDNIGHT, BatteryIconPreset.M_MIDNIGHT, StepsIconPreset.M_MIDNIGHT),
+    M_SHARP_LINE(26, "Sharp Line", WeatherIconPreset.M_SHARP_LINE, BatteryIconPreset.M_SHARP_LINE, StepsIconPreset.M_SHARP_LINE),
+    M_BUBBLE_POP(27, "Bubble Pop", WeatherIconPreset.M_BUBBLE_POP, BatteryIconPreset.M_BUBBLE_POP, StepsIconPreset.M_BUBBLE_POP),
+    M_SOFT_RAISED(28, "Soft Raised", WeatherIconPreset.M_SOFT_RAISED, BatteryIconPreset.M_SOFT_RAISED, StepsIconPreset.M_SOFT_RAISED),
+    M_ACCENT_SOLID(29, "Accent Solid", WeatherIconPreset.M_ACCENT_SOLID, BatteryIconPreset.M_ACCENT_SOLID, StepsIconPreset.M_ACCENT_SOLID),
+    M_EMBER(30, "Ember", WeatherIconPreset.M_EMBER, BatteryIconPreset.M_EMBER, StepsIconPreset.M_EMBER),
+    M_MINT_FRESH(31, "Mint Fresh", WeatherIconPreset.M_MINT_FRESH, BatteryIconPreset.M_MINT_FRESH, StepsIconPreset.M_MINT_FRESH),
+    M_LAVENDER(32, "Lavender", WeatherIconPreset.M_LAVENDER, BatteryIconPreset.M_LAVENDER, StepsIconPreset.M_LAVENDER),
+    M_OCEAN_GLASS(33, "Ocean Glass", WeatherIconPreset.M_OCEAN_GLASS, BatteryIconPreset.M_OCEAN_GLASS, StepsIconPreset.M_OCEAN_GLASS),
+    M_CARBON(34, "Carbon", WeatherIconPreset.M_CARBON, BatteryIconPreset.M_CARBON, StepsIconPreset.M_CARBON),
+    M_PAPER(35, "Paper", WeatherIconPreset.M_PAPER, BatteryIconPreset.M_PAPER, StepsIconPreset.M_PAPER),
+    M_OUTLINE_SQUARE(36, "Outline Square", WeatherIconPreset.M_OUTLINE_SQUARE, BatteryIconPreset.M_OUTLINE_SQUARE, StepsIconPreset.M_OUTLINE_SQUARE),
+    M_DOT_ACCENT(37, "Dot Accent", WeatherIconPreset.M_DOT_ACCENT, BatteryIconPreset.M_DOT_ACCENT, StepsIconPreset.M_DOT_ACCENT),
+    M_SQUARE_TILE(38, "Square Tile", WeatherIconPreset.M_SQUARE_TILE, BatteryIconPreset.M_SQUARE_TILE, StepsIconPreset.M_SQUARE_TILE),
+    M_AURORA_RING(39, "Aurora Ring", WeatherIconPreset.M_AURORA_RING, BatteryIconPreset.M_AURORA_RING, StepsIconPreset.M_AURORA_RING);
 
     /** Themes that always draw Weather, Battery and Steps in a single ink colour. */
     val isMonochrome: Boolean get() = this == MONOCHROME_INK || this == MONO_SOLID

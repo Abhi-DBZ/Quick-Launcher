@@ -180,7 +180,7 @@ enum class SettingsCategory(val title: String) {
 private enum class LookSubSection(val label: String) {
     ALL("All"),
     COLORS("Colors"),
-    TEXT_CLOCK("Text & sizes"),
+    TEXT_CLOCK("Text"),
     ICONS("Icons"),
     BUTTON("Button")
 }
@@ -323,6 +323,8 @@ fun SettingsScreen(
     var showNotifAppsDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureTrigger?>(null) }
+    var showScannerPicker by remember { mutableStateOf(false) }
+    val scannerTarget by settings.scannerTarget.collectAsState()
 
     val updateState by appUpdater.state.collectAsState()
     val notifAccessGranted = NotificationStore.isAccessGranted(context)
@@ -397,23 +399,15 @@ fun SettingsScreen(
                             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        LookSubSection.entries.forEach { tab ->
-                            FilterChip(
-                                selected = lookSubSection == tab,
-                                onClick = {
-                                    lookSubSection = tab
-                                },
-                                label = { Text(tab.label, maxLines = 1) },
-                                shape = CircleShape
-                            )
-                        }
-                    }
+                    AdaptiveChoiceRow(
+                        title = null,
+                        options = LookSubSection.entries,
+                        selected = lookSubSection,
+                        labelOf = { it.label },
+                        onSelect = { lookSubSection = it },
+                        horizontalPadding = 0.dp,
+                        chipShape = CircleShape
+                    )
                     }
                 }
                 val settingsBounce = rememberBounceOverscroll()
@@ -655,7 +649,7 @@ fun SettingsScreen(
                                                 preset = statusIconTheme.weather,
                                                 colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
                                                 tint = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(if (isModernStatusPreset(statusIconTheme.weather.code)) 20.dp else 16.dp)
                                             )
                                             BatteryPresetIcon(
                                                 percent = 78,
@@ -663,12 +657,12 @@ fun SettingsScreen(
                                                 preset = statusIconTheme.battery,
                                                 tint = MaterialTheme.colorScheme.onSurface,
                                                 monochrome = isMono,
-                                                modifier = Modifier.size(width = 18.dp, height = 11.dp)
+                                                modifier = if (isModernStatusPreset(statusIconTheme.battery.code)) Modifier.size(20.dp) else Modifier.size(width = 18.dp, height = 11.dp)
                                             )
                                             StepsPresetIcon(
                                                 preset = statusIconTheme.steps,
                                                 tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp)
+                                                modifier = Modifier.size(if (isModernStatusPreset(statusIconTheme.steps.code)) 20.dp else 15.dp)
                                             )
                                         }
                                     }
@@ -1291,6 +1285,12 @@ fun SettingsScreen(
                                     subtitle = "${homeButtonIcon.label} · ${homeButtonStyle.label}",
                                     onClick = { onSelectCategory(SettingsCategory.LOOK) }
                                 )
+                                SettingRow(
+                                    title = "QR scanner",
+                                    subtitle = "Opened by the Scan barcode / QR action: " +
+                                        com.quicklauncher.app.core.BarcodeScanner.labelFor(context, scannerTarget),
+                                    onClick = { showScannerPicker = true }
+                                )
                             }
                             // 3. How apps open and how Home comes back
                             SettingsSection("App animations") {
@@ -1783,6 +1783,53 @@ fun SettingsScreen(
         )
     }
 
+    if (showScannerPicker) {
+        // Every scanner found on this phone; the phone's default (Quick Settings tile) is marked
+        val scannerOptions = remember { com.quicklauncher.app.core.BarcodeScanner.availableOptions(context) }
+        AlertDialog(
+            onDismissRequest = { showScannerPicker = false },
+            title = { Text("QR scanner") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                    items(scannerOptions.size) { i ->
+                        val opt = scannerOptions[i]
+                        val isSel = opt.key == scannerTarget
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    settings.setScannerTarget(opt.key)
+                                    showScannerPicker = false
+                                }
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSel) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showScannerPicker = false
+                    com.quicklauncher.app.core.BarcodeScanner.scan(context, scannerTarget)
+                }) { Text("Test") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showScannerPicker = false }) { Text("Close") }
+            }
+        )
+    }
+
     if (showClockStylePicker) {
         ClockStylePickerDialog(
             current = clockStyle,
@@ -1987,7 +2034,7 @@ fun SettingsScreen(
                         preset = theme.weather,
                         colorMode = !isMono,
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(if (isModernStatusPreset(theme.weather.code)) 24.dp else 20.dp)
                     )
                     BatteryPresetIcon(
                         percent = 78,
@@ -1995,12 +2042,12 @@ fun SettingsScreen(
                         preset = theme.battery,
                         tint = MaterialTheme.colorScheme.onSurface,
                         monochrome = isMono,
-                        modifier = Modifier.size(width = 22.dp, height = 14.dp)
+                        modifier = if (isModernStatusPreset(theme.battery.code)) Modifier.size(24.dp) else Modifier.size(width = 22.dp, height = 14.dp)
                     )
                     StepsPresetIcon(
                         preset = theme.steps,
                         tint = if (isMono) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(if (isModernStatusPreset(theme.steps.code)) 24.dp else 19.dp)
                     )
                 }
             }
@@ -2297,26 +2344,8 @@ private fun <T> ChipRowSetting(
     labelOf: (T) -> String,
     onSelect: (T) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Text(text = title, style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            options.forEach { option ->
-                FilterChip(
-                    selected = option == selected,
-                    onClick = { onSelect(option) },
-                    label = { Text(labelOf(option)) }
-                )
-            }
-        }
-    }
+    // Chips when they fit on one line, otherwise a dropdown: never a sideways-scrolling row
+    AdaptiveChoiceRow(title = title, options = options, selected = selected, labelOf = labelOf, onSelect = onSelect)
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 }
 

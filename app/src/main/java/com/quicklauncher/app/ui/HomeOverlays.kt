@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.quicklauncher.app.ui
 
 import android.appwidget.AppWidgetProviderInfo
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1298,12 +1301,11 @@ fun FolderEditorDialog(
                 Spacer(Modifier.height(8.dp))
 
                 // Compact folder icon selector strip: Icon Pack option (when active) + 16 fixed glyphs
-                Row(
+                FlowRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (iconLoader != null) {
                         val packSelected = iconPackDrawable.isNotBlank()
@@ -1389,12 +1391,11 @@ fun FolderEditorDialog(
                 Spacer(Modifier.height(6.dp))
 
                 // Single compact row for List/Grid, Columns, Hide names, and + Shortcut
-                Row(
+                FlowRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
                         selected = !useGrid,
@@ -1434,10 +1435,9 @@ fun FolderEditorDialog(
                 }
 
                 if (selectedShortcuts.isNotEmpty()) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -1700,21 +1700,16 @@ internal fun IconPackDrawablePickerDialog(
                     )
                 } else {
                     if (installedPacks.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            installedPacks.forEach { pack ->
-                                FilterChip(
-                                    selected = pack.packageName == activePack,
-                                    onClick = { activePack = pack.packageName },
-                                    label = { Text(pack.label, maxLines = 1) },
-                                    shape = CircleShape
-                                )
-                            }
-                        }
+                        val packNow = installedPacks.firstOrNull { it.packageName == activePack } ?: installedPacks.first()
+                        AdaptiveChoiceRow(
+                            title = "Icon pack",
+                            options = installedPacks,
+                            selected = packNow,
+                            labelOf = { it.label },
+                            onSelect = { activePack = it.packageName },
+                            horizontalPadding = 0.dp,
+                            chipShape = CircleShape
+                        )
                         Spacer(Modifier.height(8.dp))
                     }
                     OutlinedTextField(
@@ -2253,21 +2248,15 @@ fun WidgetActionSheet(
 
                         if (moveResizeExpanded) {
                             Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                WidgetPosition.entries.forEach { pos ->
-                                    FilterChip(
-                                        selected = pos == currentPosition,
-                                        onClick = { onSetPosition(pos) },
-                                        label = { Text(pos.label, maxLines = 1) },
-                                        shape = CircleShape
-                                    )
-                                }
-                            }
+                            AdaptiveChoiceRow(
+                                title = "Position",
+                                options = WidgetPosition.entries,
+                                selected = currentPosition,
+                                labelOf = { it.label },
+                                onSelect = onSetPosition,
+                                horizontalPadding = 0.dp,
+                                chipShape = CircleShape
+                            )
                             Spacer(Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2377,12 +2366,11 @@ fun WidgetActionSheet(
                 }
 
                 // Quick action chips row
-                Row(
+                FlowRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (totalWidgets > 1 && widgetIndex > 0) {
                         FilterChip(

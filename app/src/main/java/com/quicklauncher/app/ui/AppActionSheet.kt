@@ -55,6 +55,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -268,6 +269,32 @@ fun AppActionSheet(
                             )
                         }
                     }
+                    // Uninstall sits apart from the everyday actions, next to the heart
+                    IconButton(
+                        onClick = { dismissAnimated { onUninstall() } },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Uninstall",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onToggleFavorite()
+                            dismissAnimated()
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
 
                 // Active Notification preview inside pop-up (with Dismiss button)
@@ -416,54 +443,36 @@ fun AppActionSheet(
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
 
-                // Action grid: every option visible at once, five per row (no sideways scrolling)
+                // One row of actions (favourite and uninstall live in the header)
                 val quickActions = buildList {
-                    add(
-                        QuickActionSpec(
-                            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            label = if (isFavorite) "Unpin" else "Favorite",
-                            highlighted = isFavorite
-                        ) {
-                            onToggleFavorite()
-                            dismissAnimated()
-                        }
-                    )
-                    if (isFavorite && canMoveUp) add(QuickActionSpec(Icons.Rounded.ArrowUpward, "Move up", onClick = onMoveUp))
-                    if (isFavorite && canMoveDown) add(QuickActionSpec(Icons.Rounded.ArrowDownward, "Move down", onClick = onMoveDown))
+                    if (isFavorite && canMoveUp) add(QuickActionSpec(Icons.Rounded.ArrowUpward, "Up", onClick = onMoveUp))
+                    if (isFavorite && canMoveDown) add(QuickActionSpec(Icons.Rounded.ArrowDownward, "Down", onClick = onMoveDown))
                     add(QuickActionSpec(Icons.Rounded.CreateNewFolder, "Folder") { showFolderDialog = true })
-                    add(QuickActionSpec(Icons.Rounded.Edit, "Rename") { showRenameDialog = true })
-                    add(QuickActionSpec(Icons.Rounded.Palette, "Icon", highlighted = currentCustomIconSpec.isNotBlank()) { showIconPickerDialog = true })
+                    add(QuickActionSpec(Icons.Rounded.Edit, "Edit", highlighted = currentCustomIconSpec.isNotBlank()) { showRenameDialog = true })
                     add(
                         QuickActionSpec(
                             icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            label = if (isHidden) "Show app" else "Hide app"
+                            label = if (isHidden) "Show" else "Hide"
                         ) {
                             onToggleHidden()
                             dismissAnimated()
                         }
                     )
                     add(QuickActionSpec(Icons.Rounded.Info, "Info") { dismissAnimated { onAppInfo() } })
-                    add(QuickActionSpec(Icons.Rounded.DeleteOutline, "Uninstall") { dismissAnimated { onUninstall() } })
                 }
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                        .padding(horizontal = 6.dp)
                 ) {
-                    quickActions.chunked(QUICK_ACTIONS_PER_ROW).forEach { rowActions ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            rowActions.forEach { action ->
-                                PopupQuickAction(
-                                    icon = action.icon,
-                                    label = action.label,
-                                    highlighted = action.highlighted,
-                                    onClick = action.onClick,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            repeat(QUICK_ACTIONS_PER_ROW - rowActions.size) { Spacer(Modifier.weight(1f)) }
-                        }
+                    quickActions.forEach { action ->
+                        PopupQuickAction(
+                            icon = action.icon,
+                            label = action.label,
+                            highlighted = action.highlighted,
+                            onClick = action.onClick,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -471,29 +480,40 @@ fun AppActionSheet(
     }
 
     if (showRenameDialog) {
+        // Edit app: icon and name in one place
         var nameInput by remember(app.componentKey) { mutableStateOf(app.displayLabel) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text("Rename app") },
+            title = { Text("Edit app") },
             text = {
                 Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LazyAppIcon(
+                            app = app,
+                            iconLoader = iconLoader,
+                            packPackage = iconPackPackage,
+                            size = 58.dp,
+                            monochromeTint = monochromeTint,
+                            iconThemeStyle = iconThemeStyle,
+                            iconShape = iconShape
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { showIconPickerDialog = true }) { Text("Change icon") }
+                            if (currentCustomIconSpec.isNotBlank()) {
+                                TextButton(onClick = { onSetCustomIcon(null) }) { Text("Reset icon") }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
                         singleLine = true,
-                        label = { Text("Display name") },
+                        label = { Text("Name") },
+                        supportingText = { Text("Leave empty to use \"${app.originalLabel}\"") },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (app.displayLabel != app.originalLabel) {
-                        Spacer(Modifier.height(6.dp))
-                        TextButton(onClick = {
-                            onRename(null)
-                            showRenameDialog = false
-                            dismissAnimated()
-                        }) {
-                            Text("Reset to \"${app.originalLabel}\"")
-                        }
-                    }
                 }
             },
             confirmButton = {
@@ -598,12 +618,12 @@ fun AppActionSheet(
             onSelect = { spec ->
                 onSetCustomIcon(spec)
                 showIconPickerDialog = false
-                dismissAnimated()
+                if (!showRenameDialog) dismissAnimated()
             },
             onClear = {
                 onSetCustomIcon(null)
                 showIconPickerDialog = false
-                dismissAnimated()
+                if (!showRenameDialog) dismissAnimated()
             },
             onDismiss = { showIconPickerDialog = false }
         )
@@ -653,8 +673,6 @@ private fun PopupQuickAction(
         )
     }
 }
-
-private const val QUICK_ACTIONS_PER_ROW = 5
 
 private class QuickActionSpec(
     val icon: ImageVector,

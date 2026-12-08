@@ -148,6 +148,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -202,6 +207,7 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -827,7 +833,7 @@ fun HomeScreen(
                                                         preset = weatherIconPreset,
                                                         colorMode = weatherColorIcon && !statusIconTheme.isMonochrome,
                                                         tint = muted,
-                                                        modifier = Modifier.size((16f * weatherScale.coerceIn(0.5f, 2.2f)).dp)
+                                                        modifier = Modifier.size(((if (isModernStatusPreset(weatherIconPreset.code)) 21f else 16f) * weatherScale.coerceIn(0.5f, 2.2f)).dp)
                                                     )
                                                     Spacer(Modifier.width((3f * weatherScale.coerceIn(0.5f, 2.2f)).dp))
                                                 }
@@ -857,10 +863,14 @@ fun HomeScreen(
                                                             preset = batteryIconPreset,
                                                             tint = muted,
                                                             monochrome = statusIconTheme.isMonochrome || !weatherColorIcon,
-                                                            modifier = Modifier.size(
-                                                                width = (18f * batteryScale.coerceIn(0.5f, 2.2f)).dp,
-                                                                height = (12f * batteryScale.coerceIn(0.5f, 2.2f)).dp
-                                                            )
+                                                            modifier = if (isModernStatusPreset(batteryIconPreset.code)) {
+                                                                Modifier.size((21f * batteryScale.coerceIn(0.5f, 2.2f)).dp)
+                                                            } else {
+                                                                Modifier.size(
+                                                                    width = (18f * batteryScale.coerceIn(0.5f, 2.2f)).dp,
+                                                                    height = (12f * batteryScale.coerceIn(0.5f, 2.2f)).dp
+                                                                )
+                                                            }
                                                         )
                                                         Spacer(Modifier.width((3f * batteryScale.coerceIn(0.5f, 2.2f)).dp))
                                                     }
@@ -892,7 +902,7 @@ fun HomeScreen(
                                                     StepsPresetIcon(
                                                         preset = stepsIconPreset,
                                                         tint = stepsColor,
-                                                        modifier = Modifier.size((14f * stepsScale.coerceIn(0.5f, 2.2f)).dp)
+                                                        modifier = Modifier.size(((if (isModernStatusPreset(stepsIconPreset.code)) 21f else 14f) * stepsScale.coerceIn(0.5f, 2.2f)).dp)
                                                     )
                                                     Spacer(Modifier.width((3f * stepsScale.coerceIn(0.5f, 2.2f)).dp))
                                                     Text(
@@ -1238,7 +1248,8 @@ internal fun ClockHeader(
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
     compactPreview: Boolean = false,
-    onLongPress: (() -> Unit)? = null
+    onLongPress: (() -> Unit)? = null,
+    interactive: Boolean = true
 ) {
     if (style == ClockStyle.HIDDEN) {
         if (compactPreview) {
@@ -1278,8 +1289,18 @@ internal fun ClockHeader(
     val primary = MaterialTheme.colorScheme.primary
     val onBg = MaterialTheme.colorScheme.onBackground
     val muted = onBg.copy(alpha = 0.76f)
-    val clickClockMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = onClockClick, onLongClick = onLongPress)
-    val clickDateMod = if (compactPreview) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onDateClick, onLongClick = onLongPress)
+    val clickClockMod = if (compactPreview || !interactive) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = onClockClick, onLongClick = onLongPress)
+    val clickDateMod = if (compactPreview || !interactive) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onDateClick, onLongClick = onLongPress)
+    val hrShow = if (is24h) hourPadded else hourPlain
+    val monthDay = SimpleDateFormat("MMM d", Locale.getDefault()).format(date)
+    val monthName = SimpleDateFormat("MMMM", Locale.getDefault()).format(date)
+    val density = LocalDensity.current
+    val strokePx = with(density) { 1.6.dp.toPx() }
+    val paleAccent = Color(
+        red = primary.red * 0.4f + 0.6f,
+        green = primary.green * 0.4f + 0.6f,
+        blue = primary.blue * 0.4f + 0.6f
+    )
 
     when (style) {
         ClockStyle.DIGITAL -> {
@@ -1594,6 +1615,271 @@ internal fun ClockHeader(
             Spacer(Modifier.height(4.dp))
             Text(text = dateText, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
         }
+        // ----- v0.23 styles -----
+        ClockStyle.NEO_GROTESK -> {
+            Text(text = upperDate, style = MaterialTheme.typography.labelMedium.copy(fontSize = (12f * s).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+            Text(text = "$hrShow:$minStr", style = MaterialTheme.typography.displayLarge.copy(fontSize = (60f * s).sp, lineHeight = (62f * s).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-3f * s).sp), color = onBg, textAlign = textAlign, modifier = clickClockMod)
+        }
+        ClockStyle.GRADIENT_FILL -> {
+            Text(
+                text = "$hrShow:$minStr",
+                style = MaterialTheme.typography.displayLarge.merge(
+                    TextStyle(brush = Brush.linearGradient(listOf(primary, paleAccent)), fontSize = (54f * s).sp, fontWeight = FontWeight.Bold)
+                ),
+                textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.OUTLINE_STROKE -> {
+            Text(
+                text = "$hrShow:$minStr",
+                style = MaterialTheme.typography.displayLarge.merge(
+                    TextStyle(drawStyle = Stroke(width = strokePx), fontSize = (60f * s).sp, lineHeight = (64f * s).sp, fontWeight = FontWeight.ExtraBold)
+                ),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = primary, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.FLIP_TILES -> {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = clickClockMod) {
+                listOf(hourPadded, minStr).forEach { part ->
+                    Box(contentAlignment = Alignment.Center) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)) {
+                            Text(text = part, style = MaterialTheme.typography.displayMedium.copy(fontSize = (40f * s).sp, fontWeight = FontWeight.Bold), color = onBg, modifier = Modifier.padding(horizontal = (12f * s).dp, vertical = (4f * s).dp))
+                        }
+                        Box(modifier = Modifier.matchParentSize().padding(vertical = 0.dp), contentAlignment = Alignment.Center) {
+                            Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(Color.Black.copy(alpha = 0.55f)))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.STACKED_PILLS -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(shape = RoundedCornerShape(50), color = primary) {
+                        Text(text = hourPadded, style = MaterialTheme.typography.headlineLarge.copy(fontSize = (30f * s).sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = (14f * s).dp))
+                    }
+                    Surface(shape = RoundedCornerShape(50), color = Color.Transparent, border = BorderStroke(2.dp, primary)) {
+                        Text(text = minStr, style = MaterialTheme.typography.headlineLarge.copy(fontSize = (30f * s).sp, fontWeight = FontWeight.Medium), color = onBg, modifier = Modifier.padding(horizontal = (14f * s).dp))
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = clickDateMod) {
+                    Text(text = dayOnly, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted)
+                    Text(text = monthDay, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted)
+                }
+            }
+        }
+        ClockStyle.MINUTE_RING -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size((68f * s).dp)) {
+                    val track = onBg.copy(alpha = 0.16f)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val sw = size.minDimension * 0.07f
+                        drawCircle(track, radius = size.minDimension / 2f - sw, style = Stroke(sw))
+                        drawArc(primary, -90f, 360f * minute / 60f, false, topLeft = Offset(sw, sw), size = Size(size.width - 2 * sw, size.height - 2 * sw), style = Stroke(sw, cap = StrokeCap.Round))
+                    }
+                    Text(text = hrShow, style = MaterialTheme.typography.headlineMedium.copy(fontSize = (26f * s).sp, fontWeight = FontWeight.Bold), color = onBg)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(text = ":$minStr$amPm", style = MaterialTheme.typography.headlineMedium.copy(fontSize = (26f * s).sp, fontWeight = FontWeight.Light), color = onBg)
+                    Text(text = dateText, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * s).sp), color = muted, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.DAY_ARC -> {
+            val progress = (hour24 * 60 + minute) / 1440f
+            val dash = onBg.copy(alpha = 0.28f)
+            Box(contentAlignment = Alignment.BottomCenter, modifier = Modifier.size(width = (156f * s).dp, height = (88f * s).dp).then(clickClockMod)) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val pad = 8.dp.toPx()
+                    val r = (size.width - 2 * pad) / 2f
+                    val cx = size.width / 2f
+                    val cy = pad + r
+                    drawArc(dash, 180f, 180f, false, topLeft = Offset(pad, pad), size = Size(2 * r, 2 * r), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx()))))
+                    val a = PI * (1.0 - progress)
+                    drawCircle(primary, radius = 6.dp.toPx(), center = Offset(cx + r * cos(a).toFloat(), cy - r * sin(a).toFloat()))
+                }
+                Text(text = "$hrShow:$minStr", style = MaterialTheme.typography.headlineMedium.copy(fontSize = (30f * s).sp, fontWeight = FontWeight.Medium), color = onBg)
+            }
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.GLASS_CARD -> {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, primary.copy(alpha = 0.45f)),
+                modifier = clickClockMod
+            ) {
+                Column(modifier = Modifier.padding(horizontal = (18f * s).dp, vertical = (10f * s).dp)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            append("$hrShow:$minStr")
+                            if (amPm.isNotEmpty()) withStyle(SpanStyle(fontSize = (15f * s).sp)) { append(amPm) }
+                        },
+                        style = MaterialTheme.typography.displaySmall.copy(fontSize = (40f * s).sp, fontWeight = FontWeight.Normal),
+                        color = onBg
+                    )
+                    Text(text = dateText, style = MaterialTheme.typography.bodySmall.copy(fontSize = (13.5f * s).sp), color = muted, modifier = clickDateMod)
+                }
+            }
+        }
+        ClockStyle.BIG_DATE -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Text(text = String.format(Locale.US, "%02d", cal.get(java.util.Calendar.DAY_OF_MONTH)), style = MaterialTheme.typography.displayLarge.copy(fontSize = (66f * s).sp, lineHeight = (66f * s).sp, fontWeight = FontWeight.ExtraBold), color = primary)
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = clickDateMod) {
+                    Text(text = dayOnly, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (15f * s).sp, fontWeight = FontWeight.SemiBold), color = onBg)
+                    Text(text = monthName, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted)
+                    Text(text = timeText, style = MaterialTheme.typography.titleLarge.copy(fontSize = (20f * s).sp), color = onBg)
+                }
+            }
+        }
+        ClockStyle.TIMELINE -> {
+            Text(
+                text = buildAnnotatedString {
+                    append("$hrShow:$minStr")
+                    if (amPm.isNotEmpty()) withStyle(SpanStyle(fontSize = (15f * s).sp, color = muted)) { append(amPm) }
+                },
+                style = MaterialTheme.typography.displayMedium.copy(fontSize = (40f * s).sp, fontWeight = FontWeight.Medium),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            val progress = (hour24 * 60 + minute) / 1440f
+            val track = onBg.copy(alpha = 0.16f)
+            Canvas(modifier = Modifier.padding(vertical = 6.dp).size(width = (200f * s).dp, height = 12.dp)) {
+                val y = size.height / 2f
+                val sw = 4.dp.toPx()
+                drawLine(track, Offset(sw / 2f, y), Offset(size.width - sw / 2f, y), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(primary, Offset(sw / 2f, y), Offset(size.width * progress, y), strokeWidth = sw, cap = StrokeCap.Round)
+                drawCircle(Color.White, radius = size.height / 2f, center = Offset((size.width * progress).coerceIn(size.height / 2f, size.width - size.height / 2f), y))
+            }
+            Text(text = dateText, style = MaterialTheme.typography.bodySmall.copy(fontSize = (12.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.SPORT_ITALIC -> {
+            Text(
+                text = buildAnnotatedString {
+                    append(hrShow)
+                    withStyle(SpanStyle(color = primary)) { append(":$minStr") }
+                },
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = (56f * s).sp, lineHeight = (58f * s).sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = (-2f * s).sp),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = upperDate, style = MaterialTheme.typography.labelMedium.copy(fontSize = (12f * s).sp, letterSpacing = 1.sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.TALL_CONDENSED -> {
+            Text(
+                text = "$hrShow:$minStr",
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = (46f * s).sp, lineHeight = (48f * s).sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3f * s).sp),
+                color = onBg, textAlign = textAlign,
+                modifier = clickClockMod.layout { measurable, constraints ->
+                    val p = measurable.measure(constraints)
+                    val tall = (p.height * 1.42f).roundToInt()
+                    layout(p.width, tall) { p.placeWithLayer(0, (tall - p.height) / 2) { scaleY = 1.42f } }
+                }
+            )
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.WIDE_LIGHT -> {
+            Text(text = "$hrShow\u00B7$minStr", style = MaterialTheme.typography.displayMedium.copy(fontSize = (40f * s).sp, fontWeight = FontWeight.ExtraLight, letterSpacing = (9f * s).sp), color = onBg, textAlign = textAlign, modifier = clickClockMod)
+            Text(text = upperDate, style = MaterialTheme.typography.labelMedium.copy(fontSize = (11.5f * s).sp, letterSpacing = 1.6.sp), color = primary, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.HOUR_DOTS -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size((88f * s).dp)) {
+                    val dim = onBg.copy(alpha = 0.34f)
+                    val current = hour24 % 12
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2f - 7.dp.toPx()
+                        for (i in 0 until 12) {
+                            val a = i / 12.0 * 2 * PI - PI / 2
+                            val on = i == current
+                            drawCircle(if (on) primary else dim, radius = (if (on) 5.dp else 2.5.dp).toPx(), center = Offset(center.x + r * cos(a).toFloat(), center.y + r * sin(a).toFloat()))
+                        }
+                    }
+                    Text(text = minStr, style = MaterialTheme.typography.headlineSmall.copy(fontSize = (22f * s).sp, fontWeight = FontWeight.SemiBold), color = onBg)
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted, modifier = clickDateMod)
+            }
+        }
+        ClockStyle.BOLD_ANALOG -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = clickClockMod) {
+                val face = onBg.copy(alpha = 0.07f)
+                val rim = onBg.copy(alpha = 0.20f)
+                Canvas(modifier = Modifier.size((88f * s).dp)) {
+                    val c = center
+                    val r = size.minDimension / 2f
+                    drawCircle(face, radius = r - 1.dp.toPx())
+                    drawCircle(rim, radius = r - 1.dp.toPx(), style = Stroke(1.dp.toPx()))
+                    val ha = ((hour24 % 12) + minute / 60.0) / 12.0 * 2 * PI
+                    val ma = minute / 60.0 * 2 * PI
+                    drawLine(onBg, c, Offset(c.x + r * 0.48f * sin(ha).toFloat(), c.y - r * 0.48f * cos(ha).toFloat()), strokeWidth = r * 0.14f, cap = StrokeCap.Round)
+                    drawLine(primary, c, Offset(c.x + r * 0.74f * sin(ma).toFloat(), c.y - r * 0.74f * cos(ma).toFloat()), strokeWidth = r * 0.09f, cap = StrokeCap.Round)
+                    drawCircle(onBg, radius = r * 0.09f, center = c)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = clickDateMod) {
+                    Text(text = dayOnly, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (15f * s).sp), color = onBg)
+                    Text(text = monthDay, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted)
+                }
+            }
+        }
+        ClockStyle.WORDS_BOLD -> {
+            Text(
+                text = buildAnnotatedString {
+                    append(wordHour(hour12))
+                    append("\n")
+                    withStyle(SpanStyle(color = primary)) { append(wordMinutes(minute)) }
+                },
+                style = MaterialTheme.typography.headlineLarge.copy(fontSize = (32f * s).sp, lineHeight = (34f * s).sp, fontWeight = FontWeight.ExtraBold),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.BRACKETS -> {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = primary)) { append("[") }
+                    append("$hourPadded:$minStr")
+                    withStyle(SpanStyle(color = primary)) { append("]") }
+                },
+                style = MaterialTheme.typography.displayMedium.copy(fontFamily = FontFamily.Monospace, fontSize = (40f * s).sp, fontWeight = FontWeight.SemiBold),
+                color = onBg, textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = "// ${dateText.lowercase(Locale.getDefault())}", style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontSize = (12f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.UNDERLINE -> {
+            val bar = with(density) { (5f * s).dp.toPx() }
+            Row(modifier = clickClockMod) {
+                val uStyle = MaterialTheme.typography.displayLarge.copy(fontSize = (48f * s).sp, lineHeight = (54f * s).sp, fontWeight = FontWeight.Medium)
+                Text(text = "$hrShow:", style = uStyle, color = onBg)
+                Text(
+                    text = minStr, style = uStyle, color = onBg,
+                    modifier = Modifier.drawBehind {
+                        drawRect(primary, topLeft = Offset(0f, size.height - bar), size = Size(size.width, bar))
+                    }
+                )
+            }
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14.5f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.POSTER -> {
+            val poster = MaterialTheme.typography.displayLarge.copy(fontSize = (64f * s).sp, lineHeight = (56f * s).sp, fontWeight = FontWeight.Black, letterSpacing = (-2f * s).sp)
+            Text(text = hourPadded, style = poster, color = onBg, textAlign = textAlign, modifier = clickClockMod)
+            Text(text = minStr, style = poster.merge(TextStyle(drawStyle = Stroke(width = strokePx))), color = primary, textAlign = textAlign, modifier = clickClockMod)
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = muted, textAlign = textAlign, modifier = clickDateMod)
+        }
+        ClockStyle.NEON_GLOW -> {
+            Text(
+                text = "$hrShow:$minStr",
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = (50f * s).sp, fontWeight = FontWeight.Light, shadow = Shadow(color = primary, offset = Offset.Zero, blurRadius = 28f * s)),
+                color = paleAccent, textAlign = textAlign, modifier = clickClockMod
+            )
+            Text(text = dateText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * s).sp), color = primary, textAlign = textAlign, modifier = clickDateMod)
+        }
         ClockStyle.HIDDEN -> Unit
     }
 }
@@ -1642,6 +1928,25 @@ private fun AnalogClockCanvas(
             cap = StrokeCap.Round
         )
         drawCircle(color = accentColor, radius = size.minDimension * 0.05f, center = c)
+    }
+}
+
+private val CLOCK_WORDS = arrayOf(
+    "twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+    "eighteen", "nineteen"
+)
+
+private fun wordHour(hour12: Int): String = CLOCK_WORDS[hour12 % 12]
+
+private fun wordMinutes(minute: Int): String {
+    val tens = arrayOf("", "", "twenty", "thirty", "forty", "fifty")
+    return when {
+        minute == 0 -> "o'clock"
+        minute < 10 -> "oh ${CLOCK_WORDS[minute]}"
+        minute < 20 -> CLOCK_WORDS[minute]
+        minute % 10 == 0 -> tens[minute / 10]
+        else -> "${tens[minute / 10]}-${CLOCK_WORDS[minute % 10]}"
     }
 }
 
@@ -2499,6 +2804,10 @@ internal fun BatteryPresetIcon(
     monochrome: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    ModernStatusStyle.forCode(preset.code)?.let { modern ->
+        ModernStatusIcon(modern, StatusGlyphKind.BATTERY, modifier, percent = percent)
+        return
+    }
     val isPureMono = monochrome || preset == BatteryIconPreset.ECO_LEAF || preset == BatteryIconPreset.SOLID_CELL
     val fillColor = when {
         isPureMono -> tint.copy(alpha = 0.92f)
@@ -2860,6 +3169,7 @@ internal fun BatteryPresetIcon(
                     cornerRadius = CornerRadius(capW * 0.5f, capW * 0.5f)
                 )
             }
+            else -> Unit
         }
     }
 }
@@ -2870,6 +3180,10 @@ internal fun StepsPresetIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
+    ModernStatusStyle.forCode(preset.code)?.let { modern ->
+        ModernStatusIcon(modern, StatusGlyphKind.STEPS, modifier)
+        return
+    }
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -3077,6 +3391,7 @@ internal fun StepsPresetIcon(
                     drawCircle(color = tint, radius = w * (0.075f - i * 0.008f), center = Offset(w * x, h * (0.16f + i * 0.03f)))
                 }
             }
+            else -> Unit
         }
     }
 }
@@ -3089,6 +3404,10 @@ internal fun WeatherPresetIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
+    ModernStatusStyle.forCode(preset.code)?.let { modern ->
+        ModernStatusIcon(modern, StatusGlyphKind.WEATHER, modifier, weatherCode = code)
+        return
+    }
     val isClear = code in 0..1
     val isPartly = code == 2
     val isRain = code in listOf(51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)

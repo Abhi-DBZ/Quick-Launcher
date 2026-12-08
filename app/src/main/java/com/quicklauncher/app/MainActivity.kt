@@ -600,7 +600,7 @@ private fun VegaLauncherRoot(
                     android.widget.Toast.makeText(app, "Shortcut unavailable — pick it again in Gestures", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
-            GestureActionType.SCAN_BARCODE -> com.quicklauncher.app.core.BarcodeScanner.scan(context)
+            GestureActionType.SCAN_BARCODE -> com.quicklauncher.app.core.BarcodeScanner.scan(context, settings.scannerTarget.value)
             GestureActionType.NONE -> Unit
         }
     }

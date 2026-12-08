@@ -34,12 +34,18 @@ import org.junit.Test
 
 class SettingsBackupTest {
     @Test
-    fun clockStyleHasThirtyOptionsAndWeatherCompactFormatsDegreeOnly() {
-        assertEquals(30, ClockStyle.entries.size)
-        assertEquals(20, StatusIconTheme.entries.size)
-        assertEquals(20, WeatherIconPreset.entries.size)
-        assertEquals(20, BatteryIconPreset.entries.size)
-        assertEquals(20, StepsIconPreset.entries.size)
+    fun clockStyleHasFiftyOptionsAndWeatherCompactFormatsDegreeOnly() {
+        assertEquals(50, ClockStyle.entries.size)
+        assertEquals(40, StatusIconTheme.entries.size)
+        assertEquals(40, WeatherIconPreset.entries.size)
+        assertEquals(40, BatteryIconPreset.entries.size)
+        assertEquals(40, StepsIconPreset.entries.size)
+        // Every modern theme (codes 20-39) has a tile style, and codes never repeat
+        StatusIconTheme.entries.filter { it.code >= 20 }.forEach { theme ->
+            assertNotNull(com.quicklauncher.app.ui.ModernStatusStyle.forCode(theme.code))
+        }
+        assertEquals(ClockStyle.entries.size, ClockStyle.entries.map { it.code }.toSet().size)
+        assertEquals(StatusIconTheme.entries.size, StatusIconTheme.entries.map { it.code }.toSet().size)
         assertEquals(
             listOf(StatusItemType.STEPS, StatusItemType.WEATHER, StatusItemType.BATTERY),
             StatusItemType.parseOrder("steps,weather,battery")

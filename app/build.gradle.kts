@@ -44,8 +44,8 @@ android {
         applicationId = "com.quicklauncher.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.23.0"
+        versionCode = 27
+        versionName = "0.24.0"
         buildConfigField("String", "WHATS_NEW", whatsNewLiteral(rootProject.file("CHANGELOG.md")))
     }
 
@@ -103,6 +103,8 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.9")
     // Updater downloads: IPv4-first DNS so a poor IPv6 route to GitHub's download host cannot stall it
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Installs the baseline profile (src/main/baseline-prof.txt) on sideloaded updates
+    implementation("androidx.profileinstaller:profileinstaller:1.4.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

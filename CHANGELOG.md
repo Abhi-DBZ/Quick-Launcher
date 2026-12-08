@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.24.0
+### ✨ New Features
+- **New Clock & Status Sheet**: Long-press the clock for a live preview of your clock and status line at Home size, on a card tinted like your wallpaper. Step through clock styles and icon themes with ‹ › (or tap the name for the full list), pick 12h/24h, turn Weather, Battery, Steps and Alarm on with four buttons, and set sizes with sliders
+- **50 Clock Styles**: 20 new ones: Neo Grotesk, Gradient Fill, Outline, Flip Tiles, Stacked Pills, Minute Ring, Day Arc, Glass Card, Big Date, Timeline, Sport Italic, Tall Condensed, Wide Light, Hour Dots, Bold Analog, Words Bold, Brackets, Underline, Poster and Neon Glow
+- **40 Status Icon Themes**: 20 new tile themes for weather, battery and steps: Glass Tile, Gradient Orb, Outline Ring, Duotone Tile, Candy, Midnight, Sharp Line, Bubble Pop, Soft Raised, Accent Solid, Ember, Mint Fresh, Lavender, Ocean Glass, Carbon, Paper, Outline Square, Dot Accent, Square Tile and Aurora Ring
+- **Choose Your QR Scanner**: The Scan action now opens the scanner your phone's Quick Settings tile uses, or any built-in scanner Vega finds. If you prefer another, pick it in Gestures & animations > QR scanner (with a Test button)
+
+### 🎨 UI & UX Improvements
+- **Cleaner App Pop-up**: The heart (favourite) and a bin (uninstall) sit at the top right next to the app name, and all other actions fit in one row: Up, Down, Folder, Edit, Hide, Info. **Edit** changes the name and the icon in one dialog
+- **Dropdowns Instead of Sideways Scrolling**: Option rows that don't fit on one line (icon shape, button icon, animations, icon packs, widget position…) are now dropdowns; short ones keep their chips. Rows of actions in the folder and widget sheets wrap to a second line instead of scrolling
+
+### 🐛 Bug Fixes
+- **Smoother Again**: v0.23 saved the step count to storage on every step, which could make opening apps stutter; it now saves only when needed. Vega also ships a startup profile so it runs smoothly straight after an update
+
 ## v0.23.0
 ### ✨ New Features
 - **Pinch Gestures**: **Pinch in** and **Pinch out** on empty Home space are new gestures in Gestures & animations. Pinch in opens the quick customize menu by default; pick any action for either
