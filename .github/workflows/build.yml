@@ -81,6 +81,33 @@ jobs:
             exit 1
           fi
 
+      # The APK is built with the old CI key (public in this repo), then re-signed here with the
+      # private key plus a rotation certificate (ci/signing-lineage.bin) in which the old key hands
+      # over to the new one. Android 9+ installs it as an update over older builds and refuses
+      # later updates signed with the old key alone; Android 8 keeps checking the old key.
+      - name: Sign with the private key (key rotation)
+        id: rotate
+        env:
+          ROT_KS_B64: ${{ secrets.ANDROID_ROTATION_KEYSTORE_B64 }}
+          ROT_PASS: ${{ secrets.ANDROID_ROTATION_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ROT_KS_B64" ] || [ -z "$ROT_PASS" ]; then
+            echo "rotated=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Private signing key not configured; the APK keeps the public CI key."
+            exit 0
+          fi
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          KS="$RUNNER_TEMP/vega-release.p12"
+          printf '%s' "$ROT_KS_B64" | base64 -d > "$KS"
+          for APK in app/build/outputs/apk/release/*.apk; do
+            "$BT/apksigner" sign               --ks ci/debug-signing.p12 --ks-pass pass:android --ks-key-alias androiddebugkey               --next-signer --ks "$KS" --ks-pass env:ROT_PASS --ks-key-alias vega               --lineage ci/signing-lineage.bin --rotation-min-sdk-version 28               "$APK"
+            "$BT/apksigner" verify --print-certs "$APK" | grep "SHA-256"
+            # Stop here if the private key did not end up on the APK
+            "$BT/apksigner" verify --print-certs "$APK" | grep -q "5cf4ec00986fbb9859d071eba59939a8cd83a4c984c9bf08a18f782e6a3dc3e3"
+          done
+          rm -f "$KS"
+          echo "rotated=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
         with:
           name: VegaLauncher-apk
@@ -107,7 +134,7 @@ jobs:
           if [ ! -s release-notes.md ]; then
             git log -1 --pretty=%B > release-notes.md
           fi
-          if [ "${{ steps.sign.outputs.signed }}" != "true" ]; then
+          if [ "${{ steps.sign.outputs.signed }}" != "true" ] && [ "${{ steps.rotate.outputs.rotated }}" != "true" ]; then
             printf '\n\n> Note: Built with debug signing key (configure `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEY_PROPERTIES` secrets for release signing).\n' >> release-notes.md
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then

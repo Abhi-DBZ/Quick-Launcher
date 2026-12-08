@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.25.1
+### 🔒 Security
+- **Signed With Vega's Own Private Key**: Updates used to be signed with a key anyone could see in the project's code, so someone could have made a fake "update". From this version Vega is signed with a private key, with a certificate that hands over from the old key, so this update installs over your current Vega as usual and keeps all your settings. Later updates signed with the old key alone are refused
+
 ## v0.25.0
 ### ✨ New Features
 - **Status Details**: Tap a status item on Home and a detail sheet slides up:
