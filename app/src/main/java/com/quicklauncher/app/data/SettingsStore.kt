@@ -782,11 +782,12 @@ class SettingsStore(context: Context) {
      */
     fun stepsToday(dateKey: String, sensorTotal: Int, bootCount: Int): Int {
         // In memory while Vega runs (always the freshest); from disk after a restart
-        val prev = stepState ?: savedStepState()
-        val rebooted = prev != null && (
-            (bootCount >= 0 && prev.bootCount >= 0 && bootCount != prev.bootCount) ||
-                sensorTotal < prev.lastTotal
-            )
+        val loaded = stepState ?: savedStepState()
+        val prev = loaded?.let { repairNonResettingCounter(it) }
+        // Android says the step counter restarts from 0 with the phone, but some phones (OnePlus,
+        // OPPO) keep counting through a restart. So a restart only counts when the number went
+        // down; a new boot with a still-growing number just carries on.
+        val rebooted = prev != null && sensorTotal < prev.lastTotal
         val next = when {
             prev == null -> StepState(dateKey, sensorTotal, 0, sensorTotal, bootCount)
             prev.date != dateKey -> {
@@ -807,12 +808,26 @@ class SettingsStore(context: Context) {
         // writes whenever Vega goes to the background), so save real changes at once, then at
         // most every 40 steps or 2 minutes. flushSteps() saves the rest at screen-off and shutdown.
         val now = System.currentTimeMillis()
-        val structural = prev == null || prev.date != next.date || rebooted || prev.baseline != next.baseline
+        val structural = prev == null || prev != loaded || prev.date != next.date || rebooted || prev.baseline != next.baseline
         val savedTotal = prefs.getInt(KEY_STEP_LAST_TOTAL, -1)
         if (structural || savedTotal < 0 || sensorTotal - savedTotal >= 40 || now - lastStepSaveMs > 120_000L) {
             writeStepState(next, sync = false)
         }
         return next.steps
+    }
+
+    /**
+     * v0.23–v0.26 treated every restart as a counter reset (baseline 0). On phones whose counter
+     * keeps its running total that added the whole total (tens of thousands) to today. Such a
+     * state shows a counter far above anything walkable since the phone started: drop it back to
+     * the steps carried from before the restart.
+     */
+    private fun repairNonResettingCounter(s: StepState): StepState {
+        if (s.baseline != 0 || s.carried <= 0) return s
+        val minutesSinceBoot = android.os.SystemClock.elapsedRealtime() / 60_000L
+        // Nobody walks more than 40,000 steps between a restart and the end of that day
+        val mostWalkable = minOf(minutesSinceBoot * MAX_STEPS_PER_MINUTE, 40_000L) + 500
+        return if (s.lastTotal > mostWalkable) s.copy(baseline = s.lastTotal) else s
     }
 
     /** Saves the step counter now (screen off, shutdown, Vega going to the background). */
@@ -1286,6 +1301,7 @@ class SettingsStore(context: Context) {
         private const val KEY_STEP_BOOT_COUNT = "step_boot_count"
         private const val KEY_STEP_HISTORY = "step_history"
         private const val KEY_STEP_GOAL = "step_goal"
+        private const val MAX_STEPS_PER_MINUTE = 150L
         private const val STEP_HISTORY_DAYS = 400
         private const val KEY_SHOW_CALENDAR = "show_calendar"
         private const val KEY_SHOW_MUSIC = "show_music"

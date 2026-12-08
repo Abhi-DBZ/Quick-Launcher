@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.26.1
+### 🐛 Bug Fixes
+- **Step Count Jump After a Restart**: On phones whose step counter keeps counting through a restart (such as OnePlus), restarting the phone added the counter's whole running total (tens of thousands) to today's steps. Vega now only treats it as a fresh count when the number actually starts again from 0, and today's wrong total is repaired automatically when you open Home
+
 ## v0.26.0
 ### ✨ New Features
 - **Monochrome Menus**: A new switch in Look > Theme turns Vega grey: Settings, every pop-up, the app list, the drawer and its letters. Only the clock (with the alarm and calendar line), the status icons and the floating button keep your accent color, and so do clock and icon previews inside menus
