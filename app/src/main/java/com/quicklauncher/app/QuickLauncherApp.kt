@@ -1,6 +1,10 @@
 package com.quicklauncher.app
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.content.Context
 import com.quicklauncher.app.core.AppRepository
 import com.quicklauncher.app.core.AppUpdater
@@ -41,6 +45,19 @@ class QuickLauncherApp : Application() {
         appUpdater = AppUpdater(this)
 
         weatherRepository.schedulePeriodicUpdates()
+
+        // Save the step count before the screen goes off and before a restart / power-off, so
+        // no steps are lost when the phone's step counter starts again from 0
+        val stepSaver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                settings.flushSteps(sync = intent.action == Intent.ACTION_SHUTDOWN)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SHUTDOWN)
+        }
+        runCatching { ContextCompat.registerReceiver(this, stepSaver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
     }
 }
 

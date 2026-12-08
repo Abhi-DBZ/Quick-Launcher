@@ -727,45 +727,114 @@ class SettingsStore(context: Context) {
      * counted before a reboot are carried, so a restart no longer wipes the day's total.
      * A reboot shows as a new boot count, or as a counter lower than the last reading.
      */
-    fun stepsToday(dateKey: String, sensorTotal: Int, bootCount: Int): Int {
-        val savedDate = prefs.getString(KEY_STEP_DATE, "") ?: ""
-        var baseline = prefs.getInt(KEY_STEP_BASELINE, -1)
-        var carried = prefs.getInt(KEY_STEP_CARRIED, 0)
-        val lastTotal = prefs.getInt(KEY_STEP_LAST_TOTAL, -1)
-        val savedBoot = prefs.getInt(KEY_STEP_BOOT_COUNT, -1)
-        val rebooted = (bootCount >= 0 && savedBoot >= 0 && bootCount != savedBoot) ||
-            (lastTotal >= 0 && sensorTotal < lastTotal)
-        if (savedDate != dateKey || baseline < 0) {
-            baseline = sensorTotal
-            carried = 0
-        } else if (rebooted) {
-            if (lastTotal >= baseline) carried += lastTotal - baseline
-            baseline = 0
-        }
-        if (baseline > sensorTotal) baseline = sensorTotal
-        // Writing on every step would keep the disk busy (and make Android wait for those
-        // writes whenever Vega goes to the background), so save only real changes, then at
-        // most every 40 steps or 2 minutes.
-        val now = System.currentTimeMillis()
-        val structural = savedDate != dateKey || rebooted ||
-            baseline != prefs.getInt(KEY_STEP_BASELINE, -1) || bootCount != savedBoot
-        if (structural || lastTotal < 0 || sensorTotal - lastTotal >= 40 || now - lastStepSaveMs > 120_000L) {
-            lastStepSaveMs = now
-            prefs.edit()
-                .putString(KEY_STEP_DATE, dateKey)
-                .putInt(KEY_STEP_BASELINE, baseline)
-                .putInt(KEY_STEP_CARRIED, carried)
-                .putInt(KEY_STEP_LAST_TOTAL, sensorTotal)
-                .putInt(KEY_STEP_BOOT_COUNT, bootCount)
-                .apply()
-        }
-        return carried + (sensorTotal - baseline)
+    /** The step counter's working values; kept in memory and saved to disk now and then. */
+    private data class StepState(
+        val date: String,
+        val baseline: Int,
+        val carried: Int,
+        val lastTotal: Int,
+        val bootCount: Int
+    ) {
+        /** Steps counted for [date]. */
+        val steps: Int get() = carried + (lastTotal - baseline).coerceAtLeast(0)
     }
 
+    @Volatile private var stepState: StepState? = null
+    @Volatile private var stepStateDirty = false
     private var lastStepSaveMs = 0L
+
+    private fun savedStepState(): StepState? {
+        val date = prefs.getString(KEY_STEP_DATE, "") ?: ""
+        val baseline = prefs.getInt(KEY_STEP_BASELINE, -1)
+        if (date.isEmpty() || baseline < 0) return null
+        return StepState(
+            date = date,
+            baseline = baseline,
+            carried = prefs.getInt(KEY_STEP_CARRIED, 0),
+            lastTotal = prefs.getInt(KEY_STEP_LAST_TOTAL, baseline),
+            bootCount = prefs.getInt(KEY_STEP_BOOT_COUNT, -1)
+        )
+    }
+
+    /**
+     * Today's steps from the phone's step counter, which counts from 0 again after every restart.
+     * A restart is spotted by Android's boot count (or the counter going backwards); the steps
+     * from before it are carried over. Yesterday's total goes into the step history at midnight.
+     */
+    fun stepsToday(dateKey: String, sensorTotal: Int, bootCount: Int): Int {
+        // In memory while Vega runs (always the freshest); from disk after a restart
+        val prev = stepState ?: savedStepState()
+        val rebooted = prev != null && (
+            (bootCount >= 0 && prev.bootCount >= 0 && bootCount != prev.bootCount) ||
+                sensorTotal < prev.lastTotal
+            )
+        val next = when {
+            prev == null -> StepState(dateKey, sensorTotal, 0, sensorTotal, bootCount)
+            prev.date != dateKey -> {
+                recordStepDay(prev.date, prev.steps)
+                // After a restart the counter only holds steps since then, all of them today's
+                StepState(dateKey, if (rebooted) 0 else sensorTotal, 0, sensorTotal, bootCount)
+            }
+            rebooted -> StepState(dateKey, 0, prev.steps, sensorTotal, bootCount)
+            else -> prev.copy(
+                baseline = minOf(prev.baseline, sensorTotal),
+                lastTotal = sensorTotal,
+                bootCount = if (bootCount >= 0) bootCount else prev.bootCount
+            )
+        }
+        stepState = next
+        stepStateDirty = true
+        // Writing on every step would keep the disk busy (and make Android wait for those
+        // writes whenever Vega goes to the background), so save real changes at once, then at
+        // most every 40 steps or 2 minutes. flushSteps() saves the rest at screen-off and shutdown.
+        val now = System.currentTimeMillis()
+        val structural = prev == null || prev.date != next.date || rebooted || prev.baseline != next.baseline
+        val savedTotal = prefs.getInt(KEY_STEP_LAST_TOTAL, -1)
+        if (structural || savedTotal < 0 || sensorTotal - savedTotal >= 40 || now - lastStepSaveMs > 120_000L) {
+            writeStepState(next, sync = false)
+        }
+        return next.steps
+    }
+
+    /** Saves the step counter now (screen off, shutdown, Vega going to the background). */
+    fun flushSteps(sync: Boolean = false) {
+        val s = stepState ?: return
+        if (stepStateDirty) writeStepState(s, sync)
+    }
+
+    private fun writeStepState(s: StepState, sync: Boolean) {
+        lastStepSaveMs = System.currentTimeMillis()
+        stepStateDirty = false
+        val e = prefs.edit()
+            .putString(KEY_STEP_DATE, s.date)
+            .putInt(KEY_STEP_BASELINE, s.baseline)
+            .putInt(KEY_STEP_CARRIED, s.carried)
+            .putInt(KEY_STEP_LAST_TOTAL, s.lastTotal)
+            .putInt(KEY_STEP_BOOT_COUNT, s.bootCount)
+        if (sync) e.commit() else e.apply()
+    }
+
+    /** Daily step totals, "yyyy-MM-dd" → steps, oldest first (up to about 13 months). */
+    fun stepHistory(): Map<String, Int> {
+        val raw = prefs.getString(KEY_STEP_HISTORY, "") ?: ""
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(',').mapNotNull { item ->
+            val i = item.indexOf(':')
+            if (i <= 0) null else item.substring(0, i) to (item.substring(i + 1).toIntOrNull() ?: return@mapNotNull null)
+        }.toMap().toSortedMap()
+    }
+
+    private fun recordStepDay(dateKey: String, steps: Int) {
+        if (steps <= 0) return
+        val map = stepHistory().toMutableMap()
+        map[dateKey] = maxOf(map[dateKey] ?: 0, steps)
+        val kept = map.toSortedMap().entries.toList().takeLast(STEP_HISTORY_DAYS)
+        prefs.edit().putString(KEY_STEP_HISTORY, kept.joinToString(",") { "${it.key}:${it.value}" }).apply()
+    }
 
     /** Today's steps as last saved (for previews that do not listen to the sensor). */
     fun lastKnownStepsToday(dateKey: String): Int {
+        stepState?.let { return if (it.date == dateKey) it.steps else 0 }
         if (prefs.getString(KEY_STEP_DATE, "") != dateKey) return 0
         val baseline = prefs.getInt(KEY_STEP_BASELINE, -1)
         val last = prefs.getInt(KEY_STEP_LAST_TOTAL, -1)
@@ -1195,6 +1264,8 @@ class SettingsStore(context: Context) {
         private const val KEY_STEP_CARRIED = "step_carried"
         private const val KEY_STEP_LAST_TOTAL = "step_last_total"
         private const val KEY_STEP_BOOT_COUNT = "step_boot_count"
+        private const val KEY_STEP_HISTORY = "step_history"
+        private const val STEP_HISTORY_DAYS = 400
         private const val KEY_SHOW_CALENDAR = "show_calendar"
         private const val KEY_SHOW_MUSIC = "show_music"
         private const val KEY_NOTIF_BADGES = "notif_badges"

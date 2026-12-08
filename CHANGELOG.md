@@ -7,6 +7,7 @@
 
 ### 🐛 Bug Fixes
 - **Updater Rebuilt**: Updating now goes step by step: **Download** fills the bar to 100% and says "Download complete", then **Install** opens Android's prompt. The prompt no longer appears while the bar is still moving. You can cancel a download, close the sheet while it downloads, and if you close Android's prompt the Install button comes back. A finished download is kept, so trying again doesn't download it twice
+- **No Lost Steps on Restart**: Vega now saves the step count when the screen turns off and when the phone shuts down or restarts, so the last few minutes of steps before a restart are kept too. It also starts keeping each day's total, ready for the coming steps history
 
 ## v0.24.0
 ### ✨ New Features

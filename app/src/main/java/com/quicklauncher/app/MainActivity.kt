@@ -356,6 +356,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        launcherApp.settings.flushSteps()
         com.quicklauncher.app.core.AppUpdater.isForeground = false
         launcherApp.widgetHelper.stopListening()
         super.onStop()
