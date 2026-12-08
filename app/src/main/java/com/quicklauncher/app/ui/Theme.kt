@@ -95,15 +95,43 @@ private fun ColorScheme.withPureBlack(): ColorScheme = copy(
  * Uses the picked accent colour exactly as chosen (no Material tonal softening) on neutral,
  * untinted surfaces, so e.g. OxygenOS Red stays a true red instead of a pastel pink.
  */
-private fun exactAccentScheme(accent: Color, dark: Boolean): ColorScheme {
+/**
+ * A saturated accent such as OxygenOS Red is too dark to read on dark surfaces (dark red icons on
+ * dark red circles). In dark mode raise its lightness until it reads, keeping the hue.
+ */
+internal fun liftedForDark(accent: Color, minLuminance: Float = 0.26f): Color {
+    if (accent.luminance() >= minLuminance) return accent
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(accent.toArgb(), hsl)
+    var c = accent
+    while (c.luminance() < minLuminance && hsl[2] < 0.92f) {
+        hsl[2] = (hsl[2] + 0.02f).coerceAtMost(0.92f)
+        c = Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+    }
+    return c
+}
+
+/** White or near-black, whichever reads better on [bg]. */
+private fun readableOn(bg: Color): Color {
+    val dark = Color(0xFF141417)
+    val l = bg.luminance()
+    val vsWhite = 1.05f / (l + 0.05f)
+    val vsDark = (l + 0.05f) / (dark.luminance() + 0.05f)
+    return if (vsWhite >= vsDark) Color.White else dark
+}
+
+private fun exactAccentScheme(chosen: Color, dark: Boolean): ColorScheme {
+    // Dark mode shows a lighter tint of the chosen colour for icons, text and buttons
+    val accent = if (dark) liftedForDark(chosen) else chosen
     val neutral = dynamicColorScheme(
         seedColor = Color(0xFF808080),
         isDark = dark,
         isAmoled = false,
         style = PaletteStyle.Monochrome
     )
-    val onAccent = if (accent.luminance() > 0.45f) Color(0xFF111114) else Color.White
-    val container = accent.copy(alpha = if (dark) 0.34f else 0.22f).compositeOver(neutral.surface)
+    val onAccent = readableOn(accent)
+    // Containers keep the chosen (deeper) colour, so lighter icons stand out on them
+    val container = chosen.copy(alpha = if (dark) 0.30f else 0.22f).compositeOver(neutral.surface)
     val onContainer = if (dark) Color(0xFFF4F4F6) else Color(0xFF141417)
     return neutral.copy(
         primary = accent,

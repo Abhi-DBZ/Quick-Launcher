@@ -10,13 +10,17 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import com.quicklauncher.app.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -34,32 +38,69 @@ data class AppReleaseInfo(
     val htmlUrl: String
 )
 
+/**
+ * The update flow, one step at a time:
+ * Idle → Checking → UpToDate | Available → Downloading → Downloaded → Installing → (app restarts)
+ *
+ * Downloading never hands over to Android by itself: it ends in Downloaded, with the bar full and
+ * an Install button, so Android's prompt only ever appears after the user taps Install.
+ */
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
     data class Available(val release: AppReleaseInfo) : UpdateState
 
-    /**
-     * progress 0..1 (0 = still connecting); installing = the APK is downloaded and handed to
-     * Android's installer, waiting for the user to confirm.
-     */
     data class Downloading(
         val release: AppReleaseInfo,
-        val progress: Float,
-        val installing: Boolean = false,
         val bytesDone: Long = 0L,
         val bytesTotal: Long = 0L,
-        val startedAtMs: Long = 0L
+        val startedAtMs: Long = 0L,
+        val bytesPerSecond: Long = 0L
+    ) : UpdateState {
+        /** 0..1; 0 while still connecting or when the size is unknown. */
+        val progress: Float
+            get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
+        val connecting: Boolean get() = bytesDone <= 0L
+    }
+
+    /** The APK is complete on disk. note = why we are back here (prompt closed, cancelled). */
+    data class Downloaded(
+        val release: AppReleaseInfo,
+        val sizeBytes: Long,
+        val note: String? = null
     ) : UpdateState
+
+    /** The APK has been handed to Android; its install prompt is (or is about to be) on screen. */
+    data class Installing(val release: AppReleaseInfo) : UpdateState
+
     data class Error(val message: String, val release: AppReleaseInfo? = null) : UpdateState
 }
+
+/** The release a state is about, if any. */
+val UpdateState.release: AppReleaseInfo?
+    get() = when (this) {
+        is UpdateState.Available -> release
+        is UpdateState.Downloading -> release
+        is UpdateState.Downloaded -> release
+        is UpdateState.Installing -> release
+        is UpdateState.Error -> release
+        else -> null
+    }
 
 class AppUpdater(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
+
+    private var downloadJob: Job? = null
+    @Volatile private var activeCall: Call? = null
+
+    /** Set when Android's confirm screen was actually started, so a return to the app means it closed. */
+    @Volatile internal var promptShown: Boolean = false
+
+    private val updateDir: File get() = File(context.cacheDir, "update")
 
     /**
      * OkHttp with IPv4 tried first: GitHub's download host also has IPv6 addresses, and on some
@@ -76,106 +117,134 @@ class AppUpdater(private val context: Context) {
     }
 
     fun checkForUpdate() {
-        val cur = _state.value
-        if (cur is UpdateState.Checking || (cur is UpdateState.Downloading && !cur.installing)) return
+        when (_state.value) {
+            is UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> return
+            else -> Unit
+        }
         _state.value = UpdateState.Checking
 
         scope.launch {
             val result = runCatching { fetchLatestRelease() }
             _state.value = result.fold(
                 onSuccess = { release ->
-                    if (release != null && isNewer(release.version, BuildConfig.VERSION_NAME)) {
-                        UpdateState.Available(release)
-                    } else {
-                        UpdateState.UpToDate
+                    when {
+                        release == null || !isNewer(release.version, BuildConfig.VERSION_NAME) -> UpdateState.UpToDate
+                        else -> completeApk(release)?.let { UpdateState.Downloaded(release, it.length()) }
+                            ?: UpdateState.Available(release)
                     }
                 },
                 onFailure = { err ->
-                    UpdateState.Error("Unable to check updates: ${err.message ?: "no connection"}")
+                    UpdateState.Error("Couldn't check for updates: ${err.message ?: "no connection"}")
                 }
             )
         }
     }
 
-    fun downloadAndInstall(release: AppReleaseInfo) {
+    /** Downloads the APK (or reuses a finished one). Ends in Downloaded; never opens the installer. */
+    fun download(release: AppReleaseInfo) {
+        if (downloadJob?.isActive == true) return
+        completeApk(release)?.let {
+            _state.value = UpdateState.Downloaded(release, it.length())
+            return
+        }
+
+        val startedAt = SystemClock.elapsedRealtime()
+        _state.value = UpdateState.Downloading(release, startedAtMs = startedAt)
+        downloadJob = scope.launch {
+            try {
+                val file = downloadApk(release) { done, total, bps ->
+                    _state.value = UpdateState.Downloading(release, done, total, startedAt, bps)
+                }
+                _state.value = UpdateState.Downloaded(release, file.length())
+            } catch (e: CancellationException) {
+                _state.value = UpdateState.Available(release)
+                throw e
+            } catch (e: Exception) {
+                _state.value = if (_state.value is UpdateState.Downloading && activeCall?.isCanceled() == true) {
+                    UpdateState.Available(release)
+                } else {
+                    UpdateState.Error("Download failed: ${e.message ?: "network error"}", release)
+                }
+            } finally {
+                activeCall = null
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        val release = (_state.value as? UpdateState.Downloading)?.release ?: return
+        activeCall?.cancel()
+        downloadJob?.cancel()
+        downloadJob = null
+        partFile(release).delete()
+        _state.value = UpdateState.Available(release)
+    }
+
+    /** Hands the finished APK to Android's installer. Called only from the Install button. */
+    fun install(release: AppReleaseInfo) {
+        val file = completeApk(release)
+        if (file == null) {
+            download(release)
+            return
+        }
         if (!context.packageManager.canRequestPackageInstalls()) {
             val intent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }
-            _state.value = UpdateState.Error(
-                "Allow Vega Launcher to install updates in Settings, then tap Update again.",
-                release
+            _state.value = UpdateState.Downloaded(
+                release, file.length(),
+                note = "Allow Vega Launcher to install apps, then come back and tap Install."
             )
             return
         }
-
-        val startedAt = SystemClock.elapsedRealtime()
-        _state.value = UpdateState.Downloading(release, 0f, startedAtMs = startedAt)
+        promptShown = false
+        _state.value = UpdateState.Installing(release)
         scope.launch {
-            val dir = File(context.cacheDir, "update")
-            val target = File(dir, apkFileName(release))
-            val apkResult = runCatching {
-                // Already downloaded (for example the install prompt was dismissed): reuse it
-                if (release.apkSizeBytes > 0 && target.length() == release.apkSizeBytes) {
-                    target
-                } else {
-                    downloadApk(release, dir) { done, total ->
-                        val p = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
-                        _state.value = UpdateState.Downloading(
-                            release, p, bytesDone = done, bytesTotal = total, startedAtMs = startedAt
-                        )
-                    }
+            // Copying the APK into the install session takes a moment: never on the main thread
+            runCatching { withContext(Dispatchers.IO) { commitInstallSession(file) } }
+                .onFailure { err ->
+                    _state.value = UpdateState.Error("Couldn't start the installer: ${err.message ?: "unknown error"}", release)
                 }
+        }
+    }
+
+    /**
+     * MainActivity came back to the front. If Android's prompt had been shown and the app is still
+     * running, the prompt was closed without installing: go back to Downloaded so Install works again.
+     */
+    fun onAppResumed() {
+        val s = _state.value
+        if (s !is UpdateState.Installing || !promptShown) return
+        // Some installers close their prompt and finish in the background: give a confirmed
+        // install a moment to replace the app before offering Install again
+        scope.launch {
+            kotlinx.coroutines.delay(2500)
+            val now = _state.value
+            if (now is UpdateState.Installing && now.release == s.release && promptShown) {
+                promptShown = false
+                backToDownloaded(s.release, "Install not finished? Tap Install to try again.")
             }
-            apkResult.fold(
-                onSuccess = { file -> install(release, file) },
-                onFailure = { err ->
-                    _state.value = UpdateState.Error(
-                        "Download failed: ${err.message ?: "network error"}",
-                        release
-                    )
-                }
-            )
         }
     }
 
-    /** Shows Android's install prompt again for the APK that is already downloaded. */
-    fun reopenInstaller(release: AppReleaseInfo) {
-        val file = File(File(context.cacheDir, "update"), apkFileName(release))
-        if (!file.exists()) {
-            downloadAndInstall(release)
-            return
+    internal fun onInstallFeedback(errorMessage: String?, cancelled: Boolean = false) {
+        val release = _state.value.release
+        promptShown = false
+        when {
+            errorMessage == null -> Unit
+            cancelled && release != null -> backToDownloaded(release, errorMessage)
+            else -> _state.value = UpdateState.Error(errorMessage, release)
         }
-        scope.launch { install(release, file) }
     }
 
-    private suspend fun install(release: AppReleaseInfo, file: File) {
-        // Stays in this state until Android reports back (cancelled / failed), so the sheet never
-        // shows the "Download" button again behind the install prompt
-        _state.value = UpdateState.Downloading(
-            release, 1f, installing = true, bytesDone = file.length(), bytesTotal = file.length()
-        )
-        // Copying the APK into the install session takes a moment: never on the main thread
-        runCatching { withContext(Dispatchers.IO) { commitInstallSession(file) } }
-            .onFailure { err ->
-                _state.value = UpdateState.Error(
-                    "Install failed: ${err.message ?: "unknown error"}",
-                    release
-                )
-            }
-    }
-
-    internal fun onInstallFeedback(errorMessage: String?) {
-        val currentRelease = when (val s = _state.value) {
-            is UpdateState.Available -> s.release
-            is UpdateState.Downloading -> s.release
-            is UpdateState.Error -> s.release
-            else -> null
-        }
-        if (errorMessage != null) {
-            _state.value = UpdateState.Error(errorMessage, currentRelease)
+    private fun backToDownloaded(release: AppReleaseInfo, note: String) {
+        val file = completeApk(release)
+        _state.value = if (file != null) {
+            UpdateState.Downloaded(release, file.length(), note)
+        } else {
+            UpdateState.Available(release)
         }
     }
 
@@ -209,29 +278,38 @@ class AppUpdater(private val context: Context) {
         }
     }
 
+    /**
+     * Streams into a .part file and renames it only once every byte has arrived, so a file with
+     * the final name is always a complete APK.
+     */
     private suspend fun downloadApk(
         release: AppReleaseInfo,
-        dir: File,
-        onProgress: (done: Long, total: Long) -> Unit
+        onProgress: (done: Long, total: Long, bytesPerSecond: Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
+        val dir = updateDir
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
-        val target = File(dir, apkFileName(release))
+        val part = partFile(release)
+        val target = apkFile(release)
         val request = Request.Builder()
             .url(release.apkUrl)
             .header("Accept", "application/octet-stream")
             .header("User-Agent", USER_AGENT)
             .build()
-        http.newCall(request).execute().use { resp ->
+        val call = http.newCall(request)
+        activeCall = call
+        call.execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             val body = resp.body ?: error("empty response")
             val total = body.contentLength().takeIf { it > 0 } ?: release.apkSizeBytes
+            val t0 = SystemClock.uptimeMillis()
             body.byteStream().use { input ->
-                target.outputStream().use { out ->
+                part.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     var written = 0L
                     var lastEmitMs = 0L
                     while (true) {
+                        ensureActive()
                         val read = input.read(buf)
                         if (read < 0) break
                         out.write(buf, 0, read)
@@ -240,14 +318,25 @@ class AppUpdater(private val context: Context) {
                         val now = SystemClock.uptimeMillis()
                         if (now - lastEmitMs >= PROGRESS_INTERVAL_MS) {
                             lastEmitMs = now
-                            onProgress(written, total)
+                            val elapsed = (now - t0).coerceAtLeast(1L)
+                            withContext(Dispatchers.Main) { onProgress(written, total, written * 1000L / elapsed) }
                         }
                     }
-                    onProgress(written, total)
+                    if (total > 0 && written != total) error("incomplete download ($written of $total bytes)")
+                    withContext(Dispatchers.Main) { onProgress(written, total, 0L) }
                 }
             }
         }
+        if (!part.renameTo(target)) error("couldn't save the update file")
         target
+    }
+
+    /** The finished APK for this release, if it is on disk and has the expected size. */
+    private fun completeApk(release: AppReleaseInfo): File? {
+        val f = apkFile(release)
+        if (!f.isFile || f.length() <= 0L) return null
+        if (release.apkSizeBytes > 0 && f.length() != release.apkSizeBytes) return null
+        return f
     }
 
     private fun commitInstallSession(apkFile: File) {
@@ -267,7 +356,18 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    private fun apkFileName(release: AppReleaseInfo) = "VegaLauncher-${release.version}.apk"
+    private fun apkFile(release: AppReleaseInfo) = File(updateDir, "VegaLauncher-${release.version}.apk")
+    private fun partFile(release: AppReleaseInfo) = File(updateDir, "VegaLauncher-${release.version}.apk.part")
+
+    /** Deletes APKs for versions that are now installed (or older): left over from the last update. */
+    private fun cleanUpOldApks() {
+        scope.launch(Dispatchers.IO) {
+            updateDir.listFiles()?.forEach { f ->
+                val v = f.name.removePrefix("VegaLauncher-").substringBefore(".apk")
+                if (f.name.endsWith(".part") || !isNewer(v, BuildConfig.VERSION_NAME)) f.delete()
+            }
+        }
+    }
 
     /** System DNS, with IPv4 addresses first (IPv6 still used if no IPv4 address works). */
     private object Ipv4FirstDns : Dns {
@@ -301,11 +401,13 @@ class AppUpdater(private val context: Context) {
 
     init {
         activeInstance = this
+        cleanUpOldApks()
     }
 }
 
 class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val updater = AppUpdater.activeInstance
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
@@ -317,25 +419,25 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (AppUpdater.isForeground) {
                     runCatching { context.startActivity(confirm) }
+                        .onSuccess { updater?.promptShown = true }
+                        .onFailure { updater?.onInstallFeedback("Couldn't open Android's installer. Tap Install to try again.", cancelled = true) }
+                } else {
+                    updater?.onInstallFeedback("Open Settings and tap Install to finish the update.", cancelled = true)
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> {
-                AppUpdater.activeInstance?.onInstallFeedback(null)
-            }
-            PackageInstaller.STATUS_FAILURE_CONFLICT -> {
-                AppUpdater.activeInstance?.onInstallFeedback(
-                    "Couldn't update over the older build because it used an uncached build key (pre-v0.8.0). Uninstall the old copy once, install this update, and future in-app updates will install automatically."
-                )
-            }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                AppUpdater.activeInstance?.onInstallFeedback("Update cancelled. Tap Install to try again.")
-            }
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> {
-                AppUpdater.activeInstance?.onInstallFeedback("Install blocked. Allow Vega Launcher to install apps in Settings.")
-            }
+            PackageInstaller.STATUS_SUCCESS -> updater?.onInstallFeedback(null)
+            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                updater?.onInstallFeedback("Install cancelled. Tap Install to try again.", cancelled = true)
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> updater?.onInstallFeedback(
+                "Couldn't update over this build (different signing key, pre-v0.8.0). Uninstall the old copy once and install this update; later updates install in place."
+            )
+            PackageInstaller.STATUS_FAILURE_BLOCKED ->
+                updater?.onInstallFeedback("Install blocked. Allow Vega Launcher to install apps in Settings.")
+            PackageInstaller.STATUS_FAILURE_STORAGE ->
+                updater?.onInstallFeedback("Not enough storage to install the update.")
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown error"
-                AppUpdater.activeInstance?.onInstallFeedback("Install failed ($status): $msg")
+                updater?.onInstallFeedback("Install failed ($status): $msg")
             }
         }
     }

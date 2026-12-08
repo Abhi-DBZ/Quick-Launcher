@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.24.1
+### 🎨 UI & UX Improvements
+- **Safer App Pop-up**: **Edit** (icon and name) now sits next to the heart at the top right, and **Uninstall** is back in the action row as the last button, so it is harder to tap by accident
+- **Lighter Accent in Dark Theme**: With your own accent colour (Material You off), dark theme now uses a lighter shade of it for icons, text and buttons, so Settings icons no longer look dark red on dark red
+
+### 🐛 Bug Fixes
+- **Updater Rebuilt**: Updating now goes step by step: **Download** fills the bar to 100% and says "Download complete", then **Install** opens Android's prompt. The prompt no longer appears while the bar is still moving. You can cancel a download, close the sheet while it downloads, and if you close Android's prompt the Install button comes back. A finished download is kept, so trying again doesn't download it twice
+
 ## v0.24.0
 ### ✨ New Features
 - **New Clock & Status Sheet**: Long-press the clock for a live preview of your clock and status line at Home size, on a card tinted like your wallpaper. Step through clock styles and icon themes with ‹ › (or tap the name for the full list), pick 12h/24h, turn Weather, Battery, Steps and Alarm on with four buttons, and set sizes with sliders

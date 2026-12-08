@@ -349,6 +349,12 @@ class MainActivity : ComponentActivity() {
         launcherApp.widgetHelper.startListening()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Android's install prompt closed without installing: let the update sheet offer Install again
+        launcherApp.appUpdater.onAppResumed()
+    }
+
     override fun onStop() {
         com.quicklauncher.app.core.AppUpdater.isForeground = false
         launcherApp.widgetHelper.stopListening()

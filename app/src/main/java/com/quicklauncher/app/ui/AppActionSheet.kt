@@ -269,15 +269,15 @@ fun AppActionSheet(
                             )
                         }
                     }
-                    // Uninstall sits apart from the everyday actions, next to the heart
+                    // Edit (icon + name) next to the heart; tinted when the app has a custom icon
                     IconButton(
-                        onClick = { dismissAnimated { onUninstall() } },
+                        onClick = { showRenameDialog = true },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Uninstall",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit icon and name",
+                            tint = if (currentCustomIconSpec.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -443,12 +443,11 @@ fun AppActionSheet(
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
 
-                // One row of actions (favourite and uninstall live in the header)
+                // One row of actions (favourite and edit live in the header; uninstall last, away from the thumb's first tap)
                 val quickActions = buildList {
                     if (isFavorite && canMoveUp) add(QuickActionSpec(Icons.Rounded.ArrowUpward, "Up", onClick = onMoveUp))
                     if (isFavorite && canMoveDown) add(QuickActionSpec(Icons.Rounded.ArrowDownward, "Down", onClick = onMoveDown))
                     add(QuickActionSpec(Icons.Rounded.CreateNewFolder, "Folder") { showFolderDialog = true })
-                    add(QuickActionSpec(Icons.Rounded.Edit, "Edit", highlighted = currentCustomIconSpec.isNotBlank()) { showRenameDialog = true })
                     add(
                         QuickActionSpec(
                             icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
@@ -459,6 +458,7 @@ fun AppActionSheet(
                         }
                     )
                     add(QuickActionSpec(Icons.Rounded.Info, "Info") { dismissAnimated { onAppInfo() } })
+                    add(QuickActionSpec(Icons.Rounded.DeleteOutline, "Uninstall") { dismissAnimated { onUninstall() } })
                 }
                 Row(
                     modifier = Modifier

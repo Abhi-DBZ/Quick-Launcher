@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -74,6 +75,7 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -134,6 +136,7 @@ import com.quicklauncher.app.core.IconLoader
 import com.quicklauncher.app.core.IconPackInfo
 import com.quicklauncher.app.core.SystemActions
 import com.quicklauncher.app.core.UpdateState
+import com.quicklauncher.app.core.release
 import com.quicklauncher.app.core.WeatherRepository
 import com.quicklauncher.app.data.AppEntry
 import com.quicklauncher.app.data.CloseAnimation
@@ -542,7 +545,8 @@ fun SettingsScreen(
 
                             val backupSubtitle = when (val u = updateState) {
                                 is UpdateState.Available -> "Update available: v${u.release.version}"
-                                is UpdateState.Downloading -> "Downloading update…"
+                                is UpdateState.Downloading -> "Downloading update… ${(u.progress * 100).roundToInt()}%"
+                                is UpdateState.Downloaded -> "Update v${u.release.version} ready to install"
                                 else -> "Updates · JSON backup · v${BuildConfig.VERSION_NAME}"
                             }
                             MenuGroup("Personalize") {
@@ -1365,8 +1369,10 @@ fun SettingsScreen(
                                     is UpdateState.Idle -> "Tap to check GitHub Releases for a newer version"
                                     is UpdateState.Checking -> "Checking for updates…"
                                     is UpdateState.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
-                                    is UpdateState.Available -> "v${u.release.version} ready to download — tap to install"
-                                    is UpdateState.Downloading -> if (u.installing) "v${u.release.version} downloaded — tap to install" else "Downloading v${u.release.version} (${(u.progress * 100).roundToInt()}%)…"
+                                    is UpdateState.Available -> "v${u.release.version} available. Tap to download"
+                                    is UpdateState.Downloading -> if (u.connecting) "Connecting…" else "Downloading v${u.release.version} (${(u.progress * 100).roundToInt()}%)"
+                                    is UpdateState.Downloaded -> "v${u.release.version} downloaded. Tap to install"
+                                    is UpdateState.Installing -> "Installing v${u.release.version}…"
                                     is UpdateState.Error -> u.message
                                 }
                                 SettingRow(
@@ -1375,7 +1381,7 @@ fun SettingsScreen(
                                     onClick = {
                                         showUpdateDialog = true
                                         val cur = updateState
-                                        if (cur !is UpdateState.Available && cur !is UpdateState.Downloading) {
+                                        if (cur is UpdateState.Idle || cur is UpdateState.UpToDate || (cur is UpdateState.Error && cur.release == null)) {
                                             appUpdater.checkForUpdate()
                                         }
                                     }
@@ -1428,28 +1434,15 @@ fun SettingsScreen(
         WhatsNewSheet(onDismiss = { showWhatsNewSheet = false })
     }
 
-    // Bottom-sliding In-app update sheet
+    // Bottom-sliding in-app update sheet: Download → Downloaded (Install button) → Android's prompt
     if (showUpdateDialog) {
-        val release: AppReleaseInfo? = when (val u = updateState) {
-            is UpdateState.Available -> u.release
-            is UpdateState.Downloading -> u.release
-            is UpdateState.Error -> u.release
-            else -> null
-        }
-        val isDownloading = updateState is UpdateState.Downloading
-        val progress = (updateState as? UpdateState.Downloading)?.progress ?: 0f
-        val installing = (updateState as? UpdateState.Downloading)?.installing == true
-        val shownProgress by androidx.compose.animation.core.animateFloatAsState(
-            targetValue = progress,
-            animationSpec = tween(durationMillis = 220),
-            label = "update_progress"
-        )
+        val release: AppReleaseInfo? = updateState.release
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        fun mb(bytes: Long) = String.format(java.util.Locale.US, "%.1f", bytes / (1024f * 1024f))
 
-        // Busy = downloading; once Android's install prompt is up the sheet can be closed again
-        val busy = isDownloading && !installing
         ModalBottomSheet(
-            onDismissRequest = { if (!busy) showUpdateDialog = false },
+            // Always closable: a download keeps going and the Settings row shows its progress
+            onDismissRequest = { showUpdateDialog = false },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -1471,7 +1464,9 @@ fun SettingsScreen(
                                 is UpdateState.Checking -> "Checking for updates…"
                                 is UpdateState.UpToDate -> "You're up to date"
                                 is UpdateState.Available -> "Update available"
-                                is UpdateState.Downloading -> if (installing) "Ready to install" else "Downloading update…"
+                                is UpdateState.Downloading -> "Downloading update"
+                                is UpdateState.Downloaded -> "Ready to install"
+                                is UpdateState.Installing -> "Installing…"
                                 is UpdateState.Error -> if (release != null) "Update v${release.version}" else "Update check"
                                 UpdateState.Idle -> "Check for updates"
                             },
@@ -1479,25 +1474,47 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (release != null) {
-                            val sizeMb = if (release.apkSizeBytes > 0) {
-                                String.format(java.util.Locale.US, "%.2f MB", release.apkSizeBytes / (1024f * 1024f))
-                            } else ""
+                            val sizeMb = if (release.apkSizeBytes > 0) " · ${mb(release.apkSizeBytes)} MB" else ""
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME} → v${release.version}" +
-                                    if (sizeMb.isNotEmpty()) " · $sizeMb" else "",
+                                text = "v${BuildConfig.VERSION_NAME} → v${release.version}$sizeMb",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
-                    if (!busy) {
-                        IconButton(onClick = { showUpdateDialog = false }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    IconButton(onClick = { showUpdateDialog = false }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Two steps, so it is always clear what happens next
+                val step = when (updateState) {
+                    is UpdateState.Available, is UpdateState.Downloading -> 1
+                    is UpdateState.Downloaded, is UpdateState.Installing -> 2
+                    else -> 0
+                }
+                if (step > 0) UpdateSteps(step = step, downloading = updateState is UpdateState.Downloading)
+
+                if (release != null && release.notes.isNotBlank() &&
+                    (updateState is UpdateState.Available || updateState is UpdateState.Downloading || updateState is UpdateState.Downloaded)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                    ) {
+                        FormattedChangelogNotes(
+                            notes = release.notes,
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp)
+                        )
                     }
                 }
 
@@ -1516,72 +1533,87 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        UpdateSheetButton(text = "Check again", onClick = { appUpdater.checkForUpdate() })
                     }
                     is UpdateState.Available -> {
-                        if (u.release.notes.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 300.dp)
-                            ) {
-                                FormattedChangelogNotes(
-                                    notes = u.release.notes,
-                                    modifier = Modifier
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(16.dp)
-                                )
-                            }
-                        }
+                        UpdateSheetButton(
+                            text = "Download v${u.release.version}",
+                            icon = Icons.Rounded.Download,
+                            onClick = { appUpdater.download(u.release) }
+                        )
                     }
                     is UpdateState.Downloading -> {
-                        if (installing || progress <= 0f) {
-                            // Connecting, or handing the APK to Android: no percentage to show
+                        val shown by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = u.progress,
+                            animationSpec = tween(durationMillis = 200),
+                            label = "update_progress"
+                        )
+                        if (u.connecting || u.bytesTotal <= 0) {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         } else {
-                            LinearProgressIndicator(
-                                progress = { shownProgress },
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth())
                         }
-                        // Seconds while connecting, megabytes while downloading: shows where it waits
+                        // Seconds while connecting, megabytes and speed while downloading
                         var nowMs by remember { androidx.compose.runtime.mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-                        val connecting = progress <= 0f && !installing
-                        LaunchedEffect(connecting) {
-                            while (connecting) {
+                        LaunchedEffect(u.connecting) {
+                            while (u.connecting) {
                                 nowMs = android.os.SystemClock.elapsedRealtime()
                                 kotlinx.coroutines.delay(500)
                             }
                         }
-                        fun mb(bytes: Long) = String.format(java.util.Locale.US, "%.1f", bytes / (1024f * 1024f))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = when {
+                                    u.connecting -> "Connecting to GitHub… ${((nowMs - u.startedAtMs) / 1000L).coerceAtLeast(0L)}s"
+                                    u.bytesTotal > 0 -> "${(u.progress * 100).roundToInt()}% · ${mb(u.bytesDone)} of ${mb(u.bytesTotal)} MB" +
+                                        if (u.bytesPerSecond > 0) " · ${mb(u.bytesPerSecond)} MB/s" else ""
+                                    else -> "${mb(u.bytesDone)} MB downloaded"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { appUpdater.cancelDownload() }) { Text("Cancel") }
+                        }
+                    }
+                    is UpdateState.Downloaded -> {
+                        LinearProgressIndicator(progress = { 1f }, modifier = Modifier.fillMaxWidth())
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Download complete · ${mb(u.sizeBytes)} MB",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         Text(
-                            text = when {
-                                installing -> "Downloaded. Confirm the install in Android's prompt; if you closed it, tap Install."
-                                connecting -> {
-                                    val secs = ((nowMs - u.startedAtMs) / 1000L).coerceAtLeast(0L)
-                                    "Connecting to GitHub… ${secs}s"
-                                }
-                                u.bytesTotal > 0 -> "${(progress * 100).roundToInt()}% · ${mb(u.bytesDone)} of ${mb(u.bytesTotal)} MB"
-                                else -> "${(progress * 100).roundToInt()}% downloaded"
-                            },
+                            text = u.note ?: "Tap Install, then confirm Update in Android's prompt. The launcher restarts by itself.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (installing) {
-                            Button(
-                                onClick = { appUpdater.reopenInstaller(u.release) },
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                            ) {
-                                Text(
-                                    text = "Install v${u.release.version}",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                )
-                            }
-                        }
+                        UpdateSheetButton(
+                            text = "Install v${u.release.version}",
+                            onClick = { appUpdater.install(u.release) }
+                        )
+                    }
+                    is UpdateState.Installing -> {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = "Confirm Update in Android's prompt. The launcher closes and reopens on the new version.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = { appUpdater.install(u.release) },
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) { Text("Prompt didn't appear? Open it again") }
                     }
                     is UpdateState.Error -> {
                         Text(
@@ -1589,6 +1621,12 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
+                        val r = u.release
+                        if (r != null) {
+                            UpdateSheetButton(text = "Try again", onClick = { appUpdater.download(r) })
+                        } else {
+                            UpdateSheetButton(text = "Check again", onClick = { appUpdater.checkForUpdate() })
+                        }
                     }
                     UpdateState.Idle -> {
                         Text(
@@ -1596,42 +1634,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                }
-
-                if (!isDownloading) {
-                    when {
-                        release != null -> {
-                            Button(
-                                onClick = { appUpdater.downloadAndInstall(release) },
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "Download & install v${release.version}",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                                )
-                            }
-                        }
-                        updateState is UpdateState.UpToDate || updateState is UpdateState.Error -> {
-                            Button(
-                                onClick = { appUpdater.checkForUpdate() },
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Text("Check again")
-                            }
-                        }
+                        UpdateSheetButton(text = "Check now", onClick = { appUpdater.checkForUpdate() })
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -2766,3 +2769,69 @@ private fun AboutFooter() {
 
 private const val VEGA_GITHUB_URL = "https://github.com/Abhi-DBZ/Vega-Launcher"
 
+/** Full-width pill button used by the update sheet. */
+@Composable
+private fun UpdateSheetButton(text: String, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+    Button(
+        onClick = onClick,
+        shape = CircleShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+    ) {
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text = text, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+    }
+}
+
+/** "1 Download — 2 Install" with the current step filled and finished steps ticked. */
+@Composable
+private fun UpdateSteps(step: Int, downloading: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        listOf("Download", "Install").forEachIndexed { i, label ->
+            val n = i + 1
+            val done = n < step
+            val current = n == step
+            if (i > 0) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp)
+                        .height(2.dp)
+                        .background(if (step > 1) cs.primary else cs.outlineVariant, CircleShape)
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(if (done || current) cs.primary else cs.surfaceContainerHighest, CircleShape)
+            ) {
+                if (done) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = cs.onPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                } else {
+                    Text(
+                        text = "$n",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (current) cs.onPrimary else cs.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (n == 1 && downloading) "Downloading" else label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (current) cs.onSurface else cs.onSurfaceVariant
+            )
+        }
+    }
+}
