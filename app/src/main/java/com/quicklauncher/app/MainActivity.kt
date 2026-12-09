@@ -72,6 +72,7 @@ import com.quicklauncher.app.ui.QuickLauncherTheme
 import com.quicklauncher.app.ui.SettingsCategory
 import com.quicklauncher.app.ui.SettingsScreen
 import com.quicklauncher.app.ui.homeReturnAnimation
+import com.quicklauncher.app.ui.homeGlassBlur
 import com.quicklauncher.app.ui.WidgetActionSheet
 import com.quicklauncher.app.ui.WidgetPickerSheet
 import com.quicklauncher.app.ui.rememberIsDarkTheme
@@ -706,7 +707,8 @@ private fun VegaLauncherRoot(
     ) {
         AnimatedContent(
             targetState = screen,
-            modifier = Modifier.homeReturnAnimation(closeAnimation),
+            // Glass sheets: Home blurs behind them (no-op with Solid sheets or before Android 12)
+            modifier = Modifier.homeReturnAnimation(closeAnimation).homeGlassBlur(),
             transitionSpec = {
                 when {
                     targetState == LauncherScreen.DRAWER && initialState == LauncherScreen.HOME && drawerSlideHorizontal -> {

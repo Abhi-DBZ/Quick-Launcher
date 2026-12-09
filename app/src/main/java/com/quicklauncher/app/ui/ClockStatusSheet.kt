@@ -27,6 +27,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Battery5Bar
+import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.DonutLarge
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Umbrella
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatteryFull
@@ -43,6 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -128,7 +138,9 @@ fun ClockStatusSheet(
     // Full lists with previews, the same pickers as in Settings
     var showClockGallery by remember { mutableStateOf(false) }
     var showThemeGallery by remember { mutableStateOf(false) }
-    if (showClockGallery) {
+    val glass = rememberSheetGlass()
+    RequestHomeBlur(glass)
+    if (showClockGallery) NoGlass {
         ClockStylePickerDialog(
             current = clockStyle,
             clockFormatMode = clockFormat,
@@ -139,7 +151,7 @@ fun ClockStatusSheet(
             onDismiss = { showClockGallery = false }
         )
     }
-    if (showThemeGallery) {
+    if (showThemeGallery) NoGlass {
         StatusIconPresetPickerDialog(
             title = "Status icon themes",
             items = StatusIconTheme.entries,
@@ -154,11 +166,21 @@ fun ClockStatusSheet(
         )
     }
 
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val solidHandle: @Composable () -> Unit = { BottomSheetDefaults.DragHandle() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (glass) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        scrimColor = if (glass) Color.Black.copy(alpha = 0.30f) else BottomSheetDefaults.ScrimColor,
+        shape = sheetShape,
+        dragHandle = if (glass) null else solidHandle
     ) {
+      MaybeGlass(glass) {
+      Column(modifier = Modifier.fillMaxWidth().then(if (glass) Modifier.glassPanel(sheetShape) else Modifier)) {
+        if (glass) GlassDragHandle()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -231,6 +253,19 @@ fun ClockStatusSheet(
                     onSelect = settings::setClockFormatMode
                 )
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Sheet background", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                SegmentedPills(
+                    options = listOf(false to "Solid", true to "Glass"),
+                    selected = glass,
+                    onSelect = settings::setSheetGlass
+                )
+            }
 
             SheetLabel("Show on Home")
             Row(
@@ -239,15 +274,15 @@ fun ClockStatusSheet(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ShowToggle("Weather", Icons.Rounded.WbSunny, showWeather, Modifier.weight(1f)) { enabled ->
+                ShowToggle("Weather", Icons.Outlined.WbSunny, showWeather, Modifier.weight(1f)) { enabled ->
                     settings.setShowWeather(enabled)
                     val repo = (context.applicationContext as QuickLauncherApp).weatherRepository
                     repo.schedulePeriodicUpdates()
                     if (enabled) scope.launch { repo.refreshNow() }
                 }
-                ShowToggle("Battery", Icons.Rounded.BatteryFull, showBattery, Modifier.weight(1f)) { settings.setShowBatteryInfo(it) }
-                ShowToggle("Steps", Icons.AutoMirrored.Rounded.DirectionsWalk, showSteps, Modifier.weight(1f)) { settings.setShowStepsInfo(it) }
-                ShowToggle("Alarm", Icons.Rounded.Alarm, showAlarm, Modifier.weight(1f)) { settings.setShowNextAlarm(it) }
+                ShowToggle("Battery", Icons.Outlined.Battery5Bar, showBattery, Modifier.weight(1f)) { settings.setShowBatteryInfo(it) }
+                ShowToggle("Steps", Icons.AutoMirrored.Outlined.DirectionsWalk, showSteps, Modifier.weight(1f)) { settings.setShowStepsInfo(it) }
+                ShowToggle("Alarm", Icons.Outlined.Alarm, showAlarm, Modifier.weight(1f)) { settings.setShowNextAlarm(it) }
             }
 
             SheetLabel("Under the clock")
@@ -257,15 +292,15 @@ fun ClockStatusSheet(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ShowToggle("Next event", Icons.Rounded.Event, showNextEvent, Modifier.weight(1f)) { enabled ->
+                ShowToggle("Next event", Icons.Outlined.Event, showNextEvent, Modifier.weight(1f)) { enabled ->
                     settings.setShowCalendarEvent(enabled)
                     calendarToggled(enabled)
                 }
-                ShowToggle("Rain alert", Icons.Rounded.Umbrella, rainAlert, Modifier.weight(1f)) { enabled ->
+                ShowToggle("Rain alert", Icons.Outlined.Umbrella, rainAlert, Modifier.weight(1f)) { enabled ->
                     settings.setRainAlert(enabled)
                     if (enabled) scope.launch { (context.applicationContext as QuickLauncherApp).weatherRepository.refreshNow() }
                 }
-                ShowToggle("Holidays", Icons.Rounded.Celebration, holidayHeadsUp, Modifier.weight(1f)) { enabled ->
+                ShowToggle("Holidays", Icons.Outlined.Celebration, holidayHeadsUp, Modifier.weight(1f)) { enabled ->
                     settings.setHolidayHeadsUp(enabled)
                     calendarToggled(enabled)
                 }
@@ -278,8 +313,8 @@ fun ClockStatusSheet(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ShowToggle("Step goal ring", Icons.Rounded.DonutLarge, stepGoalRing, Modifier.weight(1f)) { settings.setStepGoalRing(it) }
-                ShowToggle("Colour weather", Icons.Rounded.Palette, weatherColorIconSetting, Modifier.weight(1f)) { settings.setWeatherColorIcon(it) }
+                ShowToggle("Step goal ring", Icons.Outlined.DonutLarge, stepGoalRing, Modifier.weight(1f)) { settings.setStepGoalRing(it) }
+                ShowToggle("Colour weather", Icons.Outlined.Palette, weatherColorIconSetting, Modifier.weight(1f)) { settings.setWeatherColorIcon(it) }
             }
 
             SheetLabel("Size")
@@ -290,6 +325,8 @@ fun ClockStatusSheet(
                 settings.setStepsScale(v)
             }
         }
+      }
+      }
     }
 }
 

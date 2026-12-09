@@ -41,6 +41,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
@@ -186,6 +191,9 @@ fun HomeQuickMenuDialog(
     val anim = remember { Animatable(0f) }
     val halfScreenMaxDp = (LocalConfiguration.current.screenHeightDp * 0.54f).coerceAtLeast(320f).dp
     var sheetHeightPx by remember { mutableIntStateOf(600) }
+    val glass = rememberSheetGlass()
+    RequestHomeBlur(glass)
+    val menuShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
     LaunchedEffect(Unit) {
         anim.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium))
@@ -202,7 +210,7 @@ fun HomeQuickMenuDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.44f * anim.value))
+            .background(Color.Black.copy(alpha = (if (glass) 0.30f else 0.44f) * anim.value))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -210,11 +218,13 @@ fun HomeQuickMenuDialog(
             ),
         contentAlignment = Alignment.BottomCenter
     ) {
+      MaybeGlass(glass) {
         Surface(
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
-            shadowElevation = 20.dp,
+            shape = menuShape,
+            color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (glass) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+            tonalElevation = if (glass) 0.dp else 8.dp,
+            shadowElevation = if (glass) 0.dp else 20.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = halfScreenMaxDp)
@@ -223,6 +233,7 @@ fun HomeQuickMenuDialog(
                     translationY = (1f - anim.value) * sheetHeightPx.toFloat()
                     alpha = anim.value.coerceIn(0f, 1f)
                 }
+                .then(if (glass) Modifier.glassPanel(menuShape) else Modifier)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -253,25 +264,25 @@ fun HomeQuickMenuDialog(
                 Spacer(Modifier.height(6.dp))
 
                 QuickMenuTile(
-                    icon = Icons.Rounded.Widgets,
+                    icon = Icons.Outlined.Widgets,
                     title = "Add Android widget",
                     subtitle = "Place above clock, below clock, or below apps",
                     onClick = { closeThen(onAddWidget) }
                 )
                 QuickMenuTile(
-                    icon = Icons.Rounded.CreateNewFolder,
+                    icon = Icons.Outlined.CreateNewFolder,
                     title = "Create Home folder",
                     subtitle = "Group apps or shortcuts with custom pack icons",
                     onClick = { closeThen(onCreateFolder) }
                 )
                 QuickMenuTile(
-                    icon = Icons.Rounded.Palette,
+                    icon = Icons.Outlined.Palette,
                     title = "Look & Themes",
                     subtitle = "Colors, Monet, clock styles, icon packs & sizes",
                     onClick = { closeThen(onOpenLook) }
                 )
                 QuickMenuTile(
-                    icon = Icons.Rounded.AutoAwesome,
+                    icon = Icons.Outlined.AutoAwesome,
                     title = "Features & Widgets",
                     subtitle = "Status bar, weather, notifications & widget layout",
                     onClick = { closeThen(onOpenFeatures) }
@@ -280,7 +291,7 @@ fun HomeQuickMenuDialog(
                 val updateReady = updateState is com.quicklauncher.app.core.UpdateState.Available ||
                     updateState is com.quicklauncher.app.core.UpdateState.Downloaded
                 QuickMenuTile(
-                    icon = Icons.Rounded.Settings,
+                    icon = Icons.Outlined.Settings,
                     title = "All settings",
                     subtitle = if (updateReady) "A new version of Vega is ready" else "Search & configure every launcher option",
                     badge = updateReady,
@@ -289,6 +300,7 @@ fun HomeQuickMenuDialog(
                 Spacer(Modifier.height(8.dp))
             }
         }
+      }
     }
 }
 
@@ -368,6 +380,9 @@ fun HomeButtonCustomizeSheet(
 
     var editingTrigger by remember { mutableStateOf<GestureTrigger?>(null) }
     var tab by remember { mutableIntStateOf(lastButtonSheetTab) }
+    val glass = rememberSheetGlass()
+    RequestHomeBlur(glass)
+    val cardShape = RoundedCornerShape(26.dp)
 
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
@@ -386,7 +401,7 @@ fun HomeButtonCustomizeSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f * anim.value))
+            .background(Color.Black.copy(alpha = (if (glass) 0.30f else 0.45f) * anim.value))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -395,11 +410,13 @@ fun HomeButtonCustomizeSheet(
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
+      MaybeGlass(glass) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
-            shadowElevation = 16.dp,
+            shape = cardShape,
+            color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (glass) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+            tonalElevation = if (glass) 0.dp else 8.dp,
+            shadowElevation = if (glass) 0.dp else 16.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 28.dp)
@@ -409,6 +426,7 @@ fun HomeButtonCustomizeSheet(
                     scaleY = s
                     alpha = anim.value.coerceIn(0f, 1f)
                 }
+                .then(if (glass) Modifier.glassPanel(cardShape) else Modifier)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -613,15 +631,16 @@ fun HomeButtonCustomizeSheet(
                 }
             }
         }
+      }
     }
 
     editingTrigger?.let { trigger ->
-        GestureActionDialog(
+        NoGlass { GestureActionDialog(
             trigger = trigger,
             allApps = allApps,
             onDismiss = { editingTrigger = null },
             onSet = { binding -> settings.setGesture(trigger, binding) }
-        )
+        ) }
     }
 }
 
@@ -659,25 +678,30 @@ private fun ButtonSheetLabel(text: String) {
 
 /** The floating button drawn small, in a given style and icon (same colours as on Home). */
 @Composable
-private fun HomeButtonSwatch(style: HomeButtonStyle, icon: HomeButtonIcon, size: androidx.compose.ui.unit.Dp) {
+private fun HomeButtonSwatch(style: HomeButtonStyle, icon: HomeButtonIcon, size: androidx.compose.ui.unit.Dp) = AccentTheme {
+    // In the accent colours even inside a grey or glass sheet: it shows the real button
     val bg = when (style) {
         HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
         HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+        HomeButtonStyle.SURFACE_GLASS -> GlassButton.container
         HomeButtonStyle.OUTLINED, HomeButtonStyle.ICON_ONLY -> Color.Transparent
     }
     val fg = when (style) {
         HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
         HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+        HomeButtonStyle.SURFACE_GLASS -> GlassButton.content
         else -> MaterialTheme.colorScheme.primary
     }
     val border = when (style) {
-        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, GlassButton.border)
         HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
         else -> null
     }
     Surface(shape = CircleShape, color = bg, border = border, modifier = Modifier.size(size)) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().then(if (style == HomeButtonStyle.SURFACE_GLASS) Modifier.glassButtonFill() else Modifier)
+        ) {
             HomeButtonGlyph(icon = icon, tint = fg, size = size * 0.46f)
         }
     }

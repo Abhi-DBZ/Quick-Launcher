@@ -4004,26 +4004,26 @@ private fun HomeFloatingActionButton(
     val containerColor = when (style) {
         HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
         HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-        HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f)
+        HomeButtonStyle.SURFACE_GLASS -> GlassButton.container
         HomeButtonStyle.OUTLINED -> MaterialTheme.colorScheme.background.copy(alpha = 0.28f)
         HomeButtonStyle.ICON_ONLY -> Color.Transparent
     }
     val contentColor = when (style) {
         HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
         HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
-        HomeButtonStyle.SURFACE_GLASS,
+        HomeButtonStyle.SURFACE_GLASS -> GlassButton.content
         HomeButtonStyle.OUTLINED,
         HomeButtonStyle.ICON_ONLY -> MaterialTheme.colorScheme.primary
     }
     val borderStroke = when (style) {
-        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, GlassButton.border)
         HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.78f))
         else -> null
     }
     val elevation = when (style) {
         HomeButtonStyle.ACCENT_FILLED -> 6.dp
         HomeButtonStyle.TONAL -> 4.dp
-        HomeButtonStyle.SURFACE_GLASS -> 2.dp
+        HomeButtonStyle.SURFACE_GLASS -> 6.dp
         HomeButtonStyle.OUTLINED,
         HomeButtonStyle.ICON_ONLY -> 0.dp
     }
@@ -4036,7 +4036,7 @@ private fun HomeFloatingActionButton(
         color = containerColor,
         border = borderStroke,
         shadowElevation = elevation,
-        tonalElevation = if (style == HomeButtonStyle.SURFACE_GLASS || style == HomeButtonStyle.TONAL) 4.dp else 0.dp,
+        tonalElevation = if (style == HomeButtonStyle.TONAL) 4.dp else 0.dp,
         modifier = modifier
             .offset { IntOffset(animDragX.roundToInt(), animDragY.roundToInt()) }
             .graphicsLayer {
@@ -4118,7 +4118,9 @@ private fun HomeFloatingActionButton(
             }
     ) {
         Box(
-            modifier = Modifier.size(58.dp),
+            modifier = Modifier
+                .size(58.dp)
+                .then(if (style == HomeButtonStyle.SURFACE_GLASS) Modifier.glassButtonFill() else Modifier),
             contentAlignment = Alignment.Center
         ) {
             val matchedLaunchApp = if (

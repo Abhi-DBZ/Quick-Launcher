@@ -35,6 +35,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
@@ -148,28 +153,39 @@ fun StatusDetailSheet(
     val close: () -> Unit = {
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
-    // The weather sheet is tinted at the top by the current weather
+    val glass = rememberSheetGlass()
+    RequestHomeBlur(glass)
+    // The weather sheet is tinted at the top by the current weather (Solid style only: Glass
+    // keeps one colour)
     val weatherNow by context.launcherApp.weatherRepository.weather.collectAsState()
-    val topTint = if (detail == StatusDetail.WEATHER) weatherTint(weatherNow?.weatherCode ?: 1, isDayNow()) else null
+    val topTint = if (detail == StatusDetail.WEATHER && !glass) weatherTint(weatherNow?.weatherCode ?: 1, isDayNow()) else null
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
     // Every detail sheet has the same height (about three quarters of the screen); longer
     // content scrolls inside it
     val sheetHeight = (LocalConfiguration.current.screenHeightDp * 0.74f).dp
+    // Solid style: the weather tint starts under the handle, so the top of the sheet is one colour
+    val solidHandle: @Composable () -> Unit = {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (topTint != null) Modifier.background(topTint) else Modifier)
+        ) { BottomSheetDefaults.DragHandle() }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        // The weather tint starts under the handle, so the top of the sheet is one colour
-        dragHandle = {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (topTint != null) Modifier.background(topTint) else Modifier)
-            ) { BottomSheetDefaults.DragHandle() }
-        }
+        containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (glass) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        scrimColor = if (glass) Color.Black.copy(alpha = 0.30f) else BottomSheetDefaults.ScrimColor,
+        shape = sheetShape,
+        dragHandle = if (glass) null else solidHandle
     ) {
+      MaybeGlass(glass) {
+      Column(modifier = Modifier.fillMaxWidth().then(if (glass) Modifier.glassPanel(sheetShape) else Modifier)) {
+        if (glass) GlassDragHandle()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,6 +212,8 @@ fun StatusDetailSheet(
                 StatusDetail.ALARM -> AlarmDetail(use24h)
             }
         }
+      }
+      }
     }
 }
 
@@ -550,33 +568,50 @@ private fun StepsDetail(liveSteps: Int?, use24h: Boolean) {
     val days = remember(history, steps) { history + (todayKey to steps) }
 
     SheetHeader(
-        icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
+        icon = Icons.AutoMirrored.Outlined.DirectionsWalk,
         title = "Steps",
         subtitle = "Today · goal ${fmtInt(goal)}"
     )
 
-    // Small ring + today's numbers in one row beside it
+    // Small ring holding only the percentage (always fits); the count sits beside it, so even a
+    // six-digit number never runs into the ring
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         val progress = (steps.toFloat() / goal).coerceIn(0f, 1f)
         val track = cs.surfaceContainerHighest
         val ring = cs.primary
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(92.dp)) {
-            Canvas(modifier = Modifier.size(92.dp)) {
-                val stroke = 8.dp.toPx()
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(70.dp)) {
+            Canvas(modifier = Modifier.size(70.dp)) {
+                val stroke = 7.dp.toPx()
                 val inset = stroke / 2
                 val arcSize = Size(size.width - stroke, size.height - stroke)
                 drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                 drawArc(ring, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(fmtInt(steps), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), color = cs.onSurface, maxLines = 1)
-                Text("${(steps * 100f / goal).roundToInt()}% of goal", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
-            }
+            val pct = (steps * 100f / goal).roundToInt()
+            Text(
+                if (pct > 999) "999%+" else "$pct%",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface,
+                maxLines = 1
+            )
         }
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatLine("Distance", String.format(Locale.getDefault(), "%.1f km", steps * 0.00075f), Modifier.weight(1f))
-            StatLine("Calories", "${fmtInt((steps * 0.04f).roundToInt())} kcal", Modifier.weight(1f))
-            StatLine("To goal", if (steps >= goal) "Reached" else "${fmtInt(goal - steps)} left", Modifier.weight(1.15f))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    fmtInt(steps),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface,
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("steps", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatLine("Distance", String.format(Locale.getDefault(), "%.1f km", steps * 0.00075f), Modifier.weight(1f))
+                StatLine("Calories", "${fmtInt((steps * 0.04f).roundToInt())} kcal", Modifier.weight(1f))
+                StatLine("To goal", if (steps >= goal) "Reached" else "${fmtInt(goal - steps)} left", Modifier.weight(1.15f))
+            }
         }
     }
 
@@ -726,7 +761,7 @@ private fun StepsDetail(liveSteps: Int?, use24h: Boolean) {
     ) {
         Text("Reset today's count", color = cs.onSurfaceVariant)
     }
-    if (confirmReset) {
+    if (confirmReset) NoGlass {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Reset today's steps?") },
@@ -836,7 +871,7 @@ private fun BatteryDetail(use24h: Boolean) {
     val cs = MaterialTheme.colorScheme
     val info = rememberBatteryInfo()
     if (info == null) {
-        SheetHeader(Icons.Rounded.BatteryChargingFull, "Battery", "Reading battery status…")
+        SheetHeader(Icons.Outlined.BatteryChargingFull, "Battery", "Reading battery status…")
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         return
     }
@@ -860,7 +895,7 @@ private fun BatteryDetail(use24h: Boolean) {
     }
 
     SheetHeader(
-        icon = Icons.Rounded.BatteryChargingFull,
+        icon = Icons.Outlined.BatteryChargingFull,
         title = "Battery",
         subtitle = when {
             info.full -> "Fully charged"
@@ -1063,7 +1098,7 @@ private fun WeatherDetail(use24h: Boolean, useFahrenheit: Boolean, onOpenSetting
     fun t(c: Double) = WeatherParser.formatCompactTemperature(c, useFahrenheit)
 
     if (!hasLocation) {
-        SheetHeader(Icons.Rounded.WbSunny, "Weather", "No place set yet")
+        SheetHeader(Icons.Outlined.WbSunny, "Weather", "No place set yet")
         Text(
             "Choose a city, or allow location, to see the forecast here.",
             style = MaterialTheme.typography.bodyMedium,
@@ -1074,7 +1109,7 @@ private fun WeatherDetail(use24h: Boolean, useFahrenheit: Boolean, onOpenSetting
     }
     val f: WeatherForecast? = forecast
     if (f == null) {
-        SheetHeader(Icons.Rounded.WbSunny, "Weather", if (failed) "Couldn't load the forecast" else "Loading forecast…")
+        SheetHeader(Icons.Outlined.WbSunny, "Weather", if (failed) "Couldn't load the forecast" else "Loading forecast…")
         if (failed) {
             Text("Check your connection and try again.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             Button(onClick = { load(force = true) }, modifier = Modifier.fillMaxWidth().height(46.dp)) { Text("Try again") }
@@ -1241,7 +1276,7 @@ private fun CalendarDetail(use24h: Boolean) {
     }
 
     if (!repo.hasPermission()) {
-        SheetHeader(Icons.Rounded.CalendarMonth, "Calendar", "No access to your calendar")
+        SheetHeader(Icons.Outlined.CalendarMonth, "Calendar", "No access to your calendar")
         Text(
             "Turn on Calendar in Home screen settings to see your schedule and holidays here.",
             style = MaterialTheme.typography.bodyMedium,
@@ -1256,7 +1291,7 @@ private fun CalendarDetail(use24h: Boolean) {
     val weekCount = upcoming.count { !it.isHoliday && it.day >= todayKey && it.day < weekEnd }
     val holidays = upcoming.filter { it.isHoliday && it.day >= todayKey }.distinctBy { it.day + it.title }
     SheetHeader(
-        icon = Icons.Rounded.CalendarMonth,
+        icon = Icons.Outlined.CalendarMonth,
         title = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", loc)),
         subtitle = (if (weekCount == 1) "1 event" else "$weekCount events") + " in the next 7 days",
         trailing = {
@@ -1504,7 +1539,7 @@ private fun AlarmDetail(use24h: Boolean) {
     }
 
     SheetHeader(
-        icon = Icons.Rounded.Alarm,
+        icon = Icons.Outlined.Alarm,
         title = "Next alarm",
         subtitle = when {
             alarm == null -> "No alarm set"

@@ -283,6 +283,14 @@ class SettingsStore(context: Context) {
         prefs.edit().putBoolean(KEY_MONO_MENUS, enabled).apply()
     }
 
+    private val _sheetGlass = MutableStateFlow(prefs.getBoolean(KEY_SHEET_GLASS, false))
+    /** Sheet background: false = Solid (dark sheets), true = Glass (frosted, Home blurred behind). */
+    val sheetGlass: StateFlow<Boolean> = _sheetGlass
+    fun setSheetGlass(enabled: Boolean) {
+        _sheetGlass.value = enabled
+        prefs.edit().putBoolean(KEY_SHEET_GLASS, enabled).apply()
+    }
+
     private val _rainAlert = MutableStateFlow(prefs.getBoolean(KEY_RAIN_ALERT, true))
     /** "Rain in about 40 min" under the clock when the hourly forecast has rain coming. */
     val rainAlert: StateFlow<Boolean> = _rainAlert
@@ -1491,6 +1499,7 @@ class SettingsStore(context: Context) {
         private const val KEY_PURE_BLACK = "pure_black"
         private const val KEY_MONO_MENUS = "monochrome_menus"
         private const val KEY_RAIN_ALERT = "rain_alert"
+        private const val KEY_SHEET_GLASS = "sheet_glass"
         private const val KEY_HOLIDAY_HEADS_UP = "holiday_heads_up"
         private const val KEY_STEP_GOAL_RING = "step_goal_ring"
         private const val KEY_LOCK_HIDDEN_APPS = "lock_hidden_apps"

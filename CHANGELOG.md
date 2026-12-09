@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.28.0
+### ✨ New Features
+- **Glass Sheets**: New "Sheet background" option, Solid or Glass, in Settings › Look and in the clock long-press sheet. With Glass, the steps, battery, weather, calendar and alarm sheets, the clock sheet, the long-press Home menu, the floating button sheet and the app drawer search bar become a dark frosted panel with a thin light edge, all in one soft white instead of the accent colour, while Home blurs softly behind them (Android 12 and later). Solid stays the default. Confirm and picker pop-ups stay solid
+
+### 🎨 Improvements
+- **New Glass Floating Button**: The floating button's Glass style (and the drawer search button in that style) is now frosted with a light edge and a white icon
+- **Line Icons**: The clock sheet's tiles, the long-press Home menu and the sheet headers use thin outlined icons
+- **Steps Ring**: The ring in the steps sheet shows only the percentage; the step count sits beside it in large text, so even a six-digit number never runs into the ring
+
 ## v0.27.4
 ### 🐛 Bug Fixes
 - **Step Count Jumped Again**: Some phones briefly report a wrong step counter value (for example a small number after a restart, before their saved total comes back). Vega then counted the phone's whole lifetime total as today's steps. Now any change bigger than anyone could walk since the last reading is ignored, whichever way it goes. Today's inflated count is repaired automatically: the impossible hour (and the hours beside it, which held slices of the same jump) are dropped

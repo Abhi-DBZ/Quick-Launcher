@@ -222,7 +222,8 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Step goal ring", "steps goal ring progress walk", SettingsCategory.FEATURES),
     SettingsSearchEntry("Battery care: unplug reminder & heat warning", "battery charging unplug 80 90 limit health heat hot temperature reminder", SettingsCategory.FEATURES),
     SettingsSearchEntry("Lock hidden apps", "lock hidden apps fingerprint pin face private secure", SettingsCategory.HOME_APPS),
-    SettingsSearchEntry("Pure black dark mode & monochrome menus", "pure black amoled dark mode monochrome grey menus", SettingsCategory.LOOK)
+    SettingsSearchEntry("Pure black dark mode & monochrome menus", "pure black amoled dark mode monochrome grey menus", SettingsCategory.LOOK),
+    SettingsSearchEntry("Sheet background: Solid or Glass", "sheet background glass frosted blur transparent solid popup menu", SettingsCategory.LOOK)
 )
 
 /** A Vega option found by drawer search. */
@@ -287,6 +288,7 @@ fun SettingsScreen(
     val seedColor by settings.seedColor.collectAsState()
     val pureBlack by settings.pureBlack.collectAsState()
     val monochromeMenus by settings.monochromeMenus.collectAsState()
+    val sheetGlass by settings.sheetGlass.collectAsState()
     val showWallpaper by settings.showWallpaper.collectAsState()
     val scrimAlpha by settings.wallpaperScrimAlpha.collectAsState()
     val fontFamily by settings.fontFamily.collectAsState()
@@ -1075,6 +1077,19 @@ fun SettingsScreen(
                                         subtitle = "Vega in greys; only the clock, status icons and the floating button keep your accent color",
                                         checked = monochromeMenus,
                                         onCheckedChange = settings::setMonochromeMenus
+                                    )
+                                    ChipRowSetting(
+                                        title = "Sheet background",
+                                        options = listOf(false, true),
+                                        selected = sheetGlass,
+                                        labelOf = { if (it) "Glass" else "Solid" },
+                                        onSelect = settings::setSheetGlass
+                                    )
+                                    Text(
+                                        text = "Glass: status sheets, the clock sheet, the Home menu, the floating button sheet and the drawer search are frosted and white, with Home blurred behind",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
                                     )
                                 }
                                 SettingsSection("Wallpaper & Display") {

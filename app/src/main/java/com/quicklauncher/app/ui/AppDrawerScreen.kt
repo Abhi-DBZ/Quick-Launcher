@@ -79,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -303,7 +304,8 @@ fun AppDrawerScreen(
                 }
             }
     ) {
-        // Top Search Bar appears cleanly at the top when searching or typing
+        // Top Search Bar appears cleanly at the top when searching or typing (frosted with Glass sheets)
+        val glassSearch = rememberSheetGlass()
         AnimatedVisibility(
             visible = searchExpanded,
             enter = fadeIn(tween(150)) + expandVertically(
@@ -311,6 +313,7 @@ fun AppDrawerScreen(
             ),
             exit = fadeOut(tween(110)) + shrinkVertically(tween(130))
         ) {
+          MaybeGlass(glassSearch) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -318,11 +321,14 @@ fun AppDrawerScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                    tonalElevation = 6.dp,
-                    shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                    modifier = Modifier.fillMaxWidth()
+                    color = if (glassSearch) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                    contentColor = if (glassSearch) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = if (glassSearch) 0.dp else 6.dp,
+                    shadowElevation = if (glassSearch) 0.dp else 8.dp,
+                    border = if (glassSearch) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (glassSearch) Modifier.glassPanel(RoundedCornerShape(999.dp)) else Modifier)
                 ) {
                     Row(
                         modifier = Modifier
@@ -447,7 +453,8 @@ fun AppDrawerScreen(
                     }
                 }
             }
-        }
+                  }
+}
 
         // Main App List + Curved Wave + Bottom-Right Floating Search Circle
         var listBoxHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -774,18 +781,19 @@ fun AppDrawerScreen(
                 val fabContainer = when (homeButtonStyle) {
                     HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.primary
                     HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-                    HomeButtonStyle.SURFACE_GLASS -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
+                    HomeButtonStyle.SURFACE_GLASS -> GlassButton.container
                     HomeButtonStyle.OUTLINED -> MaterialTheme.colorScheme.background.copy(alpha = 0.35f)
                     HomeButtonStyle.ICON_ONLY -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
                 }
                 val fabContent = when (homeButtonStyle) {
                     HomeButtonStyle.ACCENT_FILLED -> MaterialTheme.colorScheme.onPrimary
                     HomeButtonStyle.TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+                    HomeButtonStyle.SURFACE_GLASS -> GlassButton.content
                     else -> MaterialTheme.colorScheme.primary
                 }
                 val fabBorder = when (homeButtonStyle) {
                     HomeButtonStyle.OUTLINED -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.78f))
-                    HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    HomeButtonStyle.SURFACE_GLASS -> BorderStroke(1.dp, GlassButton.border)
                     else -> null
                 }
 
@@ -795,11 +803,13 @@ fun AppDrawerScreen(
                     color = fabContainer,
                     border = fabBorder,
                     shadowElevation = 6.dp,
-                    tonalElevation = 4.dp,
+                    tonalElevation = if (homeButtonStyle == HomeButtonStyle.SURFACE_GLASS) 0.dp else 4.dp,
                     modifier = Modifier.padding(end = 24.dp, bottom = 52.dp)
                 ) {
                     Box(
-                        modifier = Modifier.size(58.dp),
+                        modifier = Modifier
+                            .size(58.dp)
+                            .then(if (homeButtonStyle == HomeButtonStyle.SURFACE_GLASS) Modifier.glassButtonFill() else Modifier),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
