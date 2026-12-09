@@ -84,6 +84,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Send as SendOutlined
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Celebration
@@ -2497,6 +2498,7 @@ private fun VegaAppRow(
                         }
                         Spacer(Modifier.width(14.dp))
                     }
+                    val glassBtns = rememberSheetGlass()
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2519,7 +2521,7 @@ private fun VegaAppRow(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
+                                        .background(if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.primary)
                                 )
                             }
                             Text(
@@ -2536,6 +2538,10 @@ private fun VegaAppRow(
                                     .size(28.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+                                    .then(
+                                        if (glassBtns) Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                        else Modifier
+                                    )
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         onDismissNotification(inlinePreview)
@@ -2545,7 +2551,7 @@ private fun VegaAppRow(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Dismiss notification",
-                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
+                                    tint = if (glassBtns) Glass.Ink.copy(alpha = 0.80f) else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.56f),
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -2555,6 +2561,10 @@ private fun VegaAppRow(
                                     .size(28.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+                                    .then(
+                                        if (glassBtns) Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                        else Modifier
+                                    )
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         expandedNotif = !expandedNotif
@@ -2565,7 +2575,7 @@ private fun VegaAppRow(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = if (expandedNotif) "Collapse notification" else "Expand notification",
-                                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                                    tint = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
                                     modifier = Modifier
                                         .size(18.dp)
                                         .graphicsLayer { rotationZ = chevronRotation }
@@ -2621,9 +2631,14 @@ private fun VegaAppRow(
                                 if (inlinePreview.canReply && replying) {
                                     Surface(
                                         shape = RoundedCornerShape(22.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                                        color = if (glassBtns) Color.White.copy(alpha = 0.10f)
+                                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+                                        contentColor = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (glassBtns) Color.White.copy(alpha = 0.30f)
+                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                        ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -2635,7 +2650,8 @@ private fun VegaAppRow(
                                                     Text(
                                                         text = "Reply to ${inlinePreview.title.ifBlank { app.displayLabel }}…",
                                                         style = MaterialTheme.typography.bodyMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                        color = if (glassBtns) Color.White.copy(alpha = 0.55f)
+                                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -2643,8 +2659,12 @@ private fun VegaAppRow(
                                                 BasicTextField(
                                                     value = replyText,
                                                     onValueChange = { replyText = it; replyFailed = false },
-                                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                        color = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onSurface
+                                                    ),
+                                                    cursorBrush = SolidColor(
+                                                        if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.primary
+                                                    ),
                                                     maxLines = 4,
                                                     keyboardOptions = KeyboardOptions(
                                                         capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
@@ -2657,14 +2677,35 @@ private fun VegaAppRow(
                                                 )
                                             }
                                             val canSend = replyText.isNotBlank()
-                                            IconButton(onClick = { sendReply(inlinePreview) }, enabled = canSend) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                                                    contentDescription = "Send reply",
-                                                    tint = if (canSend) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                                    modifier = Modifier.size(20.dp)
-                                                )
+                                            if (glassBtns) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .padding(vertical = 4.dp)
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (canSend) Glass.Ink else Color.White.copy(alpha = 0.14f)
+                                                        )
+                                                        .clickable(enabled = canSend) { sendReply(inlinePreview) },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Outlined.SendOutlined,
+                                                        contentDescription = "Send reply",
+                                                        tint = if (canSend) Color(0xFF141418) else Color.White.copy(alpha = 0.40f),
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                IconButton(onClick = { sendReply(inlinePreview) }, enabled = canSend) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                                                        contentDescription = "Send reply",
+                                                        tint = if (canSend) MaterialTheme.colorScheme.primary
+                                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -2682,9 +2723,11 @@ private fun VegaAppRow(
                                             replying = true
                                         },
                                         shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f),
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        border = BorderStroke(
+                                        color = if (glassBtns) Color.White.copy(alpha = 0.08f)
+                                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f),
+                                        contentColor = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+                                        border = if (glassBtns) BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                                        else BorderStroke(
                                             0.5.dp,
                                             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                         ),
@@ -2697,13 +2740,15 @@ private fun VegaAppRow(
                                             Text(
                                                 text = "Reply directly…",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                color = if (glassBtns) Color.White.copy(alpha = 0.64f)
+                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                                 modifier = Modifier.weight(1f)
                                             )
                                             Icon(
-                                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                                imageVector = if (glassBtns) Icons.AutoMirrored.Outlined.SendOutlined else Icons.AutoMirrored.Rounded.Send,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                tint = if (glassBtns) Color.White.copy(alpha = 0.64f)
+                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -2718,13 +2763,15 @@ private fun VegaAppRow(
                                         Surface(
                                             onClick = { endReply() },
                                             shape = RoundedCornerShape(999.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f),
-                                            contentColor = MaterialTheme.colorScheme.onSurface
+                                            color = if (glassBtns) Color.White.copy(alpha = 0.10f)
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f),
+                                            contentColor = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+                                            border = if (glassBtns) BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)) else null
                                         ) {
                                             Text(
                                                 text = "Cancel",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                                color = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                             )
                                         }
@@ -2732,26 +2779,29 @@ private fun VegaAppRow(
                                     Surface(
                                         onClick = { onPreviewClick(inlinePreview) },
                                         shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        color = if (glassBtns) Glass.Ink
+                                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                        contentColor = if (glassBtns) Color(0xFF141418) else MaterialTheme.colorScheme.onPrimaryContainer
                                     ) {
                                         Text(
                                             text = "Open",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            color = if (glassBtns) Color(0xFF141418) else MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                         )
                                     }
                                     Surface(
                                         onClick = { onDismissNotification(inlinePreview) },
                                         shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f),
-                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                        color = if (glassBtns) Color.White.copy(alpha = 0.10f)
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f),
+                                        contentColor = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onSurface,
+                                        border = if (glassBtns) BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)) else null
                                     ) {
                                         Text(
                                             text = "Dismiss",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                         )
                                     }

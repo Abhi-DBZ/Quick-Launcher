@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.28.2
+### 🐛 Bug Fixes
+- **Open Did Nothing on Notifications**: Tapping Open (or the card) on a Home notification, such as a WhatsApp message, now opens the chat. Android 14 and later silently blocked it, because Vega didn't say it was allowed to open the other app's screen. The alarm card in the alarm sheet had the same problem and is fixed too
+
+### 🎨 Improvements
+- **Glass Reply Buttons**: With Sheet background set to Glass, the buttons on a Home notification take the Glass look: the "Reply directly" pill and the reply box are see-through with a thin white edge, Send is a white circle once you type, Open is solid white and Cancel and Dismiss are see-through. The card itself keeps its usual background
+
 ## v0.28.1
 ### 🐛 Bug Fixes
 - **Sheets Close the Way They Open**: The steps, battery, weather, calendar and alarm sheets and the clock sheet now slide back down when you press Back, instead of vanishing oddly. The long-press Home menu and the floating button sheet play their closing animation on Back too, instead of disappearing at once. "All settings" in the clock sheet also slides the sheet down before opening Settings

@@ -1558,7 +1558,10 @@ private fun AlarmDetail(use24h: Boolean) {
         val trigger = alarm.triggerTime
         DetailCard(
             padding = PaddingValues(horizontal = 14.dp, vertical = 20.dp),
-            onClick = { runCatching { alarm.showIntent?.send() }.onFailure { SystemActions.openClockApp(context) } }
+            onClick = {
+                runCatching { alarm.showIntent!!.let { com.quicklauncher.app.core.PendingIntents.sendOpeningActivity(it) } }
+                    .onFailure { SystemActions.openClockApp(context) }
+            }
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.Bottom) {

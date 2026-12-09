@@ -114,7 +114,8 @@ object NotificationStore {
     fun openPreview(preview: NotificationPreview): Boolean {
         val pi = contentIntents[preview.key] ?: return false
         return runCatching {
-            pi.send()
+            // A plain send() is silently blocked from Android 14: nothing opened
+            com.quicklauncher.app.core.PendingIntents.sendOpeningActivity(pi)
             true
         }.getOrDefault(false)
     }
