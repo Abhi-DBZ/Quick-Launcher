@@ -459,11 +459,13 @@ private fun VegaLauncherRoot(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val closeAnimation by settings.closeAnimation.collectAsState()
-    LaunchedEffect(screen) {
+    // Each Settings page is counted on its own, so a slow page shows up by name
+    LaunchedEffect(screen, settingsCategory) {
         com.quicklauncher.app.core.FrameWatch.screen = when (screen) {
             LauncherScreen.HOME -> "Home"
             LauncherScreen.DRAWER -> "App drawer"
-            LauncherScreen.SETTINGS -> "Settings"
+            LauncherScreen.SETTINGS ->
+                if (settingsCategory == SettingsCategory.MENU) "Settings" else "Settings › ${settingsCategory.title}"
         }
     }
 

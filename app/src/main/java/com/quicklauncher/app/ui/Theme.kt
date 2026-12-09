@@ -211,7 +211,10 @@ fun MenuTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     val dark = base.surface.luminance() < 0.5f
     CompositionLocalProvider(LocalAccentColorScheme provides base) {
-        MaterialTheme(colorScheme = base.monochrome(dark), typography = MaterialTheme.typography, content = content)
+        // Built once per colour change, not on every redraw: a new colour scheme object makes
+        // everything inside (all of Settings) redraw
+        val monoScheme = remember(base, dark) { base.monochrome(dark) }
+        MaterialTheme(colorScheme = monoScheme, typography = MaterialTheme.typography, content = content)
     }
 }
 

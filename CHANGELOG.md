@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.27.4
+### 🐛 Bug Fixes
+- **Step Count Jumped Again**: Some phones briefly report a wrong step counter value (for example a small number after a restart, before their saved total comes back). Vega then counted the phone's whole lifetime total as today's steps. Now any change bigger than anyone could walk since the last reading is ignored, whichever way it goes. Today's inflated count is repaired automatically: the impossible hour (and the hours beside it, which held slices of the same jump) are dropped
+- **Smoother Settings**: Settings no longer asks the system for permission and access status on every redraw (only when it opens and when you come back to it), the grey "Monochrome menus" colours are built once instead of on every redraw, and widget names are looked up once
+
+### 🔧 Improvements
+- **Performance Check per Page**: The slow-frame log now lists each Settings page on its own (such as "Settings › Look"), so a slow page shows up by name
+
 ## v0.27.3
 ### 🎨 Improvements
 - **Clock & Status Has Everything**: Long-pressing the clock now also offers Next event, Rain alert and Holidays (the lines under the clock), plus the step goal ring and colour weather icons, so all clock and status options are in one place

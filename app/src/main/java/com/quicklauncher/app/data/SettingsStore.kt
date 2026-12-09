@@ -824,7 +824,9 @@ class SettingsStore(context: Context) {
         val baseline: Int,
         val carried: Int,
         val lastTotal: Int,
-        val bootCount: Int
+        val bootCount: Int,
+        /** Wall-clock time of [lastTotal]; 0 when unknown (saved by an older version). */
+        val lastMs: Long = 0L
     ) {
         /** Steps counted for [date]. */
         val steps: Int get() = carried + (lastTotal - baseline).coerceAtLeast(0)
@@ -843,7 +845,8 @@ class SettingsStore(context: Context) {
             baseline = baseline,
             carried = prefs.getInt(KEY_STEP_CARRIED, 0),
             lastTotal = prefs.getInt(KEY_STEP_LAST_TOTAL, baseline),
-            bootCount = prefs.getInt(KEY_STEP_BOOT_COUNT, -1)
+            bootCount = prefs.getInt(KEY_STEP_BOOT_COUNT, -1),
+            lastMs = prefs.getLong(KEY_STEP_LAST_MS, 0L)
         )
     }
 
@@ -852,35 +855,48 @@ class SettingsStore(context: Context) {
      * A restart is spotted by Android's boot count (or the counter going backwards); the steps
      * from before it are carried over. Yesterday's total goes into the step history at midnight.
      */
+    @Synchronized
     fun stepsToday(dateKey: String, sensorTotal: Int, bootCount: Int): Int {
+        val nowMs = System.currentTimeMillis()
         // In memory while Vega runs (always the freshest); from disk after a restart
         val loaded = stepState ?: savedStepState()
-        val prev = loaded?.let { repairNonResettingCounter(it) }
+        val prev = loaded?.let { repairImpossibleDay(repairNonResettingCounter(it)) }
         // Android says the step counter restarts from 0 with the phone, but some phones (OnePlus,
-        // OPPO) keep counting through a restart. So a restart only counts when the number went
-        // down; a new boot with a still-growing number just carries on.
-        val rebooted = prev != null && sensorTotal < prev.lastTotal
+        // OPPO) keep counting through a restart, and some report a small number right after one
+        // before their saved total comes back. So the counter is never trusted to move by more
+        // than anyone could walk since the last reading: a bigger jump (up or down) starts a new
+        // baseline and only the steps walked after it count.
+        val delta = if (prev != null) sensorTotal - prev.lastTotal else 0
+        val wentDown = prev != null && delta < 0
+        val jumped = prev != null && delta > walkableSince(prev.lastMs, nowMs)
+        val sameDay = prev != null && prev.date == dateKey
+        if (prev != null && !sameDay) recordStepDay(prev.date, prev.steps)
+        val carry = if (prev != null && sameDay) prev.steps else 0
         val next = when {
-            prev == null -> StepState(dateKey, sensorTotal, 0, sensorTotal, bootCount)
-            prev.date != dateKey -> {
-                recordStepDay(prev.date, prev.steps)
-                // After a restart the counter only holds steps since then, all of them today's
-                StepState(dateKey, if (rebooted) 0 else sensorTotal, 0, sensorTotal, bootCount)
-            }
-            rebooted -> StepState(dateKey, 0, prev.steps, sensorTotal, bootCount)
+            prev == null -> StepState(dateKey, sensorTotal, 0, sensorTotal, bootCount, nowMs)
+            // Counter restarted: a small number is the steps since the restart, so count them
+            wentDown -> StepState(
+                dateKey, if (sensorTotal <= walkableSinceBoot()) 0 else sensorTotal,
+                carry, sensorTotal, bootCount, nowMs
+            )
+            // Impossible jump: ignore it, keep what was counted
+            jumped -> StepState(dateKey, sensorTotal, carry, sensorTotal, bootCount, nowMs)
+            !sameDay -> StepState(dateKey, sensorTotal, 0, sensorTotal, bootCount, nowMs)
             else -> prev.copy(
                 baseline = minOf(prev.baseline, sensorTotal),
                 lastTotal = sensorTotal,
-                bootCount = if (bootCount >= 0) bootCount else prev.bootCount
+                bootCount = if (bootCount >= 0) bootCount else prev.bootCount,
+                lastMs = nowMs
             )
         }
+        val rebooted = wentDown || jumped
         stepState = next
         stepStateDirty = true
         trackHourlySteps(next, newDay = prev != null && prev.date != next.date, nowMs = System.currentTimeMillis())
         // Writing on every step would keep the disk busy (and make Android wait for those
         // writes whenever Vega goes to the background), so save real changes at once, then at
         // most every 40 steps or 2 minutes. flushSteps() saves the rest at screen-off and shutdown.
-        val now = System.currentTimeMillis()
+        val now = nowMs
         val structural = prev == null || prev != loaded || prev.date != next.date || rebooted || prev.baseline != next.baseline
         val savedTotal = prefs.getInt(KEY_STEP_LAST_TOTAL, -1)
         if (structural || savedTotal < 0 || sensorTotal - savedTotal >= 40 || now - lastStepSaveMs > 120_000L) {
@@ -902,6 +918,47 @@ class SettingsStore(context: Context) {
         // Nobody walks more than 40,000 steps between a restart and the end of that day
         val mostWalkable = minOf(minutesSinceBoot * MAX_STEPS_PER_MINUTE, 40_000L) + 500
         return if (s.lastTotal > mostWalkable) s.copy(baseline = s.lastTotal) else s
+    }
+
+    /** Most steps anyone could walk between [fromMs] and [nowMs] (generous: 150 a minute). */
+    private fun walkableSince(fromMs: Long, nowMs: Long): Int {
+        val minutes = if (fromMs in 1..nowMs) (nowMs - fromMs) / 60_000L
+        else {
+            // Time of the last reading unknown (older version saved it): since midnight
+            val cal = java.util.Calendar.getInstance()
+            cal.get(java.util.Calendar.HOUR_OF_DAY) * 60L + cal.get(java.util.Calendar.MINUTE)
+        }
+        return (minutes * MAX_STEPS_PER_MINUTE + 300L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    private fun walkableSinceBoot(): Int {
+        val minutes = android.os.SystemClock.elapsedRealtime() / 60_000L
+        return (minOf(minutes * MAX_STEPS_PER_MINUTE, 40_000L) + 500L).toInt()
+    }
+
+    /**
+     * Repairs a day that already holds an impossible jump (v0.27.3 and earlier added the
+     * phone counter's whole total when it dropped and came back). No hour can hold more than
+     * [MAX_STEPS_PER_HOUR] steps: such hours (and the hours beside them) are dropped and the
+     * day's total is rebuilt from the others. A day over [MAX_STEPS_PER_DAY] with no hourly record starts again from 0.
+     */
+    private fun repairImpossibleDay(s: StepState): StepState {
+        loadHours()
+        val hasHours = hourDate == s.date
+        val badHour = hasHours && hourSteps.any { it > MAX_STEPS_PER_HOUR }
+        if (!badHour && s.steps <= MAX_STEPS_PER_DAY) return s
+        val kept = if (hasHours) {
+            // A jump is shared over the hours its gap covered, so the hours either side of an
+            // impossible one hold slices of it too: drop those as well
+            val bad = hourSteps.indices.filter { hourSteps[it] > MAX_STEPS_PER_HOUR }
+            for (h in bad) for (n in (h - 1)..(h + 1)) if (n in hourSteps.indices) hourSteps[n] = 0
+            hourSteps.sum().coerceAtMost(s.steps)
+        } else 0
+        val fixed = s.copy(baseline = s.lastTotal, carried = kept)
+        if (hasHours) hourLastSteps = fixed.steps
+        stepState = fixed
+        writeStepState(fixed, sync = false)
+        return fixed
     }
 
     /** Starts today's count again from 0 (the steps sheet's "Reset today's count"). */
@@ -1014,6 +1071,7 @@ class SettingsStore(context: Context) {
             .putInt(KEY_STEP_CARRIED, s.carried)
             .putInt(KEY_STEP_LAST_TOTAL, s.lastTotal)
             .putInt(KEY_STEP_BOOT_COUNT, s.bootCount)
+            .putLong(KEY_STEP_LAST_MS, s.lastMs)
         synchronized(this) { if (hoursLoaded && hourDate.isNotEmpty()) e.putString(KEY_STEP_HOURS, hoursString()) }
         if (sync) e.commit() else e.apply()
     }
@@ -1029,7 +1087,7 @@ class SettingsStore(context: Context) {
     }
 
     private fun recordStepDay(dateKey: String, steps: Int) {
-        if (steps <= 0) return
+        if (steps <= 0 || steps > MAX_STEPS_PER_DAY) return
         val map = stepHistory().toMutableMap()
         map[dateKey] = maxOf(map[dateKey] ?: 0, steps)
         val kept = map.toSortedMap().entries.toList().takeLast(STEP_HISTORY_DAYS)
@@ -1478,10 +1536,13 @@ class SettingsStore(context: Context) {
         private const val KEY_STEP_BASELINE = "step_baseline"
         private const val KEY_STEP_CARRIED = "step_carried"
         private const val KEY_STEP_LAST_TOTAL = "step_last_total"
+        private const val KEY_STEP_LAST_MS = "step_last_ms"
         private const val KEY_STEP_BOOT_COUNT = "step_boot_count"
         private const val KEY_STEP_HISTORY = "step_history"
         private const val KEY_STEP_GOAL = "step_goal"
         private const val MAX_STEPS_PER_MINUTE = 150L
+        private const val MAX_STEPS_PER_HOUR = 15_000
+        private const val MAX_STEPS_PER_DAY = 100_000
         private const val STEP_HISTORY_DAYS = 400
         private const val KEY_SHOW_CALENDAR = "show_calendar"
         private const val KEY_SHOW_MUSIC = "show_music"

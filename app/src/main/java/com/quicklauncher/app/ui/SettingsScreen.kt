@@ -98,6 +98,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -408,12 +409,25 @@ fun SettingsScreen(
     val scannerTarget by settings.scannerTarget.collectAsState()
 
     val updateState by appUpdater.state.collectAsState()
-    val notifAccessGranted = NotificationStore.isAccessGranted(context)
-    val accessibilityEnabled = LauncherAccessibilityService.isEnabled(context)
-    val calendarGranted = calendarRepository.hasPermission()
-    val activityGranted = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
-        ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACTIVITY_RECOGNITION) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
+    // Permission and access checks ask the system (slow calls): read them when Settings opens
+    // and again each time Vega comes back (after a permission screen), not on every redraw
+    var resumeTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val notifAccessGranted = remember(resumeTick) { NotificationStore.isAccessGranted(context) }
+    val accessibilityEnabled = remember(resumeTick) { LauncherAccessibilityService.isEnabled(context) }
+    val calendarGranted = remember(resumeTick) { calendarRepository.hasPermission() }
+    val activityGranted = remember(resumeTick) {
+        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACTIVITY_RECOGNITION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -967,9 +981,11 @@ fun SettingsScreen(
                                     onCheckedChange = settings::setStackWidgets
                                 )
                                 widgets.forEach { w ->
-                                    val label = widgetHelper.getAppWidgetInfo(w.appWidgetId)
-                                        ?.loadLabel(context.packageManager)
-                                        ?: "Widget #${w.appWidgetId}"
+                                    val label = remember(w.appWidgetId) {
+                                        widgetHelper.getAppWidgetInfo(w.appWidgetId)
+                                            ?.loadLabel(context.packageManager)
+                                            ?: "Widget #${w.appWidgetId}"
+                                    }
                                     val slotLabel = (w.position ?: widgetPos).label
                                     Row(
                                         modifier = Modifier
