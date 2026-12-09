@@ -95,6 +95,13 @@ fun GlassTheme(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * The solid colours even inside a glass panel. App icons are coloured from this, so they look the
+ * same in a glass pop-up or glass Settings as on Home (glass container colours are see-through white).
+ */
+@Composable
+fun solidColorScheme(): ColorScheme = LocalSolidColorScheme.current ?: MaterialTheme.colorScheme
+
 /** Back to the solid colours: for dialogs and pickers opened from inside a glass panel. */
 @Composable
 fun NoGlass(content: @Composable () -> Unit) {

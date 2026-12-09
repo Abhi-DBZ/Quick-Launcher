@@ -44,6 +44,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -525,10 +532,12 @@ fun SettingsScreen(
                         SettingsCategory.MENU -> {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                color = if (glass) Color.Transparent
+                                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
+                                    .then(if (glass) Modifier.glassPanel(CircleShape) else Modifier)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -649,13 +658,13 @@ fun SettingsScreen(
                             }
                             MenuGroup("Personalize") {
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.Home,
+                                    icon = if (glass) Icons.Outlined.Home else Icons.Rounded.Home,
                                     title = "Home screen",
                                     subtitle = "Clock, status line, weather, music, widgets",
                                     onClick = { onSelectCategory(SettingsCategory.FEATURES) }
                                 )
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.Palette,
+                                    icon = if (glass) Icons.Outlined.Palette else Icons.Rounded.Palette,
                                     title = "Look",
                                     subtitle = "${themeMode.label} theme · text sizes · icons · button",
                                     onClick = {
@@ -664,7 +673,7 @@ fun SettingsScreen(
                                     }
                                 )
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.Apps,
+                                    icon = if (glass) Icons.Outlined.Apps else Icons.Rounded.Apps,
                                     title = "Apps & folders",
                                     subtitle = "${favoriteApps.size} favorites · ${folders.size} folders · ${hiddenApps.size} hidden",
                                     showDivider = false,
@@ -673,13 +682,13 @@ fun SettingsScreen(
                             }
                             MenuGroup("Behavior") {
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.Notifications,
+                                    icon = if (glass) Icons.Outlined.Notifications else Icons.Rounded.Notifications,
                                     title = "Notifications",
                                     subtitle = if (notifAccessGranted) "Unread dots & inline previews" else "Access off — tap to set up",
                                     onClick = { onSelectCategory(SettingsCategory.NOTIFICATIONS) }
                                 )
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.TouchApp,
+                                    icon = if (glass) Icons.Outlined.TouchApp else Icons.Rounded.TouchApp,
                                     title = "Gestures & animations",
                                     subtitle = "Home gestures, floating button, app animations",
                                     showDivider = false,
@@ -688,7 +697,7 @@ fun SettingsScreen(
                             }
                             MenuGroup("System") {
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.VerifiedUser,
+                                    icon = if (glass) Icons.Outlined.VerifiedUser else Icons.Rounded.VerifiedUser,
                                     title = "Permissions",
                                     subtitle = buildString {
                                         append(if (notifAccessGranted) "Notifications on" else "Notifications off")
@@ -698,7 +707,7 @@ fun SettingsScreen(
                                     onClick = { onSelectCategory(SettingsCategory.PERMISSIONS) }
                                 )
                                 CategoryMenuRow(
-                                    icon = Icons.Rounded.Info,
+                                    icon = if (glass) Icons.Outlined.Info else Icons.Rounded.Info,
                                     title = "About",
                                     subtitle = backupSubtitle,
                                     badge = updateState is UpdateState.Available || updateState is UpdateState.Downloaded,
@@ -2319,9 +2328,11 @@ private fun CategoryMenuRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val glass = rememberSheetGlass()
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            color = if (glass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            border = if (glass) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)) else null,
             modifier = Modifier.size(38.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {

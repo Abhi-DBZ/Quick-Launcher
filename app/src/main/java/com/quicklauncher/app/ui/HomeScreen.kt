@@ -84,6 +84,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Send as SendOutlined
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AcUnit
@@ -2375,11 +2376,6 @@ private fun VegaAppRow(
             replyFailed = true
         }
     }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expandedNotif) 90f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-        label = "notif_chevron_rot"
-    )
 
     val rowWidthModifier = if (fullWidthClick || inlinePreview != null) {
         Modifier.fillMaxWidth()
@@ -2566,19 +2562,17 @@ private fun VegaAppRow(
                                         else Modifier
                                     )
                                     .clickable {
+                                        // Tapping the message expands it, so this button opens the app
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        expandedNotif = !expandedNotif
-                                        seenNotificationKeys.add(seenKey)
+                                        onPreviewClick(inlinePreview)
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = if (expandedNotif) "Collapse notification" else "Expand notification",
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = "Open in ${app.displayLabel}",
                                     tint = if (glassBtns) Glass.Ink else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .graphicsLayer { rotationZ = chevronRotation }
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -2595,6 +2589,7 @@ private fun VegaAppRow(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable {
                                     expandedNotif = !expandedNotif
+                                    seenNotificationKeys.add(seenKey)
                                 }
                             )
                         }
@@ -2611,7 +2606,10 @@ private fun VegaAppRow(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .padding(top = 1.dp)
-                                    .clickable { expandedNotif = !expandedNotif }
+                                    .clickable {
+                                        expandedNotif = !expandedNotif
+                                        seenNotificationKeys.add(seenKey)
+                                    }
                             )
                         }
 

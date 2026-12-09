@@ -372,7 +372,7 @@ fun rememberIconBadgePalette(
         com.quicklauncher.app.data.IconThemeStyle.ORIGINAL
     }
 
-    val cs = MaterialTheme.colorScheme
+    val cs = solidColorScheme()
     val (badgeColor, glyphColor) = when (effective) {
         com.quicklauncher.app.data.IconThemeStyle.ORIGINAL -> cs.surfaceContainerHigh.copy(alpha = 0.78f) to cs.primary
         com.quicklauncher.app.data.IconThemeStyle.PASTEL -> cs.primaryContainer to cs.onPrimaryContainer
@@ -445,7 +445,7 @@ fun LazyAppIcon(
 ) {
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
     val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
-    val surfaceArgb = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
+    val surfaceArgb = solidColorScheme().surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
     val customSpec = LocalCustomAppIcons.current[app.componentKey].orEmpty()
 
     val bitmap by produceState<ImageBitmap?>(
@@ -497,7 +497,7 @@ fun LazyPackDrawableIcon(
 ): Boolean {
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(32, 160)
     val palette = rememberIconBadgePalette(iconThemeStyle, monochromeTint)
-    val surfaceArgb = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
+    val surfaceArgb = solidColorScheme().surfaceContainerHigh.copy(alpha = 0.86f).toArgb()
 
     val bitmap by produceState<ImageBitmap?>(
         initialValue = iconLoader.peekPackDrawable(

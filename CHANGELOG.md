@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.29.1
+### 🐛 Bug Fixes
+- **Glass Settings Search Bar**: The search bar at the top of Settings was a bright grey pill in the Glass style. It is now a frosted pill like the app drawer's
+- **Glass Pop-up Notification**: The notification inside the app long-press pop-up no longer turns bright grey in the Glass style
+- **App Icons in Glass**: Themed app icons in the Glass pop-up and Glass Settings keep the same colours as on Home
+
+### 🎨 Improvements
+- **Settings Line Icons**: In the Glass style, the Settings menu uses thin line icons in see-through circles
+- **Open Button on Home Notifications**: The expand arrow on a Home notification is now an Open button that goes straight to the message. Tapping the message itself still expands and collapses it
+
 ## v0.29.0
 ### ✨ New Features
 - **Glass Settings**: With Sheet background set to Glass, Settings shows your wallpaper behind it, blurred and darkened (Android 12 and later; a darker plain tint where the phone has window blur turned off). Its cards become frosted panels with a thin light edge, section names turn soft white instead of the accent colour, and switches, option pills and sliders use the same soft white. Pop-ups opened from Settings stay solid

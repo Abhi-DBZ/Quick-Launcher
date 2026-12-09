@@ -326,7 +326,7 @@ fun AppActionSheet(
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f),
+                        color = if (glass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f),
                         border = if (glass) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)) else null,
                         modifier = Modifier
                             .fillMaxWidth()
