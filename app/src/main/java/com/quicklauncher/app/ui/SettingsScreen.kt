@@ -431,9 +431,13 @@ fun SettingsScreen(
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
+    // Glass style: see-through page and frosted cards over the wallpaper; the dialogs below stay solid
+    val glass = rememberSheetGlass()
+    MaybeGlass(glass) {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -1688,6 +1692,7 @@ fun SettingsScreen(
             }
         }
     }
+    }
 
     if (showColorPicker) {
         ColorPickerDialog(
@@ -2431,17 +2436,20 @@ private fun SettingsSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val glass = rememberSheetGlass()
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
+            color = if (glass) Color.White.copy(alpha = 0.64f) else MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 8.dp)
         )
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
+            color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (glass) Modifier.glassPanel(RoundedCornerShape(22.dp)) else Modifier)
         ) {
             Column(
                 modifier = Modifier

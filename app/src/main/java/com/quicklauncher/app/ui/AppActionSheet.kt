@@ -33,6 +33,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -135,6 +146,8 @@ fun AppActionSheet(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val glass = rememberSheetGlass()
+    RequestHomeBlur(glass)
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
@@ -192,10 +205,12 @@ fun AppActionSheet(
         0f
     }
 
+    // Glass colours for the card only; the dialogs below stay solid
+    MaybeGlass(glass) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.44f * animProgress.value))
+            .background(Color.Black.copy(alpha = (if (glass) 0.30f else 0.44f) * animProgress.value))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -211,9 +226,10 @@ fun AppActionSheet(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
-            shadowElevation = 16.dp,
+            color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = if (glass) 0.dp else 8.dp,
+            shadowElevation = if (glass) 0.dp else 16.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(0, targetOffsetY.roundToInt()) }
@@ -230,6 +246,7 @@ fun AppActionSheet(
                         else -> TransformOrigin(0.35f, 0f)
                     }
                 }
+                .then(if (glass) Modifier.glassPanel(RoundedCornerShape(24.dp)) else Modifier)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -275,7 +292,7 @@ fun AppActionSheet(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Edit,
+                            imageVector = (if (glass) Icons.Outlined.Edit else Icons.Rounded.Edit),
                             contentDescription = "Edit icon and name",
                             tint = if (currentCustomIconSpec.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(21.dp)
@@ -289,7 +306,7 @@ fun AppActionSheet(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            imageVector = if (isFavorite) Icons.Rounded.Favorite else (if (glass) Icons.Outlined.FavoriteBorder else Icons.Rounded.FavoriteBorder),
                             contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
                             tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp)
@@ -310,6 +327,7 @@ fun AppActionSheet(
                         },
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f),
+                        border = if (glass) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)) else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -319,7 +337,7 @@ fun AppActionSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Notifications,
+                                imageVector = (if (glass) Icons.Outlined.Notifications else Icons.Rounded.Notifications),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -375,7 +393,7 @@ fun AppActionSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Bolt,
+                            imageVector = (if (glass) Icons.Outlined.Bolt else Icons.Rounded.Bolt),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -445,20 +463,20 @@ fun AppActionSheet(
 
                 // One row of actions (favourite and edit live in the header; uninstall last, away from the thumb's first tap)
                 val quickActions = buildList {
-                    if (isFavorite && canMoveUp) add(QuickActionSpec(Icons.Rounded.ArrowUpward, "Up", onClick = onMoveUp))
-                    if (isFavorite && canMoveDown) add(QuickActionSpec(Icons.Rounded.ArrowDownward, "Down", onClick = onMoveDown))
-                    add(QuickActionSpec(Icons.Rounded.CreateNewFolder, "Folder") { showFolderDialog = true })
+                    if (isFavorite && canMoveUp) add(QuickActionSpec((if (glass) Icons.Outlined.ArrowUpward else Icons.Rounded.ArrowUpward), "Up", onClick = onMoveUp))
+                    if (isFavorite && canMoveDown) add(QuickActionSpec((if (glass) Icons.Outlined.ArrowDownward else Icons.Rounded.ArrowDownward), "Down", onClick = onMoveDown))
+                    add(QuickActionSpec((if (glass) Icons.Outlined.CreateNewFolder else Icons.Rounded.CreateNewFolder), "Folder") { showFolderDialog = true })
                     add(
                         QuickActionSpec(
-                            icon = if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            icon = if (isHidden) (if (glass) Icons.Outlined.Visibility else Icons.Rounded.Visibility) else (if (glass) Icons.Outlined.VisibilityOff else Icons.Rounded.VisibilityOff),
                             label = if (isHidden) "Show" else "Hide"
                         ) {
                             onToggleHidden()
                             dismissAnimated()
                         }
                     )
-                    add(QuickActionSpec(Icons.Rounded.Info, "Info") { dismissAnimated { onAppInfo() } })
-                    add(QuickActionSpec(Icons.Rounded.DeleteOutline, "Uninstall") { dismissAnimated { onUninstall() } })
+                    add(QuickActionSpec((if (glass) Icons.Outlined.Info else Icons.Rounded.Info), "Info") { dismissAnimated { onAppInfo() } })
+                    add(QuickActionSpec((if (glass) Icons.Outlined.DeleteOutline else Icons.Rounded.DeleteOutline), "Uninstall") { dismissAnimated { onUninstall() } })
                 }
                 Row(
                     modifier = Modifier
@@ -470,6 +488,7 @@ fun AppActionSheet(
                             icon = action.icon,
                             label = action.label,
                             highlighted = action.highlighted,
+                            glass = glass,
                             onClick = action.onClick,
                             modifier = Modifier.weight(1f)
                         )
@@ -477,6 +496,7 @@ fun AppActionSheet(
                 }
             }
         }
+    }
     }
 
     if (showRenameDialog) {
@@ -635,6 +655,7 @@ private fun PopupQuickAction(
     icon: ImageVector,
     label: String,
     highlighted: Boolean = false,
+    glass: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -652,13 +673,18 @@ private fun PopupQuickAction(
             } else {
                 MaterialTheme.colorScheme.surfaceContainerHighest
             },
+            border = if (glass) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)) else null,
             modifier = Modifier.size(38.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = when {
+                        highlighted -> MaterialTheme.colorScheme.primary
+                        glass -> Glass.Ink
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier.size(18.dp)
                 )
             }

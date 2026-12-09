@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.29.0
+### ✨ New Features
+- **Glass Settings**: With Sheet background set to Glass, Settings shows your wallpaper behind it, blurred and darkened (Android 12 and later; a darker plain tint where the phone has window blur turned off). Its cards become frosted panels with a thin light edge, section names turn soft white instead of the accent colour, and switches, option pills and sliders use the same soft white. Pop-ups opened from Settings stay solid
+- **Glass App Pop-up**: The pop-up you get by long-pressing an app now follows the Glass style too: a frosted card with thin line icons, Home softly blurred behind it, and the notification inside as a see-through box
+
 ## v0.28.2
 ### 🐛 Bug Fixes
 - **Open Did Nothing on Notifications**: Tapping Open (or the card) on a Home notification, such as a WhatsApp message, now opens the chat. Android 14 and later silently blocked it, because Vega didn't say it was allowed to open the other app's screen. The alarm card in the alarm sheet had the same problem and is fixed too

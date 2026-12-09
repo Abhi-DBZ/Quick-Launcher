@@ -1,6 +1,11 @@
 package com.quicklauncher.app.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.quicklauncher.app.launcherApp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * The "Glass" sheet style (Settings > Look > Sheet background): status sheets, the clock sheet,
@@ -206,4 +214,49 @@ fun Modifier.homeGlassBlur(): Modifier {
 @Composable
 fun MaybeGlass(glass: Boolean, content: @Composable () -> Unit) {
     if (glass) GlassTheme(content) else content()
+}
+
+
+/** Tint over the wallpaper behind Settings in the Glass style; darker where the wallpaper can't blur. */
+val Glass.settingsBackdrop: Color
+    get() = Color(0xFF0A0A0E).copy(alpha = if (canBlur) 0.60f else 0.86f)
+
+/**
+ * Blurs the wallpaper behind the whole window while [active] (Glass Settings), easing in and out.
+ * Uses the window's blur-behind (Android 12+); phones that turn window blur off (for example in
+ * battery saver) simply show the darker tint without blur.
+ */
+@Composable
+fun WindowWallpaperBlur(active: Boolean) {
+    if (!Glass.canBlur) return
+    val window = LocalContext.current.findActivity()?.window ?: return
+    val radiusPx = with(LocalDensity.current) { 30.dp.toPx() }
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(active) { anim.animateTo(if (active) 1f else 0f, tween(if (active) 240 else 180)) }
+    LaunchedEffect(window) {
+        snapshotFlow { (anim.value * radiusPx).roundToInt() }
+            .distinctUntilChanged()
+            .collect { setBlurBehind(window, it) }
+    }
+    DisposableEffect(window) { onDispose { setBlurBehind(window, 0) } }
+}
+
+private fun setBlurBehind(window: Window, radius: Int) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    runCatching {
+        val lp = window.attributes
+        val on = radius > 0
+        val flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        else lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+        if (flags == lp.flags && lp.blurBehindRadius == radius) return
+        lp.flags = flags
+        lp.blurBehindRadius = radius
+        window.attributes = lp
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

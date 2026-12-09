@@ -73,6 +73,9 @@ import com.quicklauncher.app.ui.SettingsCategory
 import com.quicklauncher.app.ui.SettingsScreen
 import com.quicklauncher.app.ui.homeReturnAnimation
 import com.quicklauncher.app.ui.homeGlassBlur
+import com.quicklauncher.app.ui.Glass
+import com.quicklauncher.app.ui.WindowWallpaperBlur
+import com.quicklauncher.app.ui.settingsBackdrop
 import com.quicklauncher.app.ui.WidgetActionSheet
 import com.quicklauncher.app.ui.WidgetPickerSheet
 import com.quicklauncher.app.ui.rememberIsDarkTheme
@@ -690,7 +693,12 @@ private fun VegaLauncherRoot(
         })
     }
 
+    // Glass style: Settings shows the wallpaper, blurred and darkened, behind frosted cards
+    val glassUi by settings.sheetGlass.collectAsState()
+    val glassSettings = screen == LauncherScreen.SETTINGS && glassUi && showWallpaper
+    WindowWallpaperBlur(glassSettings)
     val backdropColor = when {
+        glassSettings -> Glass.settingsBackdrop
         screen == LauncherScreen.SETTINGS -> MaterialTheme.colorScheme.background
         !showWallpaper -> MaterialTheme.colorScheme.background
         // The drawer keeps the same wallpaper tint as Home and its A-Z list.
