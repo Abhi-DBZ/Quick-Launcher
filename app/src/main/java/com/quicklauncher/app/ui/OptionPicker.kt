@@ -17,6 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -172,10 +176,17 @@ internal fun <T> OptionDropdownMenu(
     labelOf: (T) -> String,
     onPick: (T) -> Unit
 ) {
+    // A pop-up menu can't blur what is behind it, so in the glass style it gets a solid dark
+    // panel with the glass edge; glass container colours are see-through and the text would clash.
+    val glass = isInsideGlass()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.heightIn(max = 380.dp).widthIn(min = 180.dp)
+        modifier = Modifier.heightIn(max = 380.dp).widthIn(min = 180.dp),
+        shape = if (glass) RoundedCornerShape(16.dp) else MenuDefaults.shape,
+        containerColor = if (glass) Color(0xFF1C1C22) else MenuDefaults.containerColor,
+        tonalElevation = if (glass) 0.dp else MenuDefaults.TonalElevation,
+        border = if (glass) BorderStroke(1.dp, Glass.Edge) else null
     ) {
         options.forEach { option ->
             val isSel = option == selected

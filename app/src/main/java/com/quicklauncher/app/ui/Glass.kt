@@ -102,6 +102,10 @@ fun GlassTheme(content: @Composable () -> Unit) {
 @Composable
 fun solidColorScheme(): ColorScheme = LocalSolidColorScheme.current ?: MaterialTheme.colorScheme
 
+/** True inside a [GlassTheme] (glass colours in force), false in solid colours or under [NoGlass]. */
+@Composable
+fun isInsideGlass(): Boolean = LocalSolidColorScheme.current != null
+
 /** Back to the solid colours: for dialogs and pickers opened from inside a glass panel. */
 @Composable
 fun NoGlass(content: @Composable () -> Unit) {

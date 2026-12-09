@@ -2172,12 +2172,18 @@ private fun MusicControlsLine(
 ) {
     // Explicit colours: a translucent Surface colour is not a theme colour, so Compose would
     // otherwise fall back to the default (black) content colour and the text turns unreadable.
-    val textColor = if (showPill) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onBackground
+    // Glass style: the pill becomes the frosted glass panel with white ink
+    val glassPill = showPill && rememberSheetGlass()
+    val textColor = when {
+        glassPill -> Glass.Ink
+        showPill -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onBackground
+    }
     val subColor = textColor.copy(alpha = 0.74f)
     val controlColor = textColor.copy(alpha = 0.92f)
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (showPill) {
+        color = if (showPill && !glassPill) {
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
         } else {
             Color.Transparent
@@ -2185,6 +2191,7 @@ private fun MusicControlsLine(
         contentColor = textColor,
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (glassPill) Modifier.glassPanel(RoundedCornerShape(14.dp)) else Modifier)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onOpen)
     ) {
@@ -2213,7 +2220,7 @@ private fun MusicControlsLine(
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (glassPill) Glass.Ink else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))

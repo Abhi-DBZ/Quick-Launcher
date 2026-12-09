@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.29.2
+### 🐛 Bug Fixes
+- **Glass Drop-down Menus**: Option menus (such as the app animation choices in Settings, or the pickers in the clock sheet) were see-through in the Glass style, so their text ran over the page behind. They now open on a solid dark panel with the thin glass edge
+
+### 🎨 Improvements
+- **Glass Music Player**: The music player pill on Home now takes the Glass look too: dark frosted panel, soft light along the top, thin white edge and white controls
+- **Compact Notification App Picker**: "Preview notifications" now has a slim search pill, each app's icon, the checkbox on the right and much shorter rows, so far more apps fit at once. It also shows how many apps are selected
+
 ## v0.29.1
 ### 🐛 Bug Fixes
 - **Glass Settings Search Bar**: The search bar at the top of Settings was a bright grey pill in the Glass style. It is now a frosted pill like the app drawer's

@@ -84,6 +84,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -2249,32 +2251,97 @@ fun SettingsScreen(
         }
         AlertDialog(
             onDismissRequest = { showNotifAppsDialog = false },
-            title = { Text("Preview notifications from") },
+            title = {
+                Column {
+                    Text("Preview notifications", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = if (notifPreviewApps.isEmpty()) "Pick the apps whose messages show on Home"
+                        else "${notifPreviewApps.size} selected",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
             text = {
                 Column {
-                    OutlinedTextField(
-                        value = filterText,
-                        onValueChange = { filterText = it },
-                        singleLine = true,
-                        placeholder = { Text("Filter apps…") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                        items(filtered, key = { it.componentKey }) { app ->
-                            val checked = notifPreviewApps.contains(app.packageName)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { settings.toggleNotificationPreviewApp(app.packageName) }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = { settings.toggleNotificationPreviewApp(app.packageName) }
+                    // Compact search pill instead of a tall outlined field
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (filterText.isEmpty()) {
+                                    Text(
+                                        text = "Filter apps…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                BasicTextField(
+                                    value = filterText,
+                                    onValueChange = { filterText = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                Text(app.displayLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    // Icon, name and a small checkbox on the right: about 44 dp a row
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                        LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                            items(filtered, key = { it.componentKey }) { app ->
+                                val checked = notifPreviewApps.contains(app.packageName)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { settings.toggleNotificationPreviewApp(app.packageName) }
+                                        .padding(horizontal = 4.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    LazyAppIcon(
+                                        app = app,
+                                        iconLoader = iconLoader,
+                                        packPackage = iconPackPackage,
+                                        size = 26.dp,
+                                        monochromeTint = monochromeAppIcons,
+                                        iconThemeStyle = iconThemeStyle,
+                                        iconShape = iconShape
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = app.displayLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { settings.toggleNotificationPreviewApp(app.packageName) }
+                                    )
+                                }
                             }
                         }
                     }
