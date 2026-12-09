@@ -153,6 +153,7 @@ import com.quicklauncher.app.data.WidgetPosition
 import com.quicklauncher.app.widget.AppWidgetHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -206,6 +207,9 @@ fun HomeQuickMenuDialog(
             action?.invoke()
         }
     }
+    // Back plays the same slide down as tapping outside (added after the Home back handlers,
+    // so it runs first)
+    BackHandler { closeThen() }
 
     Box(
         modifier = Modifier
@@ -397,6 +401,9 @@ fun HomeButtonCustomizeSheet(
             after?.invoke()
         }
     }
+
+    // Back plays the same closing animation as tapping outside
+    BackHandler(enabled = editingTrigger == null) { closeThen() }
 
     Box(
         modifier = Modifier

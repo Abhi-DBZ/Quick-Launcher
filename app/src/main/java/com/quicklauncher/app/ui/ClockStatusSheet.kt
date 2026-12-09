@@ -52,7 +52,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -114,6 +116,13 @@ fun ClockStatusSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Back and "All settings" slide the sheet down first, the way it came in
+    fun closeThen(after: (() -> Unit)? = null) {
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            onDismiss()
+            after?.invoke()
+        }
+    }
 
     val clockStyle by settings.clockStyle.collectAsState()
     val clockFormat by settings.clockFormatMode.collectAsState()
@@ -176,8 +185,10 @@ fun ClockStatusSheet(
         tonalElevation = 0.dp,
         scrimColor = if (glass) Color.Black.copy(alpha = 0.30f) else BottomSheetDefaults.ScrimColor,
         shape = sheetShape,
-        dragHandle = if (glass) null else solidHandle
+        dragHandle = if (glass) null else solidHandle,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)
     ) {
+      BackHandler { closeThen() }
       MaybeGlass(glass) {
       Column(modifier = Modifier.fillMaxWidth().then(if (glass) Modifier.glassPanel(sheetShape) else Modifier)) {
         if (glass) GlassDragHandle()
@@ -199,10 +210,7 @@ fun ClockStatusSheet(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = {
-                    onDismiss()
-                    onOpenAllSettings()
-                }) {
+                TextButton(onClick = { closeThen(onOpenAllSettings) }) {
                     Text("All settings")
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 }

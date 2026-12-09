@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.28.1
+### 🐛 Bug Fixes
+- **Sheets Close the Way They Open**: The steps, battery, weather, calendar and alarm sheets and the clock sheet now slide back down when you press Back, instead of vanishing oddly. The long-press Home menu and the floating button sheet play their closing animation on Back too, instead of disappearing at once. "All settings" in the clock sheet also slides the sheet down before opening Settings
+
 ## v0.28.0
 ### ✨ New Features
 - **Glass Sheets**: New "Sheet background" option, Solid or Glass, in Settings › Look and in the clock long-press sheet. With Glass, the steps, battery, weather, calendar and alarm sheets, the clock sheet, the long-press Home menu, the floating button sheet and the app drawer search bar become a dark frosted panel with a thin light edge, all in one soft white instead of the accent colour, while Home blurs softly behind them (Android 12 and later). Solid stays the default. Confirm and picker pop-ups stay solid

@@ -57,7 +57,9 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -181,8 +183,12 @@ fun StatusDetailSheet(
         tonalElevation = 0.dp,
         scrimColor = if (glass) Color.Black.copy(alpha = 0.30f) else BottomSheetDefaults.ScrimColor,
         shape = sheetShape,
-        dragHandle = if (glass) null else solidHandle
+        dragHandle = if (glass) null else solidHandle,
+        // Back slides the sheet down, the way it came in (the built-in back handling made it
+        // vanish oddly on some phones)
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)
     ) {
+      BackHandler { close() }
       MaybeGlass(glass) {
       Column(modifier = Modifier.fillMaxWidth().then(if (glass) Modifier.glassPanel(sheetShape) else Modifier)) {
         if (glass) GlassDragHandle()
